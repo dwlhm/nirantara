@@ -26,7 +26,6 @@ data class LauncherState(
     val favoriteApps: List<AppModel> = emptyList(),
     val alphabetSections: List<AppAlphabetSection> = emptyList(),
     val availableAlphabet: List<String> = emptyList(),
-    val letterToScrollIndex: Map<String, Int> = emptyMap(),
     val hiddenApps: List<AppModel> = emptyList(),
     
     // Search

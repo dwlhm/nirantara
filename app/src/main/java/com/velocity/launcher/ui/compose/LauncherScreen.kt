@@ -61,6 +61,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Velocity
@@ -106,6 +107,25 @@ fun LauncherScreen(
     val coroutineScope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
+    val context = LocalContext.current
+
+    val versionName = remember(context) {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: FALLBACK_VERSION_NAME
+        } catch (e: Exception) {
+            FALLBACK_VERSION_NAME
+        }
+    }
+
+    val listItems = remember(state.batteryState, state.favoriteApps, state.alphabetSections, state.activeEditingContainerKey, versionName) {
+        buildLauncherListItems(
+            batteryState = state.batteryState,
+            favoriteApps = state.favoriteApps,
+            alphabetSections = state.alphabetSections,
+            activeEditingContainerKey = state.activeEditingContainerKey,
+            versionName = versionName
+        )
+    }
 
     val screenHeight = configuration.screenHeightDp.dp
     val focalOffsetDp = (screenHeight * 0.35f).coerceIn(160.dp, 320.dp)
@@ -134,11 +154,16 @@ fun LauncherScreen(
         TopSpacingMode.NONE -> 0.dp
     }
 
-    val scrollLookup = remember(state.availableAlphabet, state.letterToScrollIndex) {
-        val sortedEntries = state.letterToScrollIndex.entries.sortedBy { it.value }
-        val indices = IntArray(sortedEntries.size) { sortedEntries[it].value }
-        val letters = Array(sortedEntries.size) { sortedEntries[it].key }
-        Pair(indices, letters)
+    val scrollLookup = remember(listItems) {
+        val indices = mutableListOf<Int>()
+        val letters = mutableListOf<String>()
+        listItems.forEachIndexed { index, listItem ->
+            if (listItem is LauncherListItem.SectionHeaderItem) {
+                indices.add(index)
+                letters.add(listItem.letter)
+            }
+        }
+        Pair<IntArray, Array<String>>(indices.toIntArray(), letters.toTypedArray())
     }
 
     val currentLettersState = remember(scrollLookup, state.availableAlphabet) {
@@ -388,40 +413,42 @@ fun LauncherScreen(
                 bottom = 16.dp
             )
         ) {
-            // Item 1: Spacer + NirantaraHeader
-            item(key = "home_header", contentType = "header") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    if (topSpacerHeight > 0.dp) {
-                        Spacer(modifier = Modifier.height(topSpacerHeight))
+            items(
+                items = listItems,
+                key = { it.key },
+                contentType = { it.contentType }
+            ) { listItem ->
+                when (listItem) {
+                    is LauncherListItem.HeaderItem -> {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (topSpacerHeight > 0.dp) {
+                                Spacer(modifier = Modifier.height(topSpacerHeight))
+                            }
+                            NirantaraHeader(
+                                batteryState = listItem.batteryState,
+                                topWidgetIds = state.topWidgetIds,
+                                topWidgetId = state.topWidgetId,
+                                activeEditingContainerKey = state.activeEditingContainerKey,
+                                widgetsRevision = state.widgetsRevision,
+                                appWidgetHost = appWidgetHost,
+                                appWidgetManager = appWidgetManager,
+                                onClockClick = { viewModel.openClock() },
+                                onCalendarClick = { viewModel.openCalendar() },
+                                onAddTopWidgetClick = { viewModel.openWidgetPicker(null) },
+                                onRemoveTopWidgetClick = { widgetId -> viewModel.removeTopWidget(widgetId, appWidgetHost) },
+                                onSetActiveEditingContainer = { key -> viewModel.setActiveEditingContainer(key) },
+                                onConfigureWidgetClick = { widgetId, providerInfo -> handleConfigureExistingWidget(widgetId, providerInfo) },
+                                getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
+                                onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
+                                onResetWidgetGridPlacement = viewModel::resetWidgetGridPlacement,
+                                getWidgetCustomHeight = viewModel::getWidgetCustomHeight,
+                                onSaveWidgetCustomHeight = viewModel::saveWidgetCustomHeight
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
                     }
-                    NirantaraHeader(
-                        batteryState = state.batteryState,
-                        topWidgetIds = state.topWidgetIds,
-                        topWidgetId = state.topWidgetId,
-                        activeEditingContainerKey = state.activeEditingContainerKey,
-                        widgetsRevision = state.widgetsRevision,
-                        appWidgetHost = appWidgetHost,
-                        appWidgetManager = appWidgetManager,
-                        onClockClick = { viewModel.openClock() },
-                        onCalendarClick = { viewModel.openCalendar() },
-                        onAddTopWidgetClick = { viewModel.openWidgetPicker(null) },
-                        onRemoveTopWidgetClick = { widgetId -> viewModel.removeTopWidget(widgetId, appWidgetHost) },
-                        onSetActiveEditingContainer = { key -> viewModel.setActiveEditingContainer(key) },
-                        onConfigureWidgetClick = { widgetId, providerInfo -> handleConfigureExistingWidget(widgetId, providerInfo) },
-                        getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
-                        onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
-                        onResetWidgetGridPlacement = viewModel::resetWidgetGridPlacement,
-                        getWidgetCustomHeight = viewModel::getWidgetCustomHeight,
-                        onSaveWidgetCustomHeight = viewModel::saveWidgetCustomHeight
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-            }
 
-            // Item 2: Favorites (hanya jika ada)
-            if (state.favoriteApps.isNotEmpty()) {
-                item(key = "home_favorites", contentType = "favorites_section") {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    is LauncherListItem.FavoritesLabelItem -> {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -443,236 +470,164 @@ fun LauncherScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
+                    }
 
-                        state.favoriteApps.forEach { app ->
-                            AppListItem(
-                                app = app,
-                                isFavoriteItem = true,
-                                hasNotification = state.packagesWithNotifications.contains(app.packageName),
-                                getIconBitmap = viewModel::getIconBitmap,
-                                onClick = remember(app) { { viewModel.launchApp(app) } },
-                                onSwipeRight = remember(app) { { viewModel.openPopup(app) } },
-                                onSwipeLeftOrLongPress = remember(app) { { viewModel.openBottomSheet(app) } },
-                                activeEditingContainerKey = state.activeEditingContainerKey,
+                    is LauncherListItem.AppRowItem -> {
+                        AppListItem(
+                            app = listItem.app,
+                            isFavoriteItem = listItem.app.isFavorite,
+                            hasNotification = state.packagesWithNotifications.contains(listItem.app.packageName),
+                            getIconBitmap = viewModel::getIconBitmap,
+                            onClick = remember(listItem.app) { { viewModel.launchApp(listItem.app) } },
+                            onSwipeRight = remember(listItem.app) { { viewModel.openPopup(listItem.app) } },
+                            onSwipeLeftOrLongPress = remember(listItem.app) { { viewModel.openBottomSheet(listItem.app) } },
+                            activeEditingContainerKey = state.activeEditingContainerKey,
+                            widgetsRevision = state.widgetsRevision,
+                            onSetActiveEditingContainer = { key -> viewModel.setActiveEditingContainer(key) },
+                            getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
+                            onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
+                            onResetWidgetGridPlacement = viewModel::resetWidgetGridPlacement,
+                            getWidgetCustomHeight = viewModel::getWidgetCustomHeight,
+                            onSaveWidgetCustomHeight = viewModel::saveWidgetCustomHeight,
+                            onConfigureWidgetClick = { widgetId, providerInfo -> handleConfigureExistingWidget(widgetId, providerInfo) },
+                            onRemoveWidgetClick = { pkg, widgetId -> viewModel.removeAppPopupWidget(pkg, widgetId, appWidgetHost) },
+                            onAddWidgetClick = { targetApp -> viewModel.openWidgetPicker(targetApp) },
+                            appWidgetHost = appWidgetHost,
+                            appWidgetManager = appWidgetManager
+                        )
+                    }
+
+                    is LauncherListItem.SectionHeaderItem -> {
+                        Text(
+                            text = listItem.letter,
+                            style = LocalTextStyle.current.copy(shadow = SoftTextShadow),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .padding(start = 24.dp, top = 12.dp, bottom = 4.dp)
+                        )
+                    }
+
+                    is LauncherListItem.AppWidgetItem -> {
+                        Box(modifier = Modifier
+                            .fillMaxWidth()
+                            .wrapContentHeight()
+                            .padding(horizontal = 16.dp)
+                        ) {
+                            WidgetFlowGrid(
+                                widgetIds = listItem.app.popupWidgetIds,
+                                isContainerEditing = state.activeEditingContainerKey == "app_${listItem.app.packageName}",
                                 widgetsRevision = state.widgetsRevision,
-                                onSetActiveEditingContainer = { key -> viewModel.setActiveEditingContainer(key) },
+                                onTriggerContainerEdit = { viewModel.setActiveEditingContainer("app_${listItem.app.packageName}") },
                                 getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
                                 onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
                                 onResetWidgetGridPlacement = viewModel::resetWidgetGridPlacement,
                                 getWidgetCustomHeight = viewModel::getWidgetCustomHeight,
                                 onSaveWidgetCustomHeight = viewModel::saveWidgetCustomHeight,
                                 onConfigureWidgetClick = { widgetId, providerInfo -> handleConfigureExistingWidget(widgetId, providerInfo) },
-                                onRemoveWidgetClick = { pkg, widgetId -> viewModel.removeAppPopupWidget(pkg, widgetId, appWidgetHost) },
-                                onAddWidgetClick = { targetApp -> viewModel.openWidgetPicker(targetApp) },
+                                onRemoveWidgetClick = { widgetId -> viewModel.removeAppPopupWidget(listItem.app.packageName, widgetId, appWidgetHost) },
                                 appWidgetHost = appWidgetHost,
-                                appWidgetManager = appWidgetManager
+                                appWidgetManager = appWidgetManager,
+                                showAddWidgetButton = state.activeEditingContainerKey == "app_${listItem.app.packageName}",
+                                onAddWidgetClick = { viewModel.openWidgetPicker(listItem.app) },
+                                onFinishEditing = { viewModel.setActiveEditingContainer(null) },
+                                isScrollInProgress = listState.isScrollInProgress
                             )
                         }
                     }
-                }
 
-                // Widget dari favorite apps — masing-masing jadi item sendiri
-                state.favoriteApps.forEach { app ->
-                    if (app.popupWidgetIds.isNotEmpty() || state.activeEditingContainerKey == "app_${app.packageName}") {
-                        item(key = "widget_fav_${app.id}", contentType = "app_widget") {
-                            Box(modifier = Modifier
+                    is LauncherListItem.FavoritesSpacerItem -> {
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+
+                    is LauncherListItem.BottomShortcutsItem -> {
+                        Row(
+                            modifier = Modifier
                                 .fillMaxWidth()
-                                .wrapContentHeight()
-                                .padding(horizontal = 16.dp)
+                                .padding(horizontal = 24.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
+                        ) {
+                            // Search shortcut
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(
+                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable { viewModel.openSearch() }
+                                    .padding(vertical = 14.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                WidgetFlowGrid(
-                                    widgetIds = app.popupWidgetIds,
-                                    isContainerEditing = state.activeEditingContainerKey == "app_${app.packageName}",
-                                    widgetsRevision = state.widgetsRevision,
-                                    onTriggerContainerEdit = { viewModel.setActiveEditingContainer("app_${app.packageName}") },
-                                    getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
-                                    onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
-                                    onResetWidgetGridPlacement = viewModel::resetWidgetGridPlacement,
-                                    getWidgetCustomHeight = viewModel::getWidgetCustomHeight,
-                                    onSaveWidgetCustomHeight = viewModel::saveWidgetCustomHeight,
-                                    onConfigureWidgetClick = { widgetId, providerInfo -> handleConfigureExistingWidget(widgetId, providerInfo) },
-                                    onRemoveWidgetClick = { widgetId -> viewModel.removeAppPopupWidget(app.packageName, widgetId, appWidgetHost) },
-                                    appWidgetHost = appWidgetHost,
-                                    appWidgetManager = appWidgetManager,
-                                    showAddWidgetButton = state.activeEditingContainerKey == "app_${app.packageName}",
-                                    onAddWidgetClick = { viewModel.openWidgetPicker(app) },
-                                    onFinishEditing = { viewModel.setActiveEditingContainer(null) },
-                                    isScrollInProgress = listState.isScrollInProgress
+                                Icon(
+                                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_search),
+                                    contentDescription = "Search",
+                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Search",
+                                    style = LocalTextStyle.current.copy(shadow = SoftTextShadow),
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            // Settings shortcut
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(
+                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable { viewModel.openSettingsScreen() }
+                                    .padding(vertical = 14.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_settings),
+                                    contentDescription = "Settings",
+                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Settings",
+                                    style = LocalTextStyle.current.copy(shadow = SoftTextShadow),
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
                     }
-                }
 
-                item(key = "home_favorites_spacer") {
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-            }
-
-            // 2. Alphabetical All Apps Drawer Sections
-            state.alphabetSections.forEach { section ->
-                item(key = "sec_header_${section.letter}", contentType = "section_header") {
-                    Text(
-                        text = section.letter,
-                        style = LocalTextStyle.current.copy(shadow = SoftTextShadow),
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .padding(start = 24.dp, top = 12.dp, bottom = 4.dp)
-                    )
-                }
-
-                items(
-                    items = section.apps,
-                    key = { "app_${it.id}" },
-                    contentType = { "app_item" }
-                ) { app ->
-                    AppListItem(
-                        app = app,
-                        isFavoriteItem = false,
-                        hasNotification = state.packagesWithNotifications.contains(app.packageName),
-                        getIconBitmap = viewModel::getIconBitmap,
-                        onClick = remember(app) { { viewModel.launchApp(app) } },
-                        onSwipeRight = remember(app) { { viewModel.openPopup(app) } },
-                        onSwipeLeftOrLongPress = remember(app) { { viewModel.openBottomSheet(app) } },
-                        activeEditingContainerKey = state.activeEditingContainerKey,
-                        widgetsRevision = state.widgetsRevision,
-                        onSetActiveEditingContainer = { key -> viewModel.setActiveEditingContainer(key) },
-                        getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
-                        onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
-                        onResetWidgetGridPlacement = viewModel::resetWidgetGridPlacement,
-                        getWidgetCustomHeight = viewModel::getWidgetCustomHeight,
-                        onSaveWidgetCustomHeight = viewModel::saveWidgetCustomHeight,
-                        onConfigureWidgetClick = { widgetId, providerInfo -> handleConfigureExistingWidget(widgetId, providerInfo) },
-                        onRemoveWidgetClick = { pkg, widgetId -> viewModel.removeAppPopupWidget(pkg, widgetId, appWidgetHost) },
-                        onAddWidgetClick = { targetApp -> viewModel.openWidgetPicker(targetApp) },
-                        appWidgetHost = appWidgetHost,
-                        appWidgetManager = appWidgetManager
-                    )
-                }
-
-                // Widget items — pisah, satu item per app yang punya widget
-                section.apps.forEach { app ->
-                    if (app.popupWidgetIds.isNotEmpty() || state.activeEditingContainerKey == "app_${app.packageName}") {
-                        item(key = "widget_${app.id}", contentType = "app_widget") {
-                            Box(modifier = Modifier
+                    is LauncherListItem.AppInfoItem -> {
+                        Column(
+                            modifier = Modifier
                                 .fillMaxWidth()
-                                .wrapContentHeight()
-                                .padding(horizontal = 16.dp) // samakan dengan padding AppListItem
-                            ) {
-                                WidgetFlowGrid(
-                                    widgetIds = app.popupWidgetIds,
-                                    isContainerEditing = state.activeEditingContainerKey == "app_${app.packageName}",
-                                    widgetsRevision = state.widgetsRevision,
-                                    onTriggerContainerEdit = { viewModel.setActiveEditingContainer("app_${app.packageName}") },
-                                    getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
-                                    onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
-                                    onResetWidgetGridPlacement = viewModel::resetWidgetGridPlacement,
-                                    getWidgetCustomHeight = viewModel::getWidgetCustomHeight,
-                                    onSaveWidgetCustomHeight = viewModel::saveWidgetCustomHeight,
-                                    onConfigureWidgetClick = { widgetId, providerInfo -> handleConfigureExistingWidget(widgetId, providerInfo) },
-                                    onRemoveWidgetClick = { widgetId -> viewModel.removeAppPopupWidget(app.packageName, widgetId, appWidgetHost) },
-                                    appWidgetHost = appWidgetHost,
-                                    appWidgetManager = appWidgetManager,
-                                    showAddWidgetButton = state.activeEditingContainerKey == "app_${app.packageName}",
-                                    onAddWidgetClick = { viewModel.openWidgetPicker(app) },
-                                    onFinishEditing = { viewModel.setActiveEditingContainer(null) },
-                                    isScrollInProgress = listState.isScrollInProgress
-                                )
-                            }
+                                .padding(bottom = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Nirantara",
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = listItem.versionName,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.25f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Normal
+                            )
                         }
                     }
-                }
-            }
-
-            // Bottom shortcuts: Search & Settings
-            item(key = "bottom_shortcuts", contentType = "bottom_shortcuts") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
-                ) {
-                        // Search shortcut
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .background(
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f),
-                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
-                                )
-                                .clickable { viewModel.openSearch() }
-                                .padding(vertical = 14.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_search),
-                                contentDescription = "Search",
-                                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Search",
-                                style = LocalTextStyle.current.copy(shadow = SoftTextShadow),
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        // Settings shortcut
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .background(
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f),
-                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
-                                )
-                                .clickable { viewModel.openSettingsScreen() }
-                                .padding(vertical = 14.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_settings),
-                                contentDescription = "Settings",
-                                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Settings",
-                                style = LocalTextStyle.current.copy(shadow = SoftTextShadow),
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                }
-            }
-
-            // Bottom app info
-            item(key = "bottom_app_info", contentType = "bottom_info") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Nirantara",
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = "v0.2.0",
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.25f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Normal
-                    )
                 }
             }
         }
@@ -690,8 +645,8 @@ fun LauncherScreen(
                     "🔍" -> viewModel.openSearch()
                     "⚙" -> viewModel.openSettingsScreen()
                     else -> {
-                        val targetIndex = viewModel.getScrollIndexForLetter(letter)
-                        if (targetIndex != null) {
+                        val targetIndex = listItems.indexOfFirst { it is LauncherListItem.SectionHeaderItem && it.letter == letter }
+                        if (letter == "★" || targetIndex != -1) {
                             coroutineScope.launch {
                                 if (letter == "★") {
                                     listState.scrollToItem(0, 0)
@@ -861,4 +816,5 @@ fun LauncherScreen(
 private const val SEARCH_ENTER_DURATION_MS = 220
 private const val SEARCH_EXIT_DURATION_MS = 180
 private const val SEARCH_SLIDE_DIVISOR = 6
+private const val FALLBACK_VERSION_NAME = "0.0.0"
 

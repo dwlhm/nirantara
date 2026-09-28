@@ -154,22 +154,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 add("⚙")
             }
 
-            // Calculate item index in the LazyColumn for fast wave-scrollbar jumping
-            // Index 0: Home Area (key = "home_area")
-            // Then each alphabet section has:
-            //   1 Header item
-            //   N App items
-            val indexMap = mutableMapOf<String, Int>()
-            indexMap["★"] = 0 // Home Area
-
-            var currentIndex = 1 // First alphabet section starts at index 1
-
-            for (sec in alphabetSections) {
-                indexMap[sec.letter] = currentIndex
-                currentIndex += 1 // Section header item
-                currentIndex += sec.apps.size // Apps items
-            }
-
             val freqApps = repository.filterAndRankApps(apps, "", launchCounts).take(8)
 
             val customPins = preferencesManager.getCustomRadialPins()
@@ -192,7 +176,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     favoriteApps = favoriteApps,
                     alphabetSections = alphabetSections,
                     availableAlphabet = availableAlphabet,
-                    letterToScrollIndex = indexMap,
                     hiddenApps = hiddenApps,
                     topWidgetId = topWidgetIds.firstOrNull() ?: topWidget,
                     topWidgetIds = topWidgetIds,
@@ -780,29 +763,5 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setHapticFeedbackEnabled(enabled: Boolean) {
         preferencesManager.hapticFeedbackEnabled = enabled
         _state.update { it.copy(hapticFeedbackEnabled = enabled) }
-    }
-
-    fun getScrollIndexForLetter(letter: String): Int? {
-        if (letter == "⚙" || letter == "🔍") return null
-        val map = _state.value.letterToScrollIndex
-        map[letter]?.let { return it }
-
-        val alphabet = listOf("★") + ('A'..'Z').map { it.toString() } + listOf("#")
-        val letterIdx = alphabet.indexOf(letter)
-        if (letterIdx == -1) return null
-
-        // Search forward for closest next available section
-        for (i in (letterIdx + 1)..alphabet.lastIndex) {
-            val next = map[alphabet[i]]
-            if (next != null) return next
-        }
-
-        // Search backward for closest previous available section
-        for (i in (letterIdx - 1) downTo 0) {
-            val prev = map[alphabet[i]]
-            if (prev != null) return prev
-        }
-
-        return null
     }
 }
