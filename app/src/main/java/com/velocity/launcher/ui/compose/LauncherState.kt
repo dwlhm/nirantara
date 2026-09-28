@@ -5,7 +5,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import com.velocity.launcher.data.AppModel
-import com.velocity.launcher.data.AppNotificationModel
 import com.velocity.launcher.data.BackgroundType
 import com.velocity.launcher.data.BatteryState
 import com.velocity.launcher.data.ColorTone
@@ -49,7 +48,7 @@ data class LauncherState(
     val activeBottomSheetShortcuts: List<ShortcutInfo> = emptyList(),
     val activePopupApp: AppModel? = null,
     val activePopupShortcuts: List<ShortcutInfo> = emptyList(),
-    val activePopupNotifications: List<AppNotificationModel> = emptyList(),
+    val packagesWithNotifications: Set<String> = emptySet(),
     val hasShortcutHostPermission: Boolean = false,
     val isNotificationAccessGranted: Boolean = false,
     val isWidgetPickerOpen: Boolean = false,

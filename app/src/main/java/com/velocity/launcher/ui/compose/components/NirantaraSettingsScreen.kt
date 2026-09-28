@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.FormatColorFill
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TouchApp
@@ -174,6 +175,7 @@ fun NirantaraSettingsScreen(
     hapticFeedbackEnabled: Boolean,
     hiddenAppsCount: Int,
     topWidgetId: Int = -1,
+    isNotificationAccessGranted: Boolean = false,
     customWallpaperBitmap: ImageBitmap? = null,
     wallpaperColors: List<Color> = emptyList(),
     adaptiveAccentColor: Color? = null,
@@ -191,6 +193,7 @@ fun NirantaraSettingsScreen(
     onHapticFeedbackChange: (Boolean) -> Unit,
     onOpenHiddenApps: () -> Unit,
     onClearSearchHistory: () -> Unit,
+    onOpenNotificationAccessSettings: () -> Unit = {},
     onAddTopWidgetClick: () -> Unit = {},
     onRemoveTopWidgetClick: () -> Unit = {},
     onPickWallpaperClick: () -> Unit = {},
@@ -327,11 +330,13 @@ fun NirantaraSettingsScreen(
                     AppsSearchSubPage(
                         topWidgetId = topWidgetId,
                         hiddenAppsCount = hiddenAppsCount,
+                        isNotificationAccessGranted = isNotificationAccessGranted,
                         topReachabilitySpacer = topReachabilitySpacer,
                         onAddTopWidgetClick = onAddTopWidgetClick,
                         onRemoveTopWidgetClick = onRemoveTopWidgetClick,
                         onOpenHiddenApps = onOpenHiddenApps,
                         onClearSearchHistory = onClearSearchHistory,
+                        onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
                         onBack = { currentPage = SettingsPage.MAIN_HUB }
                     )
                 }
@@ -2016,11 +2021,13 @@ private fun ScrollbarSubPage(
 private fun AppsSearchSubPage(
     topWidgetId: Int,
     hiddenAppsCount: Int,
+    isNotificationAccessGranted: Boolean,
     topReachabilitySpacer: Dp,
     onAddTopWidgetClick: () -> Unit,
     onRemoveTopWidgetClick: () -> Unit,
     onOpenHiddenApps: () -> Unit,
     onClearSearchHistory: () -> Unit,
+    onOpenNotificationAccessSettings: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2378,6 +2385,89 @@ private fun AppsSearchSubPage(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
+                    }
+                }
+            }
+
+            item(key = "apps_notification_access_row") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
+                        .clickable {
+                            if (!isNotificationAccessGranted) {
+                                onOpenNotificationAccessSettings()
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Notifications,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column {
+                            Text(
+                                text = "Akses Notifikasi",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (isNotificationAccessGranted) {
+                                    "Tampilkan titik belum dibaca pada daftar aplikasi"
+                                } else {
+                                    "Izinkan akses notifikasi untuk menampilkan titik belum dibaca"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = if (isNotificationAccessGranted) "Diizinkan" else "Belum diizinkan",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }

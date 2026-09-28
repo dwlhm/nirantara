@@ -77,7 +77,8 @@ fun AppListItem(
     onRemoveWidgetClick: (String, Int) -> Unit = { _, _ -> },
     onAddWidgetClick: ((AppModel) -> Unit)? = null,
     appWidgetHost: AppWidgetHost? = null,
-    appWidgetManager: AppWidgetManager? = null
+    appWidgetManager: AppWidgetManager? = null,
+    hasNotification: Boolean = false
 ) {
     val coroutineScope = rememberCoroutineScope()
     val offsetX = remember { Animatable(0f) }
@@ -277,6 +278,16 @@ fun AppListItem(
                         modifier = Modifier
                             .size(16.dp)
                             .padding(end = 4.dp)
+                    )
+                }
+
+                // Unread Notification Dot
+                if (hasNotification) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
                     )
                 }
 

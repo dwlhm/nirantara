@@ -448,6 +448,7 @@ fun LauncherScreen(
                             AppListItem(
                                 app = app,
                                 isFavoriteItem = true,
+                                hasNotification = state.packagesWithNotifications.contains(app.packageName),
                                 getIconBitmap = viewModel::getIconBitmap,
                                 onClick = remember(app) { { viewModel.launchApp(app) } },
                                 onSwipeRight = remember(app) { { viewModel.openPopup(app) } },
@@ -530,6 +531,7 @@ fun LauncherScreen(
                     AppListItem(
                         app = app,
                         isFavoriteItem = false,
+                        hasNotification = state.packagesWithNotifications.contains(app.packageName),
                         getIconBitmap = viewModel::getIconBitmap,
                         onClick = remember(app) { { viewModel.launchApp(app) } },
                         onSwipeRight = remember(app) { { viewModel.openPopup(app) } },
@@ -708,20 +710,15 @@ fun LauncherScreen(
                 .padding(vertical = 16.dp)
         )
 
-        // 4. Pop-up Shortcuts & Notifications (Swipe Right)
+        // 4. Pop-up Shortcuts (Swipe Right)
         state.activePopupApp?.let { app ->
             AppShortcutsPopup(
                 app = app,
                 shortcuts = state.activePopupShortcuts,
-                notifications = state.activePopupNotifications,
                 hasShortcutHostPermission = state.hasShortcutHostPermission,
-                isNotificationAccessGranted = state.isNotificationAccessGranted,
                 getIconBitmap = viewModel::getIconBitmap,
                 getShortcutIconBitmap = viewModel::getShortcutIconBitmap,
                 onShortcutClick = viewModel::launchShortcut,
-                onNotificationClick = viewModel::openNotification,
-                onDismissNotification = viewModel::dismissNotification,
-                onRequestNotificationAccess = viewModel::requestNotificationAccess,
                 onOpenDefaultLauncherSettings = viewModel::openDefaultLauncherSettings,
                 onDismissRequest = viewModel::closePopup
             )
@@ -809,6 +806,7 @@ fun LauncherScreen(
                 hapticFeedbackEnabled = state.hapticFeedbackEnabled,
                 hiddenAppsCount = state.hiddenApps.size,
                 topWidgetId = state.topWidgetId,
+                isNotificationAccessGranted = state.isNotificationAccessGranted,
                 customWallpaperBitmap = state.customWallpaperBitmap,
                 wallpaperColors = state.wallpaperColors,
                 adaptiveAccentColor = state.adaptiveAccentColor,
@@ -829,6 +827,7 @@ fun LauncherScreen(
                     viewModel.openHiddenAppsScreen()
                 },
                 onClearSearchHistory = viewModel::clearSearchHistory,
+                onOpenNotificationAccessSettings = viewModel::openNotificationAccessSettings,
                 onAddTopWidgetClick = { viewModel.openWidgetPicker(null) },
                 onRemoveTopWidgetClick = { viewModel.removeTopWidget() },
                 onPickWallpaperClick = { wallpaperPickerLauncher.launch("image/*") },

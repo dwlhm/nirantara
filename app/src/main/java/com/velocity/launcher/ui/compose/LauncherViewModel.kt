@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.velocity.launcher.data.AppModel
-import com.velocity.launcher.data.AppNotificationModel
 import com.velocity.launcher.data.AppRepository
 import com.velocity.launcher.data.BackgroundType
 import com.velocity.launcher.data.BatteryMonitor
@@ -31,6 +30,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
@@ -59,13 +60,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun initNotificationMonitoring() {
         viewModelScope.launch {
-            LauncherNotificationListenerService.activeNotifications.collectLatest { map ->
-                val currentPopupApp = _state.value.activePopupApp
-                if (currentPopupApp != null) {
-                    val updatedNotifications = map[currentPopupApp.packageName] ?: emptyList()
-                    _state.update { it.copy(activePopupNotifications = updatedNotifications) }
+            LauncherNotificationListenerService.activeNotifications
+                .map { it.keys }
+                .distinctUntilChanged()
+                .collectLatest { keys ->
+                    _state.update { it.copy(packagesWithNotifications = keys) }
                 }
-            }
         }
     }
 
@@ -674,15 +674,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun openPopup(app: AppModel) {
         val hasPermission = repository.hasShortcutHostPermission()
         val shortcuts = if (hasPermission) repository.getShortcuts(app) else emptyList()
-        val isGranted = LauncherNotificationListenerService.isNotificationAccessGranted(getApplication())
-        val notifications = LauncherNotificationListenerService.activeNotifications.value[app.packageName] ?: emptyList()
         _state.update {
             it.copy(
                 activePopupApp = app,
                 activePopupShortcuts = shortcuts,
-                activePopupNotifications = notifications,
-                hasShortcutHostPermission = hasPermission,
-                isNotificationAccessGranted = isGranted
+                hasShortcutHostPermission = hasPermission
             )
         }
     }
@@ -691,32 +687,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _state.update {
             it.copy(
                 activePopupApp = null,
-                activePopupShortcuts = emptyList(),
-                activePopupNotifications = emptyList()
+                activePopupShortcuts = emptyList()
             )
         }
     }
 
-    fun openNotification(notification: AppNotificationModel) {
-        try {
-            notification.contentIntent?.send()
-        } catch (e: Exception) {
-            // Ignore intent send failure
-        }
-        closePopup()
-    }
-
-    fun dismissNotification(notification: AppNotificationModel) {
-        LauncherNotificationListenerService.dismissNotification(notification.key)
-        _state.update { current ->
-            current.copy(
-                activePopupNotifications = current.activePopupNotifications.filterNot { it.key == notification.key }
-            )
-        }
-    }
-
-    fun requestNotificationAccess() {
+    fun openNotificationAccessSettings() {
         LauncherNotificationListenerService.openNotificationAccessSettings(getApplication())
+    }
+
+    fun refreshNotificationAccess() {
+        _state.update {
+            it.copy(
+                isNotificationAccessGranted = LauncherNotificationListenerService.isNotificationAccessGranted(getApplication())
+            )
+        }
     }
 
     // Widget Picker
