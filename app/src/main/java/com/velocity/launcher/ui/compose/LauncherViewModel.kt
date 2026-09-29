@@ -466,17 +466,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // Freeform 8-Column Grid Placement: row (0..), startCol (0..7), span (1..8)
     fun getWidgetGridPlacement(widgetId: Int): WidgetGridPlacement? = preferencesManager.getWidgetGridPlacement(widgetId)
 
-    fun saveWidgetGridPlacement(widgetId: Int, row: Int, startCol: Int, span: Int) {
+    fun saveWidgetGridPlacement(widgetId: Int, row: Int, startCol: Int, spanX: Int, spanY: Int = 0) {
         val validRow = row.coerceAtLeast(0)
         val validStart = startCol.coerceIn(0, 7)
-        val validSpan = span.coerceIn(1, 8 - validStart)
-        preferencesManager.setWidgetGridPlacement(widgetId, validRow, validStart, validSpan)
+        val validSpan = spanX.coerceIn(1, 8 - validStart)
+        val validSpanY = spanY.coerceIn(0, 16)
+        preferencesManager.setWidgetGridPlacement(widgetId, validRow, validStart, validSpan, validSpanY)
+        _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }
+    }
+
+    fun saveWidgetPlacements(placements: Map<Int, WidgetGridPlacement>) {
+        placements.forEach { (id, p) ->
+            preferencesManager.setWidgetGridPlacement(id, p.row.coerceAtLeast(0), p.startCol.coerceIn(0, 7), p.spanX.coerceIn(1, 8), p.spanY.coerceIn(0, 16))
+        }
         _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }
     }
 
     fun resetWidgetGridPlacement(widgetId: Int) {
         preferencesManager.removeWidgetGridPlacement(widgetId)
         preferencesManager.setWidgetCustomSpan(widgetId, null)
+        preferencesManager.setWidgetCustomHeight(widgetId, null)
         _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }
     }
 

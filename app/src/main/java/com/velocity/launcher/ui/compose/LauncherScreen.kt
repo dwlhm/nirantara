@@ -403,7 +403,7 @@ fun LauncherScreen(
         // Main Vertical Ergonomic Apps List
         LazyColumn(
             state = listState,
-            userScrollEnabled = true,
+            userScrollEnabled = state.activeEditingContainerKey == null,
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(bottomOverscrollConnection)
@@ -445,9 +445,8 @@ fun LauncherScreen(
                                 onConfigureWidgetClick = { widgetId, providerInfo -> handleConfigureExistingWidget(widgetId, providerInfo) },
                                 getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
                                 onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
-                                onResetWidgetGridPlacement = viewModel::resetWidgetGridPlacement,
-                                getWidgetCustomHeight = viewModel::getWidgetCustomHeight,
-                                onSaveWidgetCustomHeight = viewModel::saveWidgetCustomHeight
+                                onSaveWidgetPlacements = viewModel::saveWidgetPlacements,
+                                onResetWidgetGridPlacement = viewModel::resetWidgetGridPlacement
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                         }
@@ -528,8 +527,7 @@ fun LauncherScreen(
                                 getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
                                 onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
                                 onResetWidgetGridPlacement = viewModel::resetWidgetGridPlacement,
-                                getWidgetCustomHeight = viewModel::getWidgetCustomHeight,
-                                onSaveWidgetCustomHeight = viewModel::saveWidgetCustomHeight,
+                                onSaveWidgetPlacements = viewModel::saveWidgetPlacements,
                                 onConfigureWidgetClick = { widgetId, providerInfo -> handleConfigureExistingWidget(widgetId, providerInfo) },
                                 onRemoveWidgetClick = { widgetId -> viewModel.removeAppPopupWidget(listItem.app.packageName, widgetId, appWidgetHost) },
                                 appWidgetHost = appWidgetHost,

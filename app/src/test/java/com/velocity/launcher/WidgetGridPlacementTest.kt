@@ -784,4 +784,190 @@ class WidgetGridPlacementTest {
         dummyInfo.minHeight = 10000
         assertEquals(16, defaultSpanY(dummyInfo))
     }
+
+    // 9. Push-Aside Drag-to-Move tests
+    @Test
+    fun pushAside_movesIntoFreeCell() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val items = listOf(
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4)
+        )
+        val result = WidgetGridLayoutEngine.pushAside(
+            allItems = items,
+            movingId = 1,
+            targetRow = 2,
+            targetCol = 4,
+            dragDirX = 1,
+            dragDirY = 1
+        )
+        assertEquals(1, result.size)
+        assertEquals(2, result[0].row)
+        assertEquals(4, result[0].startCol)
+        assertEquals(4, result[0].spanX)
+    }
+
+    @Test
+    fun pushAside_rightShiftPushesBlockersInRow() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val items = listOf(
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 2),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 4, spanX = 2)
+        )
+        val result = WidgetGridLayoutEngine.pushAside(
+            allItems = items,
+            movingId = 1,
+            targetRow = 0,
+            targetCol = 3,
+            dragDirX = 1,
+            dragDirY = 0
+        )
+        val moving = result.first { it.widgetId == 1 }
+        val blocker = result.first { it.widgetId == 2 }
+        assertEquals(3, moving.startCol)
+        assertEquals(0, moving.row)
+        assertEquals(6, blocker.startCol)
+        assertEquals(0, blocker.row)
+        assertEquals(8, blocker.startCol + blocker.spanX)
+    }
+
+    @Test
+    fun pushAside_rightOverflowCascadesDown() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val items = listOf(
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 4, spanX = 4)
+        )
+        val result = WidgetGridLayoutEngine.pushAside(
+            allItems = items,
+            movingId = 1,
+            targetRow = 0,
+            targetCol = 4,
+            dragDirX = 1,
+            dragDirY = 0
+        )
+        val moving = result.first { it.widgetId == 1 }
+        val blocker = result.first { it.widgetId == 2 }
+        assertEquals(4, moving.startCol)
+        assertEquals(0, moving.row)
+        assertEquals(1, blocker.row)
+        assertEquals(4, blocker.startCol)
+        assertEquals(4, blocker.spanX)
+    }
+
+    @Test
+    fun pushAside_leftBlockReturnsUnchanged() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val items = listOf(
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 4, spanX = 2),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 2),
+            GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 0, startCol = 2, spanX = 2)
+        )
+        val result = WidgetGridLayoutEngine.pushAside(
+            allItems = items,
+            movingId = 1,
+            targetRow = 0,
+            targetCol = 0,
+            dragDirX = -1,
+            dragDirY = 0
+        )
+        assertEquals(items, result)
+    }
+
+    @Test
+    fun pushAside_verticalDownPushesBlockers() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val items = listOf(
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4, spanY = 1),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 2, startCol = 0, spanX = 4)
+        )
+        val result = WidgetGridLayoutEngine.pushAside(
+            allItems = items,
+            movingId = 1,
+            targetRow = 2,
+            targetCol = 0,
+            dragDirX = 0,
+            dragDirY = 1
+        )
+        val moving = result.first { it.widgetId == 1 }
+        val blocker = result.first { it.widgetId == 2 }
+        assertEquals(2, moving.row)
+        assertEquals(3, blocker.row)
+        assertEquals(0, blocker.startCol)
+        assertEquals(4, blocker.spanX)
+    }
+
+    @Test
+    fun pushAside_verticalUpBlockedNoOp() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val items = listOf(
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 2, startCol = 0, spanX = 4),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 1, startCol = 0, spanX = 4)
+        )
+        val result = WidgetGridLayoutEngine.pushAside(
+            allItems = items,
+            movingId = 1,
+            targetRow = 1,
+            targetCol = 0,
+            dragDirX = 0,
+            dragDirY = -1
+        )
+        assertEquals(items, result)
+    }
+
+    // 10. Resize Placement tests
+    @Test
+    fun resizePlacement_leftExpandClampsToGridEdge() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val item = GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 1, spanX = 2, spanY = 1)
+        val result = WidgetGridLayoutEngine.resizePlacement(
+            item = item,
+            edge = 0,
+            deltaCells = 2,
+            minSpanX = 1,
+            minSpanY = 1
+        )
+        assertNotNull(result)
+        assertEquals(0, result?.startCol)
+        assertEquals(3, result?.spanX)
+        assertEquals(0, result?.row)
+        assertEquals(1, result?.spanY)
+    }
+
+    @Test
+    fun resizePlacement_bottomContractRespectsMinSpanY() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val item = GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4, spanY = 4)
+        val result = WidgetGridLayoutEngine.resizePlacement(
+            item = item,
+            edge = 3,
+            deltaCells = -3,
+            minSpanX = 1,
+            minSpanY = 2
+        )
+        assertNotNull(result)
+        assertEquals(2, result?.spanY)
+        assertEquals(0, result?.row)
+    }
+
+    @Test
+    fun resizePlacement_unchangedReturnsNull() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val item = GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 1, spanX = 2, spanY = 1)
+        val result = WidgetGridLayoutEngine.resizePlacement(
+            item = item,
+            edge = 0,
+            deltaCells = 0,
+            minSpanX = 1,
+            minSpanY = 1
+        )
+        assertNull(result)
+    }
+
+    @Test
+    fun spanHelpers_clampBounds() {
+        assertEquals(1, WidgetGridLayoutEngine.spanXFromMinWidth(0, 100f))
+        assertEquals(8, WidgetGridLayoutEngine.spanXFromMinWidth(10000, 100f))
+        assertEquals(1, WidgetGridLayoutEngine.spanYFromMinHeight(0))
+        assertEquals(16, WidgetGridLayoutEngine.spanYFromMinHeight(10000))
+    }
 }

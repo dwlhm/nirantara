@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -47,7 +47,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -60,8 +63,10 @@ import androidx.compose.ui.unit.sp
 import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
 import com.velocity.launcher.data.WidgetGridPlacement
 import com.velocity.launcher.ui.widget.WidgetViewCache
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 data class GridWidgetItem(
     val widgetId: Int,
@@ -149,20 +154,152 @@ object WidgetGridLayoutEngine {
         }
         return result
     }
+
+    const val RESIZE_SNAP_THRESHOLD = 0.66f
+
+    private const val MAX_GRID_ROW = 15
+
+    fun resizePlacement(
+        item: GridWidgetItem,
+        edge: Int,
+        deltaCells: Int,
+        minSpanX: Int,
+        minSpanY: Int,
+        maxRow: Int = 15
+    ): GridWidgetItem? {
+        var newRow = item.row
+        var newCol = item.startCol
+        var newSpanX = item.spanX
+        var newSpanY = item.spanY.takeIf { it > 0 } ?: 1
+        when (edge) {
+            0 -> {
+                val currentEnd = item.startCol + item.spanX - 1
+                newCol = (item.startCol - deltaCells).coerceAtLeast(0)
+                newSpanX = (currentEnd - newCol + 1).coerceIn(minSpanX, 8 - newCol)
+                if (newCol + newSpanX > 8) return null
+            }
+            1 -> {
+                newRow = (item.row - deltaCells).coerceAtLeast(0)
+                newSpanY = (newSpanY + deltaCells).coerceIn(minSpanY, 16)
+                if (newRow + newSpanY - 1 > maxRow) return null
+            }
+            2 -> {
+                newSpanX = (item.spanX + deltaCells).coerceIn(minSpanX, 8 - item.startCol)
+                if (item.startCol + newSpanX > 8) return null
+            }
+            3 -> {
+                newSpanY = (newSpanY + deltaCells).coerceIn(minSpanY, 16)
+                if (item.row + newSpanY - 1 > maxRow) return null
+            }
+        }
+        val newItem = item.copy(row = newRow, startCol = newCol, spanX = newSpanX, spanY = newSpanY)
+        if (newItem.spanX == item.spanX && newItem.spanY == item.spanY && newItem.startCol == item.startCol) return null
+        return newItem
+    }
+
+    fun pushAside(
+        allItems: List<GridWidgetItem>,
+        movingId: Int,
+        targetRow: Int,
+        targetCol: Int,
+        dragDirX: Int,
+        dragDirY: Int
+    ): List<GridWidgetItem> {
+        val moving = allItems.first { it.widgetId == movingId }
+        val movingSpanX = moving.spanX
+        val movingSpanY = moving.spanY.takeIf { it > 0 } ?: 1
+        var layout = allItems.map { item ->
+            if (item.widgetId == movingId) item.copy(row = targetRow, startCol = targetCol) else item
+        }
+
+        var iterations = 0
+        while (iterations < 256) {
+            iterations++
+            var pair: Pair<GridWidgetItem, GridWidgetItem>? = null
+            outer@ for (i in layout.indices) {
+                for (j in i + 1 until layout.size) {
+                    if (itemOverlaps(layout[i], layout[j])) {
+                        pair = layout[i] to layout[j]
+                        break@outer
+                    }
+                }
+            }
+            val (a, b) = pair ?: return layout
+
+            when {
+                dragDirX > 0 -> {
+                    val rightId = when {
+                        a.widgetId == movingId -> b.widgetId
+                        b.widgetId == movingId -> a.widgetId
+                        a.startCol >= b.startCol -> a.widgetId
+                        else -> b.widgetId
+                    }
+                    val rightItem = if (rightId == a.widgetId) a else b
+                    val shiftStart = rightItem.startCol + movingSpanX
+                    if (shiftStart + rightItem.spanX > 8) {
+                        if (rightItem.row + 1 > MAX_GRID_ROW) return allItems
+                        layout = layout.map { if (it.widgetId == rightId) it.copy(row = it.row + 1) else it }
+                    } else {
+                        layout = layout.map { if (it.widgetId == rightId) it.copy(startCol = shiftStart) else it }
+                    }
+                }
+                dragDirX < 0 -> {
+                    val leftId = when {
+                        a.widgetId == movingId -> b.widgetId
+                        b.widgetId == movingId -> a.widgetId
+                        a.startCol <= b.startCol -> a.widgetId
+                        else -> b.widgetId
+                    }
+                    val leftItem = if (leftId == a.widgetId) a else b
+                    val rightItem = if (leftId == a.widgetId) b else a
+                    val shiftStart = rightItem.startCol - leftItem.spanX
+                    if (shiftStart < 0) return allItems
+                    layout = layout.map { if (it.widgetId == leftId) it.copy(startCol = shiftStart) else it }
+                }
+                dragDirY > 0 -> {
+                    val upper = if (a.widgetId == movingId) a
+                    else if (b.widgetId == movingId) b
+                    else if (a.row <= b.row) a
+                    else b
+                    val lower = if (upper.widgetId == a.widgetId) b else a
+                    val newRow = upper.row + (upper.spanY.takeIf { it > 0 } ?: 1)
+                    if (newRow > MAX_GRID_ROW) return allItems
+                    layout = layout.map { if (it.widgetId == lower.widgetId) it.copy(row = newRow) else it }
+                }
+                dragDirY < 0 -> return allItems
+            }
+        }
+        return allItems
+    }
+
+    fun rowsOverlap(aRow: Int, aSpanY: Int, bRow: Int, bSpanY: Int): Boolean {
+        val aEnd = aRow + (aSpanY.takeIf { it > 0 } ?: 1) - 1
+        val bEnd = bRow + (bSpanY.takeIf { it > 0 } ?: 1) - 1
+        return maxOf(aRow, bRow) <= minOf(aEnd, bEnd)
+    }
+
+    fun itemOverlaps(a: GridWidgetItem, b: GridWidgetItem): Boolean =
+        rowsOverlap(a.row, a.spanY, b.row, b.spanY) && isOverlapping(a.startCol, a.spanX, b.startCol, b.spanX)
+
+    fun spanXFromMinWidth(minWidth: Int, cellWidthDp: Float): Int =
+        ceil(minWidth / cellWidthDp).roundToInt().coerceIn(1, 8)
+
+    fun spanYFromMinHeight(minHeight: Int, rowHeightDp: Float = WIDGET_ROW_HEIGHT_DP.toFloat()): Int =
+        ceil(minHeight / rowHeightDp).roundToInt().coerceIn(1, 16)
 }
 
 internal fun defaultSpanX(info: AppWidgetProviderInfo, cellWidthDp: Float): Int {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0) {
         return info.targetCellWidth.coerceIn(1, 8)
     }
-    return ceil(info.minWidth / cellWidthDp).roundToInt().coerceIn(1, 8)
+    return WidgetGridLayoutEngine.spanXFromMinWidth(info.minWidth, cellWidthDp)
 }
 
 internal fun defaultSpanY(info: AppWidgetProviderInfo): Int {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellHeight > 0) {
         return info.targetCellHeight.coerceIn(1, 16)
     }
-    return ceil(info.minHeight / WIDGET_ROW_HEIGHT_DP.toFloat()).roundToInt().coerceIn(1, 16)
+    return WidgetGridLayoutEngine.spanYFromMinHeight(info.minHeight)
 }
 
 @Composable
@@ -171,10 +308,10 @@ fun WidgetFlowGrid(
     isContainerEditing: Boolean,
     onTriggerContainerEdit: () -> Unit,
     getWidgetGridPlacement: (Int) -> WidgetGridPlacement?,
-    onSaveWidgetGridPlacement: (widgetId: Int, row: Int, startCol: Int, span: Int) -> Unit,
+    onSaveWidgetGridPlacement: (widgetId: Int, row: Int, startCol: Int, spanX: Int, spanY: Int) -> Unit,
     onResetWidgetGridPlacement: (Int) -> Unit,
-    getWidgetCustomHeight: (Int) -> Int?,
-    onSaveWidgetCustomHeight: (Int, Int?) -> Unit,
+    getWidgetCustomHeight: (Int) -> Int? = { null },
+    onSaveWidgetPlacements: (Map<Int, WidgetGridPlacement>) -> Unit = { _ -> },
     onConfigureWidgetClick: (Int, AppWidgetProviderInfo) -> Unit,
     onRemoveWidgetClick: (Int) -> Unit,
     appWidgetHost: AppWidgetHost,
@@ -231,10 +368,24 @@ fun WidgetFlowGrid(
             if (row.isEmpty()) {
                 Spacer(modifier = Modifier.height(WIDGET_ROW_HEIGHT_DP.dp))
             } else {
+                val cellOutlineColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .wrapContentHeight(),
+                        .wrapContentHeight()
+                        .then(
+                            if (isContainerEditing) Modifier.drawBehind {
+                                val colW = size.width / 8f
+                                for (i in 1 until 8) {
+                                    drawLine(
+                                        color = cellOutlineColor,
+                                        start = Offset(i * colW, 0f),
+                                        end = Offset(i * colW, size.height),
+                                        strokeWidth = 1f
+                                    )
+                                }
+                            } else Modifier
+                        ),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -250,10 +401,9 @@ fun WidgetFlowGrid(
                             val isEditing = isContainerEditing
 
                             val currentItem by rememberUpdatedState(item)
-                            val currentRow by rememberUpdatedState(row)
                             val currentRows by rememberUpdatedState(rows)
                             val currentOnSavePlacement by rememberUpdatedState(onSaveWidgetGridPlacement)
-                            val currentOnSaveHeight by rememberUpdatedState(onSaveWidgetCustomHeight)
+                            val currentOnSavePlacements by rememberUpdatedState(onSaveWidgetPlacements)
                             val currentOnResetPlacement by rememberUpdatedState(onResetWidgetGridPlacement)
                             val currentOnConfigureClick by rememberUpdatedState(onConfigureWidgetClick)
                             val currentOnRemoveClick by rememberUpdatedState(onRemoveWidgetClick)
@@ -261,19 +411,17 @@ fun WidgetFlowGrid(
                             var currentHeightDp by remember(widgetId, item.customHeightDp) {
                                 mutableStateOf(item.customHeightDp)
                             }
-                            var isDraggingHeight by remember { mutableStateOf(false) }
-                            var accumulatedHeightDp by remember(widgetId) { mutableFloatStateOf(0f) }
                             var moveDragOffsetX by remember(widgetId) { mutableFloatStateOf(0f) }
-                            var targetStartCol by remember(widgetId, itemStartCol) { mutableStateOf(itemStartCol) }
+                            var moveDragOffsetY by remember(widgetId) { mutableFloatStateOf(0f) }
                             var leftDragAccumulator by remember(widgetId) { mutableFloatStateOf(0f) }
                             var rightDragAccumulator by remember(widgetId) { mutableFloatStateOf(0f) }
+                            var topDragAccumulator by remember(widgetId) { mutableFloatStateOf(0f) }
+                            var bottomDragAccumulator by remember(widgetId) { mutableFloatStateOf(0f) }
                             var itemWidthPx by remember(widgetId) { mutableFloatStateOf(0f) }
                             val density = LocalDensity.current.density
 
                             LaunchedEffect(item.customHeightDp) {
-                                if (!isDraggingHeight) {
-                                    currentHeightDp = item.customHeightDp
-                                }
+                                currentHeightDp = item.customHeightDp
                             }
 
                             // If item.startCol > currentColumnIndex, insert leading Spacer
@@ -288,6 +436,7 @@ fun WidgetFlowGrid(
                             } else {
                                 density * 44f
                             }
+                            val rowHeightPx = WIDGET_ROW_HEIGHT_DP * density
 
                             Box(
                                 modifier = Modifier
@@ -299,7 +448,10 @@ fun WidgetFlowGrid(
                                                 .graphicsLayer {
                                                     val maxLeftPx = -itemStartCol * colWidthPx
                                                     val maxRightPx = (8 - (itemStartCol + itemSpan)) * colWidthPx
+                                                    val maxUpPx = -itemRow * rowHeightPx
+                                                    val maxDownPx = (15 - itemRow) * rowHeightPx
                                                     translationX = moveDragOffsetX.coerceIn(maxLeftPx, maxRightPx)
+                                                    translationY = moveDragOffsetY.coerceIn(maxUpPx, maxDownPx)
                                                 }
                                                 .border(
                                                     BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
@@ -335,125 +487,100 @@ fun WidgetFlowGrid(
                                     modifier = Modifier.fillMaxWidth()
                                 )
 
-                                // In-Situ Direct-Gesture Editing Controls Overlay
+                                val resizeMode = providerInfo.resizeMode
+                                val minSpanX = WidgetGridLayoutEngine.spanXFromMinWidth(providerInfo.minResizeWidth, cellWidthDp)
+                                val minSpanY = WidgetGridLayoutEngine.spanYFromMinHeight(providerInfo.minResizeHeight)
+                                val horizontalResizable = resizeMode == AppWidgetProviderInfo.RESIZE_BOTH || resizeMode == AppWidgetProviderInfo.RESIZE_HORIZONTAL
+                                val verticalResizable = resizeMode == AppWidgetProviderInfo.RESIZE_BOTH || resizeMode == AppWidgetProviderInfo.RESIZE_VERTICAL
+
                                 if (isEditing) {
-                                    // 1. Drag-to-Move Gesture Detector on Widget Body
                                     Box(
                                         modifier = Modifier
                                             .matchParentSize()
                                             .padding(start = 28.dp, end = 28.dp, bottom = 36.dp)
                                             .pointerInput(widgetId) {
-                                                detectHorizontalDragGestures(
+                                                detectDragGestures(
                                                     onDragStart = {
                                                         moveDragOffsetX = 0f
-                                                        targetStartCol = currentItem.startCol
+                                                        moveDragOffsetY = 0f
                                                     },
                                                     onDragEnd = {
-                                                        val finalStart = targetStartCol
-                                                        moveDragOffsetX = 0f
-                                                        if (finalStart != currentItem.startCol) {
-                                                            currentOnSavePlacement(widgetId, currentItem.row, finalStart, currentItem.spanX)
+                                                        val colStep = colWidthPx.coerceAtLeast(20f)
+                                                        val rowStep = rowHeightPx.coerceAtLeast(20f)
+                                                        val colDelta = (moveDragOffsetX / colStep).roundToInt()
+                                                        val rowDelta = (moveDragOffsetY / rowStep).roundToInt()
+                                                        if (colDelta != 0 || rowDelta != 0) {
+                                                            val dirX = colDelta.sign
+                                                            val dirY = rowDelta.sign
+                                                            val target = WidgetGridLayoutEngine.pushAside(
+                                                                allItems = validItems,
+                                                                movingId = widgetId,
+                                                                targetRow = (currentItem.row + rowDelta).coerceAtLeast(0),
+                                                                targetCol = (currentItem.startCol + colDelta).coerceIn(0, 8 - currentItem.spanX),
+                                                                dragDirX = dirX,
+                                                                dragDirY = dirY
+                                                            )
+                                                            if (target.any { it.row != validItems.first { v -> v.widgetId == it.widgetId }.row || it.startCol != validItems.first { v -> v.widgetId == it.widgetId }.startCol }) {
+                                                                currentOnSavePlacements(target.associate { it.widgetId to WidgetGridPlacement(it.row, it.startCol, it.spanX, it.spanY) })
+                                                            }
                                                         }
+                                                        moveDragOffsetX = 0f
+                                                        moveDragOffsetY = 0f
                                                     },
                                                     onDragCancel = {
                                                         moveDragOffsetX = 0f
-                                                        targetStartCol = currentItem.startCol
+                                                        moveDragOffsetY = 0f
                                                     }
                                                 ) { change, dragAmount ->
                                                     change.consume()
-                                                    moveDragOffsetX += dragAmount
-                                                    val step = (colWidthPx).coerceAtLeast(20f)
-                                                    val colDelta = (moveDragOffsetX / step).toInt()
-                                                    val proposedStart = (currentItem.startCol + colDelta).coerceIn(0, 8 - currentItem.spanX)
-                                                    val isColliding = currentRow.any { other ->
-                                                        other.widgetId != widgetId &&
-                                                        WidgetGridLayoutEngine.isOverlapping(proposedStart, currentItem.spanX, other.startCol, other.spanX)
-                                                    }
-                                                    if (!isColliding) {
-                                                        targetStartCol = proposedStart
-                                                    }
+                                                    moveDragOffsetX += dragAmount.x
+                                                    moveDragOffsetY += dragAmount.y
                                                 }
                                             }
                                     )
 
-                                    // 4 Corner Accent Dots
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .align(Alignment.TopStart)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .align(Alignment.TopEnd)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .align(Alignment.BottomStart)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .align(Alignment.BottomEnd)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
-
-                                    // 2. Left Edge Resize Handle
+                                    val leftResizeActive = horizontalResizable && currentItem.startCol > 0
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.CenterStart)
                                             .size(width = 28.dp, height = 48.dp)
-                                            .pointerInput(widgetId) {
-                                                detectHorizontalDragGestures(
-                                                    onDragStart = { leftDragAccumulator = 0f },
-                                                    onDragEnd = { leftDragAccumulator = 0f },
-                                                    onDragCancel = { leftDragAccumulator = 0f }
-                                                ) { change, dragAmount ->
-                                                    change.consume()
-                                                    leftDragAccumulator += dragAmount
-                                                    val stepPx = (colWidthPx * 0.5f).coerceAtLeast(20.dp.toPx())
-                                                    val curItem = currentItem
-                                                    val currentEnd = curItem.startCol + curItem.spanX - 1
-
-                                                    if (leftDragAccumulator <= -stepPx) {
-                                                        // Expand to the left
-                                                        if (curItem.startCol > 0) {
-                                                            val proposedStart = curItem.startCol - 1
-                                                            val proposedSpan = currentEnd - proposedStart + 1
-                                                            val hasCollision = currentRow.any { other ->
-                                                                other.widgetId != widgetId &&
-                                                                WidgetGridLayoutEngine.isOverlapping(proposedStart, proposedSpan, other.startCol, other.spanX)
-                                                            }
-                                                            if (!hasCollision) {
-                                                                leftDragAccumulator += stepPx
-                                                                currentOnSavePlacement(widgetId, curItem.row, proposedStart, proposedSpan)
-                                                            }
-                                                        }
-                                                    } else if (leftDragAccumulator >= stepPx) {
-                                                        // Contract from the left
-                                                        if (curItem.spanX > 1 && curItem.startCol < currentEnd) {
-                                                            val proposedStart = curItem.startCol + 1
-                                                            val proposedSpan = currentEnd - proposedStart + 1
-                                                            val hasCollision = currentRow.any { other ->
-                                                                other.widgetId != widgetId &&
-                                                                WidgetGridLayoutEngine.isOverlapping(proposedStart, proposedSpan, other.startCol, other.spanX)
-                                                            }
-                                                            if (!hasCollision) {
-                                                                leftDragAccumulator -= stepPx
-                                                                currentOnSavePlacement(widgetId, curItem.row, proposedStart, proposedSpan)
+                                            .then(
+                                                if (leftResizeActive) {
+                                                    Modifier.pointerInput(widgetId) {
+                                                        detectHorizontalDragGestures(
+                                                            onDragStart = { leftDragAccumulator = 0f },
+                                                            onDragEnd = { leftDragAccumulator = 0f },
+                                                            onDragCancel = { leftDragAccumulator = 0f }
+                                                        ) { change, dragAmount ->
+                                                            change.consume()
+                                                            leftDragAccumulator += -dragAmount
+                                                            val stepPx = colWidthPx * WidgetGridLayoutEngine.RESIZE_SNAP_THRESHOLD
+                                                            if (abs(leftDragAccumulator) > stepPx) {
+                                                                val delta = (leftDragAccumulator / colWidthPx).roundToInt()
+                                                                val proposed = WidgetGridLayoutEngine.resizePlacement(
+                                                                    item = currentItem,
+                                                                    edge = 0,
+                                                                    deltaCells = delta,
+                                                                    minSpanX = minSpanX,
+                                                                    minSpanY = minSpanY
+                                                                )
+                                                                if (proposed != null) {
+                                                                    val hasCollision = validItems.any { other ->
+                                                                        other.widgetId != widgetId && WidgetGridLayoutEngine.itemOverlaps(other, proposed)
+                                                                    }
+                                                                    if (!hasCollision) {
+                                                                        currentOnSavePlacement(widgetId, proposed.row, proposed.startCol, proposed.spanX, proposed.spanY)
+                                                                        leftDragAccumulator -= delta * colWidthPx
+                                                                    }
+                                                                }
                                                             }
                                                         }
                                                     }
+                                                } else {
+                                                    Modifier
                                                 }
-                                            },
+                                            )
+                                            .then(if (leftResizeActive) Modifier else Modifier.alpha(0.3f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Box(
@@ -472,51 +599,52 @@ fun WidgetFlowGrid(
                                         }
                                     }
 
-                                    // 3. Right Edge Resize Handle
+                                    val rightResizeActive = horizontalResizable
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.CenterEnd)
                                             .size(width = 28.dp, height = 48.dp)
-                                            .pointerInput(widgetId) {
-                                                detectHorizontalDragGestures(
-                                                    onDragStart = { rightDragAccumulator = 0f },
-                                                    onDragEnd = { rightDragAccumulator = 0f },
-                                                    onDragCancel = { rightDragAccumulator = 0f }
-                                                ) { change, dragAmount ->
-                                                    change.consume()
-                                                    rightDragAccumulator += dragAmount
-                                                    val stepPx = (colWidthPx * 0.5f).coerceAtLeast(20.dp.toPx())
-                                                    val curItem = currentItem
-
-                                                    if (rightDragAccumulator >= stepPx) {
-                                                        // Expand to the right
-                                                        val proposedSpan = curItem.spanX + 1
-                                                        if (curItem.startCol + proposedSpan <= 8) {
-                                                            val hasCollision = currentRow.any { other ->
-                                                                other.widgetId != widgetId &&
-                                                                WidgetGridLayoutEngine.isOverlapping(curItem.startCol, proposedSpan, other.startCol, other.spanX)
-                                                            }
-                                                            if (!hasCollision) {
-                                                                rightDragAccumulator -= stepPx
-                                                                currentOnSavePlacement(widgetId, curItem.row, curItem.startCol, proposedSpan)
-                                                            }
-                                                        }
-                                                    } else if (rightDragAccumulator <= -stepPx) {
-                                                        // Contract from the right
-                                                        if (curItem.spanX > 1) {
-                                                            val proposedSpan = curItem.spanX - 1
-                                                            val hasCollision = currentRow.any { other ->
-                                                                other.widgetId != widgetId &&
-                                                                WidgetGridLayoutEngine.isOverlapping(curItem.startCol, proposedSpan, other.startCol, other.spanX)
-                                                            }
-                                                            if (!hasCollision) {
-                                                                rightDragAccumulator += stepPx
-                                                                currentOnSavePlacement(widgetId, curItem.row, curItem.startCol, proposedSpan)
+                                            .then(
+                                                if (rightResizeActive) {
+                                                    Modifier.pointerInput(widgetId) {
+                                                        detectHorizontalDragGestures(
+                                                            onDragStart = {
+                                                                rightDragAccumulator = 0f
+                                                            },
+                                                            onDragEnd = {
+                                                                rightDragAccumulator = 0f
+                                                            },
+                                                            onDragCancel = { rightDragAccumulator = 0f }
+                                                        ) { change, dragAmount ->
+                                                            change.consume()
+                                                            rightDragAccumulator += dragAmount
+                                                            val stepPx = colWidthPx * WidgetGridLayoutEngine.RESIZE_SNAP_THRESHOLD
+                                                            if (abs(rightDragAccumulator) > stepPx) {
+                                                                val delta = (rightDragAccumulator / colWidthPx).roundToInt()
+                                                                val proposed = WidgetGridLayoutEngine.resizePlacement(
+                                                                    item = currentItem,
+                                                                    edge = 2,
+                                                                    deltaCells = delta,
+                                                                    minSpanX = minSpanX,
+                                                                    minSpanY = minSpanY
+                                                                )
+                                                                if (proposed != null) {
+                                                                    val hasCollision = validItems.any { other ->
+                                                                        other.widgetId != widgetId && WidgetGridLayoutEngine.itemOverlaps(other, proposed)
+                                                                    }
+                                                                    if (!hasCollision) {
+                                                                        currentOnSavePlacement(widgetId, proposed.row, proposed.startCol, proposed.spanX, proposed.spanY)
+                                                                        rightDragAccumulator -= delta * colWidthPx
+                                                                    }
+                                                                }
                                                             }
                                                         }
                                                     }
+                                                } else {
+                                                    Modifier
                                                 }
-                                            },
+                                            )
+                                            .then(if (rightResizeActive) Modifier else Modifier.alpha(0.3f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Box(
@@ -535,57 +663,132 @@ fun WidgetFlowGrid(
                                         }
                                     }
 
-                                    // 4. Bottom Drag Handle for Height Adjustment (scaled width based on column span)
-                                    val bottomHandleWidthDp = with(LocalDensity.current) {
-                                        (colWidthPx * 0.6f * itemSpan).toDp().coerceIn(28.dp, 64.dp)
-                                    }
+                                    val topResizeActive = verticalResizable && currentItem.row > 0
                                     Box(
                                         modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .padding(bottom = 2.dp)
-                                            .size(width = bottomHandleWidthDp + 16.dp, height = 28.dp)
-                                            .pointerInput(widgetId) {
-                                                detectVerticalDragGestures(
-                                                    onDragStart = {
-                                                        isDraggingHeight = true
-                                                        accumulatedHeightDp = (currentHeightDp ?: currentItem.providerInfo.minHeight.coerceAtLeast(80)).toFloat()
-                                                    },
-                                                    onDragEnd = {
-                                                        isDraggingHeight = false
-                                                        currentOnSaveHeight(widgetId, currentHeightDp)
-                                                    },
-                                                    onDragCancel = { isDraggingHeight = false }
-                                                ) { change, dragAmount ->
-                                                    change.consume()
-                                                    accumulatedHeightDp = (accumulatedHeightDp + (dragAmount / density)).coerceIn(60f, 800f)
-                                                    currentHeightDp = accumulatedHeightDp.toInt()
+                                            .align(Alignment.TopCenter)
+                                            .size(width = 48.dp, height = 28.dp)
+                                            .then(
+                                                if (topResizeActive) {
+                                                    Modifier.pointerInput(widgetId) {
+                                                        detectVerticalDragGestures(
+                                                            onDragStart = { topDragAccumulator = 0f },
+                                                            onDragEnd = { topDragAccumulator = 0f },
+                                                            onDragCancel = { topDragAccumulator = 0f }
+                                                        ) { change, dragAmount ->
+                                                            change.consume()
+                                                            topDragAccumulator += -dragAmount
+                                                            val stepPx = rowHeightPx * WidgetGridLayoutEngine.RESIZE_SNAP_THRESHOLD
+                                                            if (abs(topDragAccumulator) > stepPx) {
+                                                                val delta = (topDragAccumulator / rowHeightPx).roundToInt()
+                                                                val proposed = WidgetGridLayoutEngine.resizePlacement(
+                                                                    item = currentItem,
+                                                                    edge = 1,
+                                                                    deltaCells = delta,
+                                                                    minSpanX = minSpanX,
+                                                                    minSpanY = minSpanY
+                                                                )
+                                                                if (proposed != null) {
+                                                                    val hasCollision = validItems.any { other ->
+                                                                        other.widgetId != widgetId && WidgetGridLayoutEngine.itemOverlaps(other, proposed)
+                                                                    }
+                                                                    if (!hasCollision) {
+                                                                        currentOnSavePlacement(widgetId, proposed.row, proposed.startCol, proposed.spanX, proposed.spanY)
+                                                                        topDragAccumulator -= delta * rowHeightPx
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                } else {
+                                                    Modifier
                                                 }
-                                            },
+                                            )
+                                            .then(if (topResizeActive) Modifier else Modifier.alpha(0.3f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(width = bottomHandleWidthDp, height = 10.dp)
-                                                .clip(RoundedCornerShape(5.dp))
-                                                .background(MaterialTheme.colorScheme.primary),
+                                                .size(width = 36.dp, height = 12.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.90f)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(width = 14.dp, height = 2.dp)
+                                                    .size(width = 16.dp, height = 2.dp)
                                                     .clip(RoundedCornerShape(1.dp))
                                                     .background(MaterialTheme.colorScheme.onPrimary)
                                             )
                                         }
                                     }
 
-                                    // 5. Action Bar (Height Badge, Move Up, Move Down, Reset, Configure, Remove)
-                                    val displayHeight = currentHeightDp ?: providerInfo.minHeight.coerceAtLeast(80)
+                                    val bottomResizeActive = verticalResizable
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .size(width = 48.dp, height = 28.dp)
+                                            .then(
+                                                if (bottomResizeActive) {
+                                                    Modifier.pointerInput(widgetId) {
+                                                        detectVerticalDragGestures(
+                                                            onDragStart = { bottomDragAccumulator = 0f },
+                                                            onDragEnd = { bottomDragAccumulator = 0f },
+                                                            onDragCancel = { bottomDragAccumulator = 0f }
+                                                        ) { change, dragAmount ->
+                                                            change.consume()
+                                                            bottomDragAccumulator += dragAmount
+                                                            val stepPx = rowHeightPx * WidgetGridLayoutEngine.RESIZE_SNAP_THRESHOLD
+                                                            if (abs(bottomDragAccumulator) > stepPx) {
+                                                                val delta = (bottomDragAccumulator / rowHeightPx).roundToInt()
+                                                                val proposed = WidgetGridLayoutEngine.resizePlacement(
+                                                                    item = currentItem,
+                                                                    edge = 3,
+                                                                    deltaCells = delta,
+                                                                    minSpanX = minSpanX,
+                                                                    minSpanY = minSpanY
+                                                                )
+                                                                if (proposed != null) {
+                                                                    val hasCollision = validItems.any { other ->
+                                                                        other.widgetId != widgetId && WidgetGridLayoutEngine.itemOverlaps(other, proposed)
+                                                                    }
+                                                                    if (!hasCollision) {
+                                                                        currentOnSavePlacement(widgetId, proposed.row, proposed.startCol, proposed.spanX, proposed.spanY)
+                                                                        bottomDragAccumulator -= delta * rowHeightPx
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .then(if (bottomResizeActive) Modifier else Modifier.alpha(0.3f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 36.dp, height = 12.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.90f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(width = 16.dp, height = 2.dp)
+                                                    .clip(RoundedCornerShape(1.dp))
+                                                    .background(MaterialTheme.colorScheme.onPrimary)
+                                            )
+                                        }
+                                    }
+
+                                    val displayHeight = currentHeightDp ?: (currentItem.spanY.takeIf { it > 0 }?.let { it * WIDGET_ROW_HEIGHT_DP } ?: providerInfo.minHeight.coerceAtLeast(80))
                                     val hasCustomPlacement = getWidgetGridPlacement(widgetId) != null
 
                                     Row(
                                         modifier = Modifier
-                                            .align(Alignment.TopEnd)
+                                            .align(Alignment.BottomEnd)
                                             .padding(top = 6.dp, end = 6.dp)
                                             .clip(RoundedCornerShape(12.dp))
                                             .background(Color.Black.copy(alpha = 0.85f))
@@ -593,7 +796,6 @@ fun WidgetFlowGrid(
                                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        // Live Height Badge
                                         Text(
                                             text = "${displayHeight}dp",
                                             fontSize = 9.sp,
@@ -601,7 +803,6 @@ fun WidgetFlowGrid(
                                             modifier = Modifier.padding(horizontal = 3.dp)
                                         )
 
-                                        // Move Up Button (if itemRow > 0)
                                         if (itemRow > 0) {
                                             IconButton(
                                                 onClick = {
@@ -612,7 +813,7 @@ fun WidgetFlowGrid(
                                                         existingItems = targetRowItems,
                                                         preferredStartCol = itemStartCol.coerceIn(0, 8 - itemSpan)
                                                     ) ?: itemStartCol.coerceIn(0, 8 - itemSpan)
-                                                    currentOnSavePlacement(widgetId, targetRow, bestSlot, itemSpan)
+                                                    currentOnSavePlacement(widgetId, targetRow, bestSlot, itemSpan, currentItem.spanY)
                                                 },
                                                 modifier = Modifier.size(24.dp)
                                             ) {
@@ -625,7 +826,6 @@ fun WidgetFlowGrid(
                                             }
                                         }
 
-                                        // Move Down Button
                                         IconButton(
                                             onClick = {
                                                 val targetRow = itemRow + 1
@@ -635,7 +835,7 @@ fun WidgetFlowGrid(
                                                     existingItems = targetRowItems,
                                                     preferredStartCol = itemStartCol.coerceIn(0, 8 - itemSpan)
                                                 ) ?: itemStartCol.coerceIn(0, 8 - itemSpan)
-                                                currentOnSavePlacement(widgetId, targetRow, bestSlot, itemSpan)
+                                                currentOnSavePlacement(widgetId, targetRow, bestSlot, itemSpan, currentItem.spanY)
                                             },
                                             modifier = Modifier.size(24.dp)
                                         ) {
@@ -647,12 +847,10 @@ fun WidgetFlowGrid(
                                             )
                                         }
 
-                                        // Reset Size Button
                                         if (currentHeightDp != null || hasCustomPlacement) {
                                             IconButton(
                                                 onClick = {
                                                     currentHeightDp = null
-                                                    currentOnSaveHeight(widgetId, null)
                                                     currentOnResetPlacement(widgetId)
                                                 },
                                                 modifier = Modifier.size(24.dp)
@@ -666,7 +864,6 @@ fun WidgetFlowGrid(
                                             }
                                         }
 
-                                        // Configure Button (if available)
                                         if (providerInfo.configure != null) {
                                             IconButton(
                                                 onClick = { currentOnConfigureClick(widgetId, providerInfo) },
@@ -681,7 +878,6 @@ fun WidgetFlowGrid(
                                             }
                                         }
 
-                                        // Remove Button
                                         IconButton(
                                             onClick = { currentOnRemoveClick(widgetId) },
                                             modifier = Modifier.size(24.dp)

@@ -194,10 +194,9 @@ fun NirantaraHeader(
     onSetActiveEditingContainer: (String?) -> Unit = {},
     onConfigureWidgetClick: (widgetId: Int, providerInfo: AppWidgetProviderInfo) -> Unit = { _, _ -> },
     getWidgetGridPlacement: (widgetId: Int) -> WidgetGridPlacement? = { null },
-    onSaveWidgetGridPlacement: (widgetId: Int, row: Int, startCol: Int, span: Int) -> Unit = { _, _, _, _ -> },
+    onSaveWidgetGridPlacement: (widgetId: Int, row: Int, startCol: Int, spanX: Int, spanY: Int) -> Unit = { _, _, _, _, _ -> },
+    onSaveWidgetPlacements: (Map<Int, WidgetGridPlacement>) -> Unit = { _ -> },
     onResetWidgetGridPlacement: (widgetId: Int) -> Unit = {},
-    getWidgetCustomHeight: (widgetId: Int) -> Int? = { null },
-    onSaveWidgetCustomHeight: (widgetId: Int, heightDp: Int?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val resolvedWidgetIds = remember(topWidgetIds, topWidgetId) {
@@ -263,9 +262,8 @@ fun NirantaraHeader(
                     onTriggerContainerEdit = { onSetActiveEditingContainer("header") },
                     getWidgetGridPlacement = getWidgetGridPlacement,
                     onSaveWidgetGridPlacement = onSaveWidgetGridPlacement,
+                    onSaveWidgetPlacements = onSaveWidgetPlacements,
                     onResetWidgetGridPlacement = onResetWidgetGridPlacement,
-                    getWidgetCustomHeight = getWidgetCustomHeight,
-                    onSaveWidgetCustomHeight = onSaveWidgetCustomHeight,
                     onConfigureWidgetClick = onConfigureWidgetClick,
                     onRemoveWidgetClick = onRemoveTopWidgetClick,
                     appWidgetHost = appWidgetHost,
