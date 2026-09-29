@@ -7,6 +7,8 @@ import com.velocity.launcher.data.PreferencesManager
 import com.velocity.launcher.data.WidgetGridPlacement
 import com.velocity.launcher.ui.compose.components.GridWidgetItem
 import com.velocity.launcher.ui.compose.components.WidgetGridLayoutEngine
+import com.velocity.launcher.ui.compose.components.defaultSpanX
+import com.velocity.launcher.ui.compose.components.defaultSpanY
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -106,22 +108,24 @@ class WidgetGridPlacementTest {
         val placement = WidgetGridPlacement()
         assertEquals(0, placement.row)
         assertEquals(0, placement.startCol)
-        assertEquals(8, placement.span)
+        assertEquals(8, placement.spanX)
+        assertEquals(0, placement.spanY)
     }
 
     @Test
     fun testWidgetGridPlacement_customValues() {
-        val placement = WidgetGridPlacement(row = 2, startCol = 3, span = 4)
+        val placement = WidgetGridPlacement(row = 2, startCol = 3, spanX = 4, spanY = 2)
         assertEquals(2, placement.row)
         assertEquals(3, placement.startCol)
-        assertEquals(4, placement.span)
+        assertEquals(4, placement.spanX)
+        assertEquals(2, placement.spanY)
     }
 
     @Test
     fun testWidgetGridPlacement_dataClassEquality() {
-        val p1 = WidgetGridPlacement(row = 1, startCol = 2, span = 3)
-        val p2 = WidgetGridPlacement(row = 1, startCol = 2, span = 3)
-        val p3 = WidgetGridPlacement(row = 1, startCol = 2, span = 4)
+        val p1 = WidgetGridPlacement(row = 1, startCol = 2, spanX = 3)
+        val p2 = WidgetGridPlacement(row = 1, startCol = 2, spanX = 3)
+        val p3 = WidgetGridPlacement(row = 1, startCol = 2, spanX = 4)
         assertEquals(p1, p2)
         assertEquals(p1.hashCode(), p2.hashCode())
         assertFalse(p1 == p3)
@@ -129,15 +133,16 @@ class WidgetGridPlacementTest {
 
     // 2. Serialization & Parsing tests
     @Test
-    fun testPreferences_setAndGet3PartPlacement() {
-        preferencesManager.setWidgetGridPlacement(widgetId = 101, row = 2, startCol = 3, span = 4)
-        assertEquals("2_3_4", fakePrefs.getString("widget_grid_101", null))
+    fun testPreferences_setAndGet4PartPlacement() {
+        preferencesManager.setWidgetGridPlacement(widgetId = 101, row = 2, startCol = 3, spanX = 4, spanY = 2)
+        assertEquals("2_3_4_2", fakePrefs.getString("widget_grid_101", null))
 
         val retrieved = preferencesManager.getWidgetGridPlacement(101)
         assertNotNull(retrieved)
         assertEquals(2, retrieved?.row)
         assertEquals(3, retrieved?.startCol)
-        assertEquals(4, retrieved?.span)
+        assertEquals(4, retrieved?.spanX)
+        assertEquals(2, retrieved?.spanY)
     }
 
     @Test
@@ -148,7 +153,8 @@ class WidgetGridPlacementTest {
         assertNotNull(retrieved)
         assertEquals(0, retrieved?.row)
         assertEquals(3, retrieved?.startCol)
-        assertEquals(4, retrieved?.span)
+        assertEquals(4, retrieved?.spanX)
+        assertEquals(0, retrieved?.spanY)
     }
 
     @Test
@@ -158,41 +164,59 @@ class WidgetGridPlacementTest {
         assertNotNull(retrieved1)
         assertEquals(0, retrieved1?.row)
         assertEquals(0, retrieved1?.startCol)
-        assertEquals(6, retrieved1?.span) // 3 * 2 = 6
+        assertEquals(6, retrieved1?.spanX) // 3 * 2 = 6
+        assertEquals(0, retrieved1?.spanY)
 
         preferencesManager.setWidgetCustomSpan(widgetId = 104, span = 7)
         val retrieved2 = preferencesManager.getWidgetGridPlacement(104)
         assertNotNull(retrieved2)
         assertEquals(0, retrieved2?.row)
         assertEquals(0, retrieved2?.startCol)
-        assertEquals(7, retrieved2?.span)
+        assertEquals(7, retrieved2?.spanX)
+        assertEquals(0, retrieved2?.spanY)
     }
 
     @Test
     fun testPreferences_boundaryClamping() {
-        // Negative row, negative startCol, excess span
-        preferencesManager.setWidgetGridPlacement(widgetId = 105, row = -5, startCol = -2, span = 12)
+        // Negative row, negative startCol, excess spanX, excess spanY
+        preferencesManager.setWidgetGridPlacement(widgetId = 105, row = -5, startCol = -2, spanX = 12, spanY = 20)
         val retrieved = preferencesManager.getWidgetGridPlacement(105)
         assertNotNull(retrieved)
         assertEquals(0, retrieved?.row)
         assertEquals(0, retrieved?.startCol)
-        assertEquals(8, retrieved?.span)
+        assertEquals(8, retrieved?.spanX)
+        assertEquals(16, retrieved?.spanY)
 
-        // startCol = 6, span = 5 -> clamped span is 2 (6 + 2 = 8)
-        preferencesManager.setWidgetGridPlacement(widgetId = 106, row = 3, startCol = 6, span = 5)
+        // startCol = 6, spanX = 5 -> clamped spanX is 2 (6 + 2 = 8)
+        preferencesManager.setWidgetGridPlacement(widgetId = 106, row = 3, startCol = 6, spanX = 5, spanY = -3)
         val retrieved2 = preferencesManager.getWidgetGridPlacement(106)
         assertNotNull(retrieved2)
         assertEquals(3, retrieved2?.row)
         assertEquals(6, retrieved2?.startCol)
-        assertEquals(2, retrieved2?.span)
+        assertEquals(2, retrieved2?.spanX)
+        assertEquals(0, retrieved2?.spanY)
     }
 
     @Test
     fun testPreferences_removePlacement() {
-        preferencesManager.setWidgetGridPlacement(widgetId = 107, row = 1, startCol = 2, span = 3)
+        preferencesManager.setWidgetGridPlacement(widgetId = 107, row = 1, startCol = 2, spanX = 3)
         assertNotNull(preferencesManager.getWidgetGridPlacement(107))
         preferencesManager.removeWidgetGridPlacement(107)
         assertNull(preferencesManager.getWidgetGridPlacement(107))
+    }
+
+    @Test
+    fun legacyThreePartPlacementReadsSpanYZero() {
+        fakePrefs.edit().putString("widget_grid_201", "0_0_4").apply()
+        val placement = preferencesManager.getWidgetGridPlacement(201)
+        assertEquals(WidgetGridPlacement(row = 0, startCol = 0, spanX = 4, spanY = 0), placement)
+    }
+
+    @Test
+    fun legacyTwoPartPlacementReadsRowZero() {
+        fakePrefs.edit().putString("widget_grid_202", "0_4").apply()
+        val placement = preferencesManager.getWidgetGridPlacement(202)
+        assertEquals(WidgetGridPlacement(row = 0, startCol = 0, spanX = 4, spanY = 0), placement)
     }
 
     // 3. Collision Detection tests
@@ -246,7 +270,7 @@ class WidgetGridPlacementTest {
     fun testSlotFinding_preferredCollides_findsFirstAvailableAlternative() {
         val dummyInfo = AppWidgetProviderInfo()
         val existing = listOf(
-            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, span = 4)
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4)
         )
         // Preferred 0 collides with existing [0..3], first free slot of span 4 is 4
         val slot = WidgetGridLayoutEngine.findFirstAvailableSlot(
@@ -261,8 +285,8 @@ class WidgetGridPlacementTest {
     fun testSlotFinding_gapBetweenWidgets() {
         val dummyInfo = AppWidgetProviderInfo()
         val existing = listOf(
-            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, span = 2),
-            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 6, span = 2)
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 2),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 6, spanX = 2)
         )
         // Free range is [2..5] (size 4)
         val slot = WidgetGridLayoutEngine.findFirstAvailableSlot(
@@ -277,7 +301,7 @@ class WidgetGridPlacementTest {
     fun testSlotFinding_noSlotAvailable_returnsNull() {
         val dummyInfo = AppWidgetProviderInfo()
         val existing = listOf(
-            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, span = 8)
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 8)
         )
         val slot = WidgetGridLayoutEngine.findFirstAvailableSlot(
             span = 2,
@@ -287,7 +311,7 @@ class WidgetGridPlacementTest {
         assertNull(slot)
     }
 
-    // 5. Row Packing & Multi-Row Normalization tests
+    // 5. Row Packing & Absolute Row tests
     @Test
     fun testPackWidgets_emptyList() {
         val packed = WidgetGridLayoutEngine.packWidgetsIntoRows(emptyList())
@@ -298,24 +322,24 @@ class WidgetGridPlacementTest {
     fun testPackWidgets_twoItemsSameRow_fitSideBySide() {
         val dummyInfo = AppWidgetProviderInfo()
         val items = listOf(
-            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, span = 4),
-            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 4, span = 4)
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 4, spanX = 4)
         )
         val packed = WidgetGridLayoutEngine.packWidgetsIntoRows(items)
         assertEquals(1, packed.size)
         assertEquals(2, packed[0].size)
         assertEquals(0, packed[0][0].startCol)
-        assertEquals(4, packed[0][0].span)
+        assertEquals(4, packed[0][0].spanX)
         assertEquals(4, packed[0][1].startCol)
-        assertEquals(4, packed[0][1].span)
+        assertEquals(4, packed[0][1].spanX)
     }
 
     @Test
     fun testPackWidgets_twoItemsSameRow_colliding_overflowsToNextRow() {
         val dummyInfo = AppWidgetProviderInfo()
         val items = listOf(
-            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, span = 8),
-            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 0, span = 8)
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 8),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 8)
         )
         val packed = WidgetGridLayoutEngine.packWidgetsIntoRows(items)
         assertEquals(2, packed.size)
@@ -326,19 +350,29 @@ class WidgetGridPlacementTest {
     }
 
     @Test
-    fun testPackWidgets_multiRowNormalization() {
+    fun testPackWidgets_absoluteRowsPreserved() {
         val dummyInfo = AppWidgetProviderInfo()
-        // Sparse rows (row 3 and row 7) normalized to row 0 and row 1
+        // Sparse rows (row 3 and row 7) stay at their persisted rows; gaps become empty rows
         val items = listOf(
-            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 3, startCol = 2, span = 4),
-            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 7, startCol = 0, span = 8)
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 3, startCol = 2, spanX = 4),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 7, startCol = 0, spanX = 8)
         )
         val packed = WidgetGridLayoutEngine.packWidgetsIntoRows(items)
-        assertEquals(2, packed.size)
-        assertEquals(0, packed[0][0].row)
-        assertEquals(2, packed[0][0].startCol)
-        assertEquals(1, packed[1][0].row)
-        assertEquals(0, packed[1][0].startCol)
+        assertEquals(8, packed.size)
+        assertTrue(packed[0].isEmpty())
+        assertTrue(packed[1].isEmpty())
+        assertTrue(packed[2].isEmpty())
+        assertEquals(1, packed[3].size)
+        assertEquals(1, packed[3][0].widgetId)
+        assertEquals(3, packed[3][0].row)
+        assertEquals(2, packed[3][0].startCol)
+        assertTrue(packed[4].isEmpty())
+        assertTrue(packed[5].isEmpty())
+        assertTrue(packed[6].isEmpty())
+        assertEquals(1, packed[7].size)
+        assertEquals(2, packed[7][0].widgetId)
+        assertEquals(7, packed[7][0].row)
+        assertEquals(0, packed[7][0].startCol)
     }
 
     @Test
@@ -346,12 +380,12 @@ class WidgetGridPlacementTest {
         val dummyInfo = AppWidgetProviderInfo()
         val items = listOf(
             // Row 0 candidates
-            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, span = 4),
-            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 4, span = 4),
-            GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 0, startCol = 0, span = 6), // overflows to row 1
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 4, spanX = 4),
+            GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 6), // overflows to row 1
             // Row 1 candidates
-            GridWidgetItem(widgetId = 4, providerInfo = dummyInfo, row = 1, startCol = 6, span = 2), // fits with widget 3 on row 1
-            GridWidgetItem(widgetId = 5, providerInfo = dummyInfo, row = 1, startCol = 0, span = 8)  // overflows to row 2
+            GridWidgetItem(widgetId = 4, providerInfo = dummyInfo, row = 1, startCol = 6, spanX = 2), // fits with widget 3 on row 1
+            GridWidgetItem(widgetId = 5, providerInfo = dummyInfo, row = 1, startCol = 0, spanX = 8)  // overflows to row 2
         )
         val packed = WidgetGridLayoutEngine.packWidgetsIntoRows(items)
         assertEquals(3, packed.size)
@@ -370,6 +404,69 @@ class WidgetGridPlacementTest {
         assertEquals(1, packed[2].size)
         assertEquals(5, packed[2][0].widgetId)
         assertEquals(2, packed[2][0].row)
+    }
+
+    @Test
+    fun twoSpan4WidgetsShareOneRow() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val items = listOf(
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 4, spanX = 4)
+        )
+        val packed = WidgetGridLayoutEngine.packWidgetsIntoRows(items)
+        assertEquals(1, packed.size)
+        assertEquals(2, packed[0].size)
+        assertEquals(listOf(1, 2), packed[0].map { it.widgetId })
+        assertEquals(listOf(0, 4), packed[0].map { it.startCol })
+    }
+
+    @Test
+    fun span8ForcesOverflowToNextRow() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val items = listOf(
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 8),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4)
+        )
+        val packed = WidgetGridLayoutEngine.packWidgetsIntoRows(items)
+        assertEquals(2, packed.size)
+        assertEquals(1, packed[0].size)
+        assertEquals(1, packed[1].size)
+        assertEquals(2, packed[1][0].widgetId)
+        assertEquals(1, packed[1][0].row)
+        assertEquals(0, packed[1][0].startCol)
+    }
+
+    @Test
+    fun gapsPreservedBetweenRows() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val items = listOf(
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 3, startCol = 0, spanX = 4)
+        )
+        val packed = WidgetGridLayoutEngine.packWidgetsIntoRows(items)
+        assertEquals(4, packed.size)
+        assertEquals(1, packed[0].size)
+        assertTrue(packed[1].isEmpty())
+        assertTrue(packed[2].isEmpty())
+        assertEquals(1, packed[3].size)
+        assertEquals(2, packed[3][0].widgetId)
+        assertEquals(3, packed[3][0].row)
+    }
+
+    @Test
+    fun overflowFromFullRowAppendsBelow() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val items = (1..4).map { i ->
+            GridWidgetItem(widgetId = i, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 8)
+        }
+        val packed = WidgetGridLayoutEngine.packWidgetsIntoRows(items)
+        assertEquals(4, packed.size)
+        for (i in packed.indices) {
+            assertEquals(1, packed[i].size)
+            assertEquals(i + 1, packed[i][0].widgetId)
+            assertEquals(i, packed[i][0].row)
+            assertEquals(0, packed[i][0].startCol)
+        }
     }
 
     // 6. Left & Right Resize and Non-Overlapping Invariant tests
@@ -414,8 +511,8 @@ class WidgetGridPlacementTest {
     @Test
     fun testResize_collisionWithNeighborPrevented() {
         val dummyInfo = AppWidgetProviderInfo()
-        val widget1 = GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, span = 4) // 0..3
-        val widget2 = GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 4, span = 4) // 4..7
+        val widget1 = GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4) // 0..3
+        val widget2 = GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 4, spanX = 4) // 4..7
         val row = listOf(widget1, widget2)
 
         // Widget 2 trying to expand left (proposed start 3, proposed span 5 => 3..7)
@@ -423,7 +520,7 @@ class WidgetGridPlacementTest {
         val proposedSpan2 = 5
         val hasCollision2 = row.any { other ->
             other.widgetId != widget2.widgetId &&
-            WidgetGridLayoutEngine.isOverlapping(proposedStart2, proposedSpan2, other.startCol, other.span)
+            WidgetGridLayoutEngine.isOverlapping(proposedStart2, proposedSpan2, other.startCol, other.spanX)
         }
         assertTrue("Widget 2 expanding left must collide with Widget 1", hasCollision2)
 
@@ -432,7 +529,7 @@ class WidgetGridPlacementTest {
         val proposedSpan1 = 5
         val hasCollision1 = row.any { other ->
             other.widgetId != widget1.widgetId &&
-            WidgetGridLayoutEngine.isOverlapping(proposedStart1, proposedSpan1, other.startCol, other.span)
+            WidgetGridLayoutEngine.isOverlapping(proposedStart1, proposedSpan1, other.startCol, other.spanX)
         }
         assertTrue("Widget 1 expanding right must collide with Widget 2", hasCollision1)
     }
@@ -441,19 +538,19 @@ class WidgetGridPlacementTest {
     @Test
     fun testSurroundedWidget_resizeLeft_stopsAtLeftNeighbor() {
         val dummyInfo = AppWidgetProviderInfo()
-        val leftNeighbor = GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, span = 2) // [0..1]
-        val centerWidget = GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 2, span = 4) // [2..5]
-        val rightNeighbor = GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 0, startCol = 6, span = 2) // [6..7]
+        val leftNeighbor = GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 2) // [0..1]
+        val centerWidget = GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 2, spanX = 4) // [2..5]
+        val rightNeighbor = GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 0, startCol = 6, spanX = 2) // [6..7]
         val row = listOf(leftNeighbor, centerWidget, rightNeighbor)
 
         // Center widget expanding left: startCol 2 -> 1, span 4 -> 5 (cols [1..5])
         val proposedStart = centerWidget.startCol - 1
-        val currentEnd = centerWidget.startCol + centerWidget.span - 1
+        val currentEnd = centerWidget.startCol + centerWidget.spanX - 1
         val proposedSpan = currentEnd - proposedStart + 1
 
         val hasCollision = row.any { other ->
             other.widgetId != centerWidget.widgetId &&
-            WidgetGridLayoutEngine.isOverlapping(proposedStart, proposedSpan, other.startCol, other.span)
+            WidgetGridLayoutEngine.isOverlapping(proposedStart, proposedSpan, other.startCol, other.spanX)
         }
 
         assertTrue("Center widget expanding left to col 1 must collide with left neighbor at [0..1]", hasCollision)
@@ -462,17 +559,17 @@ class WidgetGridPlacementTest {
     @Test
     fun testSurroundedWidget_resizeRight_stopsAtRightNeighbor() {
         val dummyInfo = AppWidgetProviderInfo()
-        val leftNeighbor = GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, span = 2) // [0..1]
-        val centerWidget = GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 2, span = 4) // [2..5]
-        val rightNeighbor = GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 0, startCol = 6, span = 2) // [6..7]
+        val leftNeighbor = GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 2) // [0..1]
+        val centerWidget = GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 2, spanX = 4) // [2..5]
+        val rightNeighbor = GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 0, startCol = 6, spanX = 2) // [6..7]
         val row = listOf(leftNeighbor, centerWidget, rightNeighbor)
 
         // Center widget expanding right: span 4 -> 5 (cols [2..6])
-        val proposedSpan = centerWidget.span + 1
+        val proposedSpan = centerWidget.spanX + 1
 
         val hasCollision = row.any { other ->
             other.widgetId != centerWidget.widgetId &&
-            WidgetGridLayoutEngine.isOverlapping(centerWidget.startCol, proposedSpan, other.startCol, other.span)
+            WidgetGridLayoutEngine.isOverlapping(centerWidget.startCol, proposedSpan, other.startCol, other.spanX)
         }
 
         assertTrue("Center widget expanding right to col 6 must collide with right neighbor at [6..7]", hasCollision)
@@ -481,11 +578,11 @@ class WidgetGridPlacementTest {
     @Test
     fun testSurroundedWidget_contractFromBothSides_succeeds() {
         val dummyInfo = AppWidgetProviderInfo()
-        val leftNeighbor = GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, span = 2) // [0..1]
-        val centerWidget = GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 2, span = 4) // [2..5]
-        val rightNeighbor = GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 0, startCol = 6, span = 2) // [6..7]
+        val leftNeighbor = GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 2) // [0..1]
+        val centerWidget = GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 2, spanX = 4) // [2..5]
+        val rightNeighbor = GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 0, startCol = 6, spanX = 2) // [6..7]
         val row = listOf(leftNeighbor, centerWidget, rightNeighbor)
-        val currentEnd = centerWidget.startCol + centerWidget.span - 1
+        val currentEnd = centerWidget.startCol + centerWidget.spanX - 1
 
         // 1. Contract from left: startCol 2 -> 3, span 4 -> 3 (cols [3..5])
         val proposedStartLeft = centerWidget.startCol + 1
@@ -495,19 +592,19 @@ class WidgetGridPlacementTest {
 
         val collisionContractLeft = row.any { other ->
             other.widgetId != centerWidget.widgetId &&
-            WidgetGridLayoutEngine.isOverlapping(proposedStartLeft, proposedSpanLeft, other.startCol, other.span)
+            WidgetGridLayoutEngine.isOverlapping(proposedStartLeft, proposedSpanLeft, other.startCol, other.spanX)
         }
         assertFalse("Contracting from left must not collide with any neighbor", collisionContractLeft)
         assertTrue("Contracted startCol must be within valid range [0..7]", proposedStartLeft >= 0)
         assertTrue("Contracted span must be at least 1 and within row bounds", proposedSpanLeft >= 1 && proposedStartLeft + proposedSpanLeft <= 8)
 
         // 2. Contract from right: startCol 2, span 4 -> 3 (cols [2..4])
-        val proposedSpanRight = centerWidget.span - 1
+        val proposedSpanRight = centerWidget.spanX - 1
         assertEquals(3, proposedSpanRight)
 
         val collisionContractRight = row.any { other ->
             other.widgetId != centerWidget.widgetId &&
-            WidgetGridLayoutEngine.isOverlapping(centerWidget.startCol, proposedSpanRight, other.startCol, other.span)
+            WidgetGridLayoutEngine.isOverlapping(centerWidget.startCol, proposedSpanRight, other.startCol, other.spanX)
         }
         assertFalse("Contracting from right must not collide with any neighbor", collisionContractRight)
         assertTrue("Contracted span must be at least 1 and within row bounds", proposedSpanRight >= 1 && centerWidget.startCol + proposedSpanRight <= 8)
@@ -518,14 +615,14 @@ class WidgetGridPlacementTest {
         val dummyInfo = AppWidgetProviderInfo()
         val items = listOf(
             // Row 0: 4 + 4
-            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, span = 4),
-            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 4, span = 4),
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 4, spanX = 4),
             // Row 1: 3 + 2 + 3
-            GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 1, startCol = 0, span = 3),
-            GridWidgetItem(widgetId = 4, providerInfo = dummyInfo, row = 1, startCol = 3, span = 2),
-            GridWidgetItem(widgetId = 5, providerInfo = dummyInfo, row = 1, startCol = 5, span = 3),
+            GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 1, startCol = 0, spanX = 3),
+            GridWidgetItem(widgetId = 4, providerInfo = dummyInfo, row = 1, startCol = 3, spanX = 2),
+            GridWidgetItem(widgetId = 5, providerInfo = dummyInfo, row = 1, startCol = 5, spanX = 3),
             // Row 2: 8
-            GridWidgetItem(widgetId = 6, providerInfo = dummyInfo, row = 2, startCol = 0, span = 8)
+            GridWidgetItem(widgetId = 6, providerInfo = dummyInfo, row = 2, startCol = 0, spanX = 8)
         )
 
         val packed = WidgetGridLayoutEngine.packWidgetsIntoRows(items)
@@ -535,28 +632,28 @@ class WidgetGridPlacementTest {
         assertEquals(2, packed[0].size)
         assertEquals(0, packed[0][0].row)
         assertEquals(0, packed[0][0].startCol)
-        assertEquals(4, packed[0][0].span)
+        assertEquals(4, packed[0][0].spanX)
         assertEquals(0, packed[0][1].row)
         assertEquals(4, packed[0][1].startCol)
-        assertEquals(4, packed[0][1].span)
+        assertEquals(4, packed[0][1].spanX)
 
         // Validate Row 1
         assertEquals(3, packed[1].size)
         assertEquals(1, packed[1][0].row)
         assertEquals(0, packed[1][0].startCol)
-        assertEquals(3, packed[1][0].span)
+        assertEquals(3, packed[1][0].spanX)
         assertEquals(1, packed[1][1].row)
         assertEquals(3, packed[1][1].startCol)
-        assertEquals(2, packed[1][1].span)
+        assertEquals(2, packed[1][1].spanX)
         assertEquals(1, packed[1][2].row)
         assertEquals(5, packed[1][2].startCol)
-        assertEquals(3, packed[1][2].span)
+        assertEquals(3, packed[1][2].spanX)
 
         // Validate Row 2
         assertEquals(1, packed[2].size)
         assertEquals(2, packed[2][0].row)
         assertEquals(0, packed[2][0].startCol)
-        assertEquals(8, packed[2][0].span)
+        assertEquals(8, packed[2][0].spanX)
 
         // Validate non-overlapping invariant for every row
         for (row in packed) {
@@ -566,7 +663,7 @@ class WidgetGridPlacementTest {
                     val itemB = row[j]
                     assertFalse(
                         "Items ${itemA.widgetId} and ${itemB.widgetId} on row ${itemA.row} must not overlap",
-                        WidgetGridLayoutEngine.isOverlapping(itemA.startCol, itemA.span, itemB.startCol, itemB.span)
+                        WidgetGridLayoutEngine.isOverlapping(itemA.startCol, itemA.spanX, itemB.startCol, itemB.spanX)
                     )
                 }
             }
@@ -576,8 +673,8 @@ class WidgetGridPlacementTest {
     @Test
     fun testTightGap_widgetPlacementAndResizeConstraints() {
         val dummyInfo = AppWidgetProviderInfo()
-        val leftNeighbor = GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, span = 3) // [0..2]
-        val rightNeighbor = GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 5, span = 3) // [5..7]
+        val leftNeighbor = GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 3) // [0..2]
+        val rightNeighbor = GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 5, spanX = 3) // [5..7]
         val existing = listOf(leftNeighbor, rightNeighbor)
 
         // Gap is [3..4] (span 2)
@@ -590,24 +687,24 @@ class WidgetGridPlacementTest {
         )
         assertEquals(3, slot)
 
-        val middleWidget = GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 0, startCol = slot!!, span = span)
+        val middleWidget = GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 0, startCol = slot!!, spanX = span)
         val fullRow = existing + middleWidget
 
         // Middle widget expands left: proposedStart 2, proposedSpan 3 => [2..4]
         val expandLeftStart = middleWidget.startCol - 1
-        val currentEnd = middleWidget.startCol + middleWidget.span - 1
+        val currentEnd = middleWidget.startCol + middleWidget.spanX - 1
         val expandLeftSpan = currentEnd - expandLeftStart + 1
         val collideLeft = fullRow.any { other ->
             other.widgetId != middleWidget.widgetId &&
-            WidgetGridLayoutEngine.isOverlapping(expandLeftStart, expandLeftSpan, other.startCol, other.span)
+            WidgetGridLayoutEngine.isOverlapping(expandLeftStart, expandLeftSpan, other.startCol, other.spanX)
         }
         assertTrue("Expanding left across tight gap must collide with left neighbor", collideLeft)
 
         // Middle widget expands right: proposedStart 3, proposedSpan 3 => [3..5]
-        val expandRightSpan = middleWidget.span + 1
+        val expandRightSpan = middleWidget.spanX + 1
         val collideRight = fullRow.any { other ->
             other.widgetId != middleWidget.widgetId &&
-            WidgetGridLayoutEngine.isOverlapping(middleWidget.startCol, expandRightSpan, other.startCol, other.span)
+            WidgetGridLayoutEngine.isOverlapping(middleWidget.startCol, expandRightSpan, other.startCol, other.spanX)
         }
         assertTrue("Expanding right across tight gap must collide with right neighbor", collideRight)
     }
@@ -616,13 +713,13 @@ class WidgetGridPlacementTest {
     fun testMultiRowCascadeOverflow_withDenseSurroundings() {
         val dummyInfo = AppWidgetProviderInfo()
         val items = listOf(
-            // Row 0 candidates: total span requested = 4 + 4 + 4 = 12 (widget 3 overflows to row 1)
-            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, span = 4),
-            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 4, span = 4),
-            GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 0, startCol = 0, span = 4),
+            // Row 0 candidates: total span requested = 4 + 4 + 4 = 12 (widget 3 overflows)
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 0, startCol = 4, spanX = 4),
+            GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4),
             // Row 1 candidates: widget 4 (span 3), widget 5 (span 3)
-            GridWidgetItem(widgetId = 4, providerInfo = dummyInfo, row = 1, startCol = 0, span = 3),
-            GridWidgetItem(widgetId = 5, providerInfo = dummyInfo, row = 1, startCol = 3, span = 3)
+            GridWidgetItem(widgetId = 4, providerInfo = dummyInfo, row = 1, startCol = 0, spanX = 3),
+            GridWidgetItem(widgetId = 5, providerInfo = dummyInfo, row = 1, startCol = 3, spanX = 3)
         )
 
         val packed = WidgetGridLayoutEngine.packWidgetsIntoRows(items)
@@ -632,22 +729,22 @@ class WidgetGridPlacementTest {
         assertEquals(2, packed[0].size)
         assertEquals(listOf(1, 2), packed[0].map { it.widgetId })
 
-        // Row 1: widget 3 (overflowed from row 0, placed at 0..3) and widget 4 (placed at 4..6)
+        // Row 1: widget 4 (0..2) and widget 5 (3..5); widget 3 cascades to row 2
         assertEquals(2, packed[1].size)
-        assertEquals(listOf(3, 4), packed[1].map { it.widgetId })
-        assertEquals(1, packed[1][0].row)
+        assertEquals(listOf(4, 5), packed[1].map { it.widgetId })
         assertEquals(0, packed[1][0].startCol)
-        assertEquals(4, packed[1][0].span)
+        assertEquals(3, packed[1][0].spanX)
+        assertEquals(1, packed[1][0].row)
+        assertEquals(3, packed[1][1].startCol)
+        assertEquals(3, packed[1][1].spanX)
         assertEquals(1, packed[1][1].row)
-        assertEquals(4, packed[1][1].startCol)
-        assertEquals(3, packed[1][1].span)
 
-        // Row 2: widget 5 (cascaded from row 1 because only 1 column [col 7] was left on row 1)
+        // Row 2: widget 3 (overflowed from row 0, appended below)
         assertEquals(1, packed[2].size)
-        assertEquals(5, packed[2][0].widgetId)
+        assertEquals(3, packed[2][0].widgetId)
         assertEquals(2, packed[2][0].row)
-        assertEquals(3, packed[2][0].startCol)
-        assertEquals(3, packed[2][0].span)
+        assertEquals(0, packed[2][0].startCol)
+        assertEquals(4, packed[2][0].spanX)
     }
 
     @Test
@@ -672,5 +769,19 @@ class WidgetGridPlacementTest {
         val canExpandFullRight = (startColFull + spanFull + 1) <= 8
         assertFalse("Full-width widget cannot expand left", canExpandFullLeft)
         assertFalse("Full-width widget cannot expand right", canExpandFullRight)
+    }
+
+    // 8. Default span fallback tests (JVM: AppWidgetProviderInfo.targetCellWidth/Height not constructible, test the minWidth/minHeight fallback)
+    @Test
+    fun defaultSpanUsesTargetCellWhenAvailable() {
+        val dummyInfo = AppWidgetProviderInfo()
+        dummyInfo.minWidth = 0
+        assertEquals(1, defaultSpanX(dummyInfo, 100f))
+        dummyInfo.minWidth = 10000
+        assertEquals(8, defaultSpanX(dummyInfo, 100f))
+        dummyInfo.minHeight = 0
+        assertEquals(1, defaultSpanY(dummyInfo))
+        dummyInfo.minHeight = 10000
+        assertEquals(16, defaultSpanY(dummyInfo))
     }
 }

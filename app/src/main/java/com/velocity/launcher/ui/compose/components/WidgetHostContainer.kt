@@ -27,6 +27,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
 import com.velocity.launcher.ui.widget.ScrollAwareAppWidgetHostView
 import com.velocity.launcher.ui.widget.WidgetSnapshotManager
 import com.velocity.launcher.ui.widget.WidgetViewCache
@@ -44,6 +45,7 @@ fun WidgetHostContainer(
     appWidgetManager: AppWidgetManager,
     widgetViewCache: WidgetViewCache,
     span: Int = 8,
+    spanY: Int = 0,
     customHeightDp: Int? = null,
     isEditing: Boolean = false,
     isScrollInProgress: Boolean = false,
@@ -59,7 +61,9 @@ fun WidgetHostContainer(
     if (appWidgetInfo == null) return
 
     val context = LocalContext.current
-    val resolvedHeightDp = customHeightDp?.takeIf { it > 0 } ?: appWidgetInfo.minHeight.coerceAtLeast(MIN_WIDGET_FALLBACK_HEIGHT_DP)
+    val resolvedHeightDp = customHeightDp?.takeIf { it > 0 }
+        ?: (spanY * WIDGET_ROW_HEIGHT_DP).takeIf { it > 0 }
+        ?: appWidgetInfo.minHeight.coerceAtLeast(MIN_WIDGET_FALLBACK_HEIGHT_DP)
     val heightModifier = Modifier.height(resolvedHeightDp.dp)
 
     var snapshotBitmap by remember(appWidgetId) {

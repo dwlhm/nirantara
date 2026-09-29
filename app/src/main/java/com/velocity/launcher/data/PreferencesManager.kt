@@ -52,10 +52,13 @@ enum class TopSpacingMode {
     NONE
 }
 
+const val WIDGET_ROW_HEIGHT_DP = 70
+
 data class WidgetGridPlacement(
     val row: Int = 0,
     val startCol: Int = 0,
-    val span: Int = 8
+    val spanX: Int = 8,
+    val spanY: Int = 0
 )
 
 class PreferencesManager(context: Context) {
@@ -622,13 +625,25 @@ class PreferencesManager(context: Context) {
         }
     }
 
-    // Freeform 8-Column Grid Placement: row (0..), startCol (0..7), span (1..8) where startCol + span <= 8
+    // Freeform 8-Column Grid Placement: row (0..), startCol (0..7), spanX (1..8), spanY (0..16)
     fun getWidgetGridPlacement(widgetId: Int): WidgetGridPlacement? {
         val key = "${KEY_WIDGET_GRID_PREFIX}$widgetId"
         val raw = prefs.getString(key, null)
         if (!raw.isNullOrBlank()) {
             val parts = raw.split("_")
-            if (parts.size == 3) {
+            if (parts.size == 4) {
+                val row = parts[0].toIntOrNull()
+                val startCol = parts[1].toIntOrNull()
+                val spanX = parts[2].toIntOrNull()
+                val spanY = parts[3].toIntOrNull()
+                if (row != null && startCol != null && spanX != null && spanY != null) {
+                    val validRow = row.coerceAtLeast(0)
+                    val validStart = startCol.coerceIn(0, 7)
+                    val validSpanX = spanX.coerceIn(1, 8 - validStart)
+                    val validSpanY = spanY.coerceIn(0, 16)
+                    return WidgetGridPlacement(row = validRow, startCol = validStart, spanX = validSpanX, spanY = validSpanY)
+                }
+            } else if (parts.size == 3) {
                 val row = parts[0].toIntOrNull()
                 val startCol = parts[1].toIntOrNull()
                 val span = parts[2].toIntOrNull()
@@ -636,7 +651,7 @@ class PreferencesManager(context: Context) {
                     val validRow = row.coerceAtLeast(0)
                     val validStart = startCol.coerceIn(0, 7)
                     val validSpan = span.coerceIn(1, 8 - validStart)
-                    return WidgetGridPlacement(row = validRow, startCol = validStart, span = validSpan)
+                    return WidgetGridPlacement(row = validRow, startCol = validStart, spanX = validSpan, spanY = 0)
                 }
             } else if (parts.size == 2) {
                 val startCol = parts[0].toIntOrNull()
@@ -644,7 +659,7 @@ class PreferencesManager(context: Context) {
                 if (startCol != null && span != null) {
                     val validStart = startCol.coerceIn(0, 7)
                     val validSpan = span.coerceIn(1, 8 - validStart)
-                    return WidgetGridPlacement(row = 0, startCol = validStart, span = validSpan)
+                    return WidgetGridPlacement(row = 0, startCol = validStart, spanX = validSpan, spanY = 0)
                 }
             }
         }
@@ -652,17 +667,18 @@ class PreferencesManager(context: Context) {
         val legacySpan = getWidgetCustomSpan(widgetId)
         if (legacySpan != null) {
             val resolvedSpan = if (legacySpan in 1..4) (legacySpan * 2).coerceIn(1, 8) else legacySpan.coerceIn(1, 8)
-            return WidgetGridPlacement(row = 0, startCol = 0, span = resolvedSpan)
+            return WidgetGridPlacement(row = 0, startCol = 0, spanX = resolvedSpan, spanY = 0)
         }
         return null
     }
 
-    fun setWidgetGridPlacement(widgetId: Int, row: Int, startCol: Int, span: Int) {
+    fun setWidgetGridPlacement(widgetId: Int, row: Int, startCol: Int, spanX: Int, spanY: Int = 0) {
         val key = "${KEY_WIDGET_GRID_PREFIX}$widgetId"
         val validRow = row.coerceAtLeast(0)
         val validStart = startCol.coerceIn(0, 7)
-        val validSpan = span.coerceIn(1, 8 - validStart)
-        prefs.edit().putString(key, "${validRow}_${validStart}_${validSpan}").apply()
+        val validSpanX = spanX.coerceIn(1, 8 - validStart)
+        val validSpanY = spanY.coerceIn(0, 16)
+        prefs.edit().putString(key, "${validRow}_${validStart}_${validSpanX}_${validSpanY}").apply()
     }
 
     fun removeWidgetGridPlacement(widgetId: Int) {
