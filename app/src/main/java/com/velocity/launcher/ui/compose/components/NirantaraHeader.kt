@@ -52,6 +52,7 @@ import com.velocity.launcher.data.BatteryState
 import com.velocity.launcher.data.WidgetGridPlacement
 import com.velocity.launcher.ui.theme.ClockTextShadow
 import com.velocity.launcher.ui.theme.SoftTextShadow
+import com.velocity.launcher.ui.widget.WidgetViewCache
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -184,6 +185,8 @@ fun NirantaraHeader(
     widgetsRevision: Long = 0L,
     appWidgetHost: AppWidgetHost,
     appWidgetManager: AppWidgetManager,
+    widgetViewCache: WidgetViewCache,
+    isScrollInProgress: Boolean = false,
     onClockClick: () -> Unit,
     onCalendarClick: () -> Unit,
     onAddTopWidgetClick: () -> Unit = {},
@@ -267,6 +270,8 @@ fun NirantaraHeader(
                     onRemoveWidgetClick = onRemoveTopWidgetClick,
                     appWidgetHost = appWidgetHost,
                     appWidgetManager = appWidgetManager,
+                    widgetViewCache = widgetViewCache,
+                    isScrollInProgress = isScrollInProgress,
                     showAddWidgetButton = isContainerEditing,
                     onAddWidgetClick = onAddTopWidgetClick,
                     onFinishEditing = { onSetActiveEditingContainer(null) }

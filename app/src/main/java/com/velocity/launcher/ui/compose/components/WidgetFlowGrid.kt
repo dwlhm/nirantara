@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.velocity.launcher.data.WidgetGridPlacement
+import com.velocity.launcher.ui.widget.WidgetViewCache
 
 data class GridWidgetItem(
     val widgetId: Int,
@@ -181,6 +182,7 @@ fun WidgetFlowGrid(
     onRemoveWidgetClick: (Int) -> Unit,
     appWidgetHost: AppWidgetHost,
     appWidgetManager: AppWidgetManager,
+    widgetViewCache: WidgetViewCache,
     widgetsRevision: Long = 0L,
     modifier: Modifier = Modifier,
     showAddWidgetButton: Boolean = false,
@@ -321,6 +323,7 @@ fun WidgetFlowGrid(
                                 appWidgetId = widgetId,
                                 appWidgetHost = appWidgetHost,
                                 appWidgetManager = appWidgetManager,
+                                widgetViewCache = widgetViewCache,
                                 span = itemSpan,
                                 customHeightDp = currentHeightDp,
                                 isEditing = isEditing,

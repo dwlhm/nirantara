@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.velocity.launcher.ui.widget.ScrollAwareAppWidgetHostView
 import com.velocity.launcher.ui.widget.WidgetSnapshotManager
+import com.velocity.launcher.ui.widget.WidgetViewCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -41,6 +42,7 @@ fun WidgetHostContainer(
     appWidgetId: Int,
     appWidgetHost: AppWidgetHost,
     appWidgetManager: AppWidgetManager,
+    widgetViewCache: WidgetViewCache,
     span: Int = 8,
     customHeightDp: Int? = null,
     isEditing: Boolean = false,
@@ -64,24 +66,23 @@ fun WidgetHostContainer(
         mutableStateOf<Bitmap?>(null)
     }
 
-    var hasSnapshotSaved by remember(appWidgetId) { mutableStateOf(false) }
-
     LaunchedEffect(appWidgetId) {
         snapshotBitmap = withContext(Dispatchers.IO) {
             WidgetSnapshotManager.getSnapshot(context, appWidgetId)
         }
     }
 
-    var isLiveActive by remember(appWidgetId) { mutableStateOf(isEditing) }
+    var isLiveActive by remember(appWidgetId) { mutableStateOf(false) }
 
-    LaunchedEffect(appWidgetId, isEditing, isScrollInProgress) {
-        if (isEditing) {
-            isLiveActive = true
-        } else {
-            // Small delay so initial scroll / cold start render is instant and 120 FPS pure canvas
-            if (isScrollInProgress) return@LaunchedEffect
-            delay(LIVE_LOAD_DELAY_MS)
-            isLiveActive = true
+    LaunchedEffect(appWidgetId, isEditing, isScrollInProgress, snapshotBitmap) {
+        isLiveActive = when {
+            isEditing -> snapshotBitmap == null
+            isScrollInProgress -> snapshotBitmap == null
+            snapshotBitmap == null -> true
+            else -> {
+                delay(LIVE_LOAD_DELAY_MS)
+                true
+            }
         }
     }
 
@@ -117,34 +118,46 @@ fun WidgetHostContainer(
                         .then(heightModifier),
                     factory = { factoryContext: Context ->
                         try {
-                            val hostView = appWidgetHost.createView(factoryContext, appWidgetId, appWidgetInfo)
+                            val cached = widgetViewCache.get(appWidgetId)
+                            val isStale = cached != null && cached.appWidgetInfo?.provider != appWidgetInfo.provider
+                            if (isStale) {
+                                (cached?.parent as? ViewGroup)?.removeView(cached)
+                                widgetViewCache.remove(appWidgetId)
+                            }
+                            val hostView = widgetViewCache.get(appWidgetId) ?: run {
+                                appWidgetHost.createView(factoryContext, appWidgetId, appWidgetInfo).also { created ->
+                                    created.layoutParams = FrameLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT
+                                    )
+                                    created.setAppWidget(appWidgetId, appWidgetInfo)
+                                    created.setPadding(0, 0, 0, 0)
+                                    widgetViewCache.put(appWidgetId, created)
+                                }
+                            }
+                            (hostView.parent as? ViewGroup)?.removeView(hostView)
                             if (hostView is ScrollAwareAppWidgetHostView) {
                                 hostView.onLongPressListener = onLongPress
                             }
-                            hostView.layoutParams = FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                            hostView.setAppWidget(appWidgetId, appWidgetInfo)
-                            hostView.setPadding(0, 0, 0, 0)
-                            
                             val density = factoryContext.resources.displayMetrics.density
                             val screenWidthPx = factoryContext.resources.displayMetrics.widthPixels
                             val totalWidthDp = (screenWidthPx / density).coerceAtLeast(100f)
                             val widthDp = ((totalWidthDp * (span / 8.0f)).toInt()).coerceAtLeast(80)
                             val heightDp = resolvedHeightDp
-                            val options = android.os.Bundle().apply {
-                                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp)
-                                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp)
-                                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, heightDp)
-                                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, heightDp)
+                            val currentDims = (widthDp to heightDp)
+                            if (hostView.tag != currentDims) {
+                                val options = android.os.Bundle().apply {
+                                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp)
+                                    putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp)
+                                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, heightDp)
+                                    putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, heightDp)
+                                }
+                                try {
+                                    hostView.updateAppWidgetSize(options, widthDp, heightDp, widthDp, heightDp)
+                                    appWidgetManager.updateAppWidgetOptions(appWidgetId, options)
+                                } catch (e: Exception) {}
+                                hostView.tag = currentDims
                             }
-                            try {
-                                hostView.updateAppWidgetSize(options, widthDp, heightDp, widthDp, heightDp)
-                                appWidgetManager.updateAppWidgetOptions(appWidgetId, options)
-                            } catch (e: Exception) {}
-
-                            hostView.tag = (widthDp to heightDp)
                             hostView
                         } catch (e: Exception) {
                             AppWidgetHostView(factoryContext)
@@ -174,8 +187,8 @@ fun WidgetHostContainer(
                                 } catch (e: Exception) {}
                                 hostView.tag = currentDims
                             }
-                            if (!hasSnapshotSaved) {
-                                hasSnapshotSaved = true
+                            if (appWidgetId !in widgetViewCache.savedSnapshotWidgetIds) {
+                                widgetViewCache.savedSnapshotWidgetIds.add(appWidgetId)
                                 hostView.post {
                                     WidgetSnapshotManager.saveSnapshotAsync(hostView.context, appWidgetId, hostView)
                                 }
@@ -185,7 +198,7 @@ fun WidgetHostContainer(
                         }
                     },
                     onRelease = { hostView ->
-                        (hostView.parent as? ViewGroup)?.removeView(hostView)
+                        widgetViewCache.release(appWidgetId, hostView)
                     }
                 )
             }

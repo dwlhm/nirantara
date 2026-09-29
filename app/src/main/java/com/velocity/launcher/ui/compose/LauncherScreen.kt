@@ -87,6 +87,7 @@ import com.velocity.launcher.ui.compose.components.WavePhysicsEngine
 import com.velocity.launcher.ui.compose.components.WidgetFlowGrid
 import com.velocity.launcher.ui.compose.components.WidgetPickerDialog
 import com.velocity.launcher.ui.theme.SoftTextShadow
+import com.velocity.launcher.ui.widget.WidgetViewCache
 import kotlinx.coroutines.launch
 
 private data class PendingWidgetConfig(
@@ -126,6 +127,8 @@ fun LauncherScreen(
             versionName = versionName
         )
     }
+
+    val widgetViewCache = remember { WidgetViewCache() }
 
     val screenHeight = configuration.screenHeightDp.dp
     val focalOffsetDp = (screenHeight * 0.35f).coerceIn(160.dp, 320.dp)
@@ -432,6 +435,8 @@ fun LauncherScreen(
                                 widgetsRevision = state.widgetsRevision,
                                 appWidgetHost = appWidgetHost,
                                 appWidgetManager = appWidgetManager,
+                                widgetViewCache = widgetViewCache,
+                                isScrollInProgress = listState.isScrollInProgress,
                                 onClockClick = { viewModel.openClock() },
                                 onCalendarClick = { viewModel.openCalendar() },
                                 onAddTopWidgetClick = { viewModel.openWidgetPicker(null) },
@@ -529,6 +534,7 @@ fun LauncherScreen(
                                 onRemoveWidgetClick = { widgetId -> viewModel.removeAppPopupWidget(listItem.app.packageName, widgetId, appWidgetHost) },
                                 appWidgetHost = appWidgetHost,
                                 appWidgetManager = appWidgetManager,
+                                widgetViewCache = widgetViewCache,
                                 showAddWidgetButton = state.activeEditingContainerKey == "app_${listItem.app.packageName}",
                                 onAddWidgetClick = { viewModel.openWidgetPicker(listItem.app) },
                                 onFinishEditing = { viewModel.setActiveEditingContainer(null) },
