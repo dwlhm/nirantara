@@ -4,11 +4,13 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.SharedPreferences
 import com.velocity.launcher.data.PreferencesManager
+import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
 import com.velocity.launcher.data.WidgetGridPlacement
 import com.velocity.launcher.ui.compose.components.GridWidgetItem
 import com.velocity.launcher.ui.compose.components.WidgetGridLayoutEngine
 import com.velocity.launcher.ui.compose.components.defaultSpanX
 import com.velocity.launcher.ui.compose.components.defaultSpanY
+import com.velocity.launcher.ui.compose.components.scaleStockCellsToGrid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -776,13 +778,31 @@ class WidgetGridPlacementTest {
     fun defaultSpanUsesTargetCellWhenAvailable() {
         val dummyInfo = AppWidgetProviderInfo()
         dummyInfo.minWidth = 0
-        assertEquals(1, defaultSpanX(dummyInfo, 100f))
-        dummyInfo.minWidth = 10000
-        assertEquals(8, defaultSpanX(dummyInfo, 100f))
+        assertEquals(2, defaultSpanX(dummyInfo, 412))
+        dummyInfo.minWidth = 100000
+        assertEquals(8, defaultSpanX(dummyInfo, 412))
         dummyInfo.minHeight = 0
         assertEquals(1, defaultSpanY(dummyInfo))
         dummyInfo.minHeight = 10000
         assertEquals(16, defaultSpanY(dummyInfo))
+    }
+
+    @Test
+    fun defaultSpanX_scalesStockCellsToGrid() {
+        assertEquals(8, scaleStockCellsToGrid(4))
+        assertEquals(4, scaleStockCellsToGrid(2))
+        assertEquals(2, scaleStockCellsToGrid(1))
+        assertEquals(1, scaleStockCellsToGrid(0))
+    }
+
+    @Test
+    fun defaultSpanY_neverBelowMinHeight() {
+        val dummyInfo = AppWidgetProviderInfo()
+        dummyInfo.minHeight = 150
+        dummyInfo.targetCellHeight = 1
+        val spanY = defaultSpanY(dummyInfo)
+        assertTrue(spanY >= 2)
+        assertTrue(spanY * WIDGET_ROW_HEIGHT_DP >= 150)
     }
 
     // 9. Push-Aside Drag-to-Move tests

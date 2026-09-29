@@ -68,6 +68,9 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
+private const val GRID_COLUMNS = 8
+private const val STOCK_REFERENCE_COLUMNS = 4
+
 data class GridWidgetItem(
     val widgetId: Int,
     val providerInfo: AppWidgetProviderInfo,
@@ -288,18 +291,27 @@ object WidgetGridLayoutEngine {
         ceil(minHeight / rowHeightDp).roundToInt().coerceIn(1, 16)
 }
 
-internal fun defaultSpanX(info: AppWidgetProviderInfo, cellWidthDp: Float): Int {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0) {
-        return info.targetCellWidth.coerceIn(1, 8)
+internal fun scaleStockCellsToGrid(stockCells: Int): Int =
+    (stockCells * GRID_COLUMNS / STOCK_REFERENCE_COLUMNS).coerceIn(1, GRID_COLUMNS)
+
+internal fun defaultSpanX(info: AppWidgetProviderInfo, screenWidthDp: Int): Int {
+    val cellWidthStock = (screenWidthDp - 32) / STOCK_REFERENCE_COLUMNS.toFloat()
+    val stockCells = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0) {
+        info.targetCellWidth
+    } else {
+        ceil(info.minWidth / cellWidthStock).roundToInt().coerceIn(1, STOCK_REFERENCE_COLUMNS)
     }
-    return WidgetGridLayoutEngine.spanXFromMinWidth(info.minWidth, cellWidthDp)
+    return scaleStockCellsToGrid(stockCells)
 }
 
 internal fun defaultSpanY(info: AppWidgetProviderInfo): Int {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellHeight > 0) {
-        return info.targetCellHeight.coerceIn(1, 16)
+    val fromTarget = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellHeight > 0) {
+        (info.targetCellHeight * GRID_COLUMNS / STOCK_REFERENCE_COLUMNS).coerceIn(1, 16)
+    } else {
+        0
     }
-    return WidgetGridLayoutEngine.spanYFromMinHeight(info.minHeight)
+    val fromMinHeight = ceil(info.minHeight / WIDGET_ROW_HEIGHT_DP.toFloat()).roundToInt().coerceIn(1, 16)
+    return maxOf(fromTarget, fromMinHeight)
 }
 
 @Composable
@@ -327,6 +339,7 @@ fun WidgetFlowGrid(
     if (widgetIds.isEmpty() && !((showAddWidgetButton || isContainerEditing) && (onAddWidgetClick != null || onFinishEditing != null))) return
 
     val cellWidthDp = (LocalConfiguration.current.screenWidthDp - 32) / 8f
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val validItems = remember(widgetIds, widgetsRevision) {
         data class Quadruple(val row: Int, val startCol: Int, val spanX: Int, val spanY: Int)
         widgetIds.mapNotNull { id ->
@@ -339,7 +352,7 @@ fun WidgetFlowGrid(
                 val validSpanX = gridPlacement.spanX.coerceIn(1, 8 - validStart)
                 Quadruple(validRow, validStart, validSpanX, gridPlacement.spanY.coerceIn(0, 16))
             } else {
-                Quadruple(0, 0, defaultSpanX(info, cellWidthDp), defaultSpanY(info))
+                Quadruple(0, 0, defaultSpanX(info, screenWidthDp), defaultSpanY(info))
             }
             GridWidgetItem(
                 widgetId = id,

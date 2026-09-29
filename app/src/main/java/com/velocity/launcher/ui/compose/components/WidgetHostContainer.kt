@@ -61,9 +61,9 @@ fun WidgetHostContainer(
     if (appWidgetInfo == null) return
 
     val context = LocalContext.current
+    val minHeightDp = appWidgetInfo.minHeight.coerceAtLeast(MIN_WIDGET_FALLBACK_HEIGHT_DP)
     val resolvedHeightDp = customHeightDp?.takeIf { it > 0 }
-        ?: (spanY * WIDGET_ROW_HEIGHT_DP).takeIf { it > 0 }
-        ?: appWidgetInfo.minHeight.coerceAtLeast(MIN_WIDGET_FALLBACK_HEIGHT_DP)
+        ?: maxOf((spanY * WIDGET_ROW_HEIGHT_DP).takeIf { it > 0 } ?: minHeightDp, minHeightDp)
     val heightModifier = Modifier.height(resolvedHeightDp.dp)
 
     var snapshotBitmap by remember(appWidgetId) {
