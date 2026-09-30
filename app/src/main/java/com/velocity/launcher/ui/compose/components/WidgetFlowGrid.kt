@@ -305,13 +305,10 @@ internal fun defaultSpanX(info: AppWidgetProviderInfo, screenWidthDp: Int): Int 
 }
 
 internal fun defaultSpanY(info: AppWidgetProviderInfo): Int {
-    val fromTarget = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellHeight > 0) {
-        (info.targetCellHeight * GRID_COLUMNS / STOCK_REFERENCE_COLUMNS).coerceIn(1, 16)
-    } else {
-        0
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellHeight > 0) {
+        return (info.targetCellHeight * GRID_COLUMNS / STOCK_REFERENCE_COLUMNS).coerceIn(1, 16)
     }
-    val fromMinHeight = ceil(info.minHeight / WIDGET_ROW_HEIGHT_DP.toFloat()).roundToInt().coerceIn(1, 16)
-    return maxOf(fromTarget, fromMinHeight)
+    return ceil(info.minHeight / WIDGET_ROW_HEIGHT_DP.toFloat()).roundToInt().coerceIn(1, 16)
 }
 
 @Composable

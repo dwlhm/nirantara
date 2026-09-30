@@ -4,7 +4,6 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.SharedPreferences
 import com.velocity.launcher.data.PreferencesManager
-import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
 import com.velocity.launcher.data.WidgetGridPlacement
 import com.velocity.launcher.ui.compose.components.GridWidgetItem
 import com.velocity.launcher.ui.compose.components.WidgetGridLayoutEngine
@@ -796,13 +795,12 @@ class WidgetGridPlacementTest {
     }
 
     @Test
-    fun defaultSpanY_neverBelowMinHeight() {
+    fun defaultSpanY_fallsBackToMinHeightWhenTargetAbsent() {
         val dummyInfo = AppWidgetProviderInfo()
         dummyInfo.minHeight = 150
-        dummyInfo.targetCellHeight = 1
-        val spanY = defaultSpanY(dummyInfo)
-        assertTrue(spanY >= 2)
-        assertTrue(spanY * WIDGET_ROW_HEIGHT_DP >= 150)
+        assertEquals(3, defaultSpanY(dummyInfo))
+        dummyInfo.minHeight = 0
+        assertEquals(1, defaultSpanY(dummyInfo))
     }
 
     // 9. Push-Aside Drag-to-Move tests

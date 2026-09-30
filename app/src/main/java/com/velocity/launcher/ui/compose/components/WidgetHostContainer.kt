@@ -61,9 +61,9 @@ fun WidgetHostContainer(
     if (appWidgetInfo == null) return
 
     val context = LocalContext.current
-    val minHeightDp = appWidgetInfo.minHeight.coerceAtLeast(MIN_WIDGET_FALLBACK_HEIGHT_DP)
     val resolvedHeightDp = customHeightDp?.takeIf { it > 0 }
-        ?: maxOf((spanY * WIDGET_ROW_HEIGHT_DP).takeIf { it > 0 } ?: minHeightDp, minHeightDp)
+        ?: (spanY * WIDGET_ROW_HEIGHT_DP).takeIf { it > 0 }
+        ?: appWidgetInfo.minHeight.coerceAtLeast(MIN_WIDGET_FALLBACK_HEIGHT_DP)
     val heightModifier = Modifier.height(resolvedHeightDp.dp)
 
     var snapshotBitmap by remember(appWidgetId) {
@@ -145,7 +145,7 @@ fun WidgetHostContainer(
                             }
                             val density = factoryContext.resources.displayMetrics.density
                             val screenWidthPx = factoryContext.resources.displayMetrics.widthPixels
-                            val totalWidthDp = (screenWidthPx / density).coerceAtLeast(100f)
+                            val totalWidthDp = (screenWidthPx / density - 32f).coerceAtLeast(100f)
                             val widthDp = ((totalWidthDp * (span / 8.0f)).toInt()).coerceAtLeast(80)
                             val heightDp = resolvedHeightDp
                             val currentDims = (widthDp to heightDp)
@@ -174,7 +174,7 @@ fun WidgetHostContainer(
                             }
                             val density = hostView.context.resources.displayMetrics.density
                             val screenWidthPx = hostView.context.resources.displayMetrics.widthPixels
-                            val totalWidthDp = (screenWidthPx / density).coerceAtLeast(100f)
+                            val totalWidthDp = (screenWidthPx / density - 32f).coerceAtLeast(100f)
                             val widthDp = ((totalWidthDp * (span / 8.0f)).toInt()).coerceAtLeast(80)
                             val heightDp = resolvedHeightDp
                             val currentDims = (widthDp to heightDp)
