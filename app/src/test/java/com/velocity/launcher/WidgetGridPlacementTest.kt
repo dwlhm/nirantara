@@ -980,12 +980,4 @@ class WidgetGridPlacementTest {
         )
         assertNull(result)
     }
-
-    @Test
-    fun spanHelpers_clampBounds() {
-        assertEquals(1, WidgetGridLayoutEngine.spanXFromMinWidth(0, 100f))
-        assertEquals(8, WidgetGridLayoutEngine.spanXFromMinWidth(10000, 100f))
-        assertEquals(1, WidgetGridLayoutEngine.spanYFromMinHeight(0))
-        assertEquals(16, WidgetGridLayoutEngine.spanYFromMinHeight(10000))
-    }
 }

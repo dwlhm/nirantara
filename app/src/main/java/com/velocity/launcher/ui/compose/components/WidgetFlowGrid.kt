@@ -283,12 +283,6 @@ object WidgetGridLayoutEngine {
 
     fun itemOverlaps(a: GridWidgetItem, b: GridWidgetItem): Boolean =
         rowsOverlap(a.row, a.spanY, b.row, b.spanY) && isOverlapping(a.startCol, a.spanX, b.startCol, b.spanX)
-
-    fun spanXFromMinWidth(minWidth: Int, cellWidthDp: Float): Int =
-        ceil(minWidth / cellWidthDp).roundToInt().coerceIn(1, 8)
-
-    fun spanYFromMinHeight(minHeight: Int, rowHeightDp: Float = WIDGET_ROW_HEIGHT_DP.toFloat()): Int =
-        ceil(minHeight / rowHeightDp).roundToInt().coerceIn(1, 16)
 }
 
 internal fun scaleStockCellsToGrid(stockCells: Int): Int =
@@ -497,8 +491,8 @@ fun WidgetFlowGrid(
                                     modifier = Modifier.fillMaxWidth()
                                 )
 
-                                val minSpanX = WidgetGridLayoutEngine.spanXFromMinWidth(providerInfo.minResizeWidth, cellWidthDp)
-                                val minSpanY = WidgetGridLayoutEngine.spanYFromMinHeight(providerInfo.minResizeHeight)
+                                val minSpanX = 1
+                                val minSpanY = 1
 
                                 if (isEditing) {
                                     Box(
