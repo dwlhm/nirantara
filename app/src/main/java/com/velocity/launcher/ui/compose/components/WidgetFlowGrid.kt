@@ -497,11 +497,8 @@ fun WidgetFlowGrid(
                                     modifier = Modifier.fillMaxWidth()
                                 )
 
-                                val resizeMode = providerInfo.resizeMode
                                 val minSpanX = WidgetGridLayoutEngine.spanXFromMinWidth(providerInfo.minResizeWidth, cellWidthDp)
                                 val minSpanY = WidgetGridLayoutEngine.spanYFromMinHeight(providerInfo.minResizeHeight)
-                                val horizontalResizable = resizeMode == AppWidgetProviderInfo.RESIZE_BOTH || resizeMode == AppWidgetProviderInfo.RESIZE_HORIZONTAL
-                                val verticalResizable = resizeMode == AppWidgetProviderInfo.RESIZE_BOTH || resizeMode == AppWidgetProviderInfo.RESIZE_VERTICAL
 
                                 if (isEditing) {
                                     Box(
@@ -549,7 +546,7 @@ fun WidgetFlowGrid(
                                             }
                                     )
 
-                                    val leftResizeActive = horizontalResizable && currentItem.startCol > 0
+                                    val leftResizeActive = currentItem.startCol > 0
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.CenterStart)
@@ -609,7 +606,7 @@ fun WidgetFlowGrid(
                                         }
                                     }
 
-                                    val rightResizeActive = horizontalResizable
+                                    val rightResizeActive = true
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.CenterEnd)
@@ -673,7 +670,7 @@ fun WidgetFlowGrid(
                                         }
                                     }
 
-                                    val topResizeActive = verticalResizable && currentItem.row > 0
+                                    val topResizeActive = currentItem.row > 0
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopCenter)
@@ -733,7 +730,7 @@ fun WidgetFlowGrid(
                                         }
                                     }
 
-                                    val bottomResizeActive = verticalResizable
+                                    val bottomResizeActive = true
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.BottomStart)
