@@ -186,7 +186,6 @@ fun NirantaraHeader(
     appWidgetHost: AppWidgetHost,
     appWidgetManager: AppWidgetManager,
     widgetViewCache: WidgetViewCache,
-    isScrollInProgress: Boolean = false,
     onClockClick: () -> Unit,
     onCalendarClick: () -> Unit,
     onAddTopWidgetClick: () -> Unit = {},
@@ -269,7 +268,6 @@ fun NirantaraHeader(
                     appWidgetHost = appWidgetHost,
                     appWidgetManager = appWidgetManager,
                     widgetViewCache = widgetViewCache,
-                    isScrollInProgress = isScrollInProgress,
                     showAddWidgetButton = isContainerEditing,
                     onAddWidgetClick = onAddTopWidgetClick,
                     onFinishEditing = { onSetActiveEditingContainer(null) }

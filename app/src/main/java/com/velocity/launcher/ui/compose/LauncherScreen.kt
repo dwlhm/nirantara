@@ -436,7 +436,6 @@ fun LauncherScreen(
                                 appWidgetHost = appWidgetHost,
                                 appWidgetManager = appWidgetManager,
                                 widgetViewCache = widgetViewCache,
-                                isScrollInProgress = listState.isScrollInProgress,
                                 onClockClick = { viewModel.openClock() },
                                 onCalendarClick = { viewModel.openCalendar() },
                                 onAddTopWidgetClick = { viewModel.openWidgetPicker(null) },
@@ -535,8 +534,7 @@ fun LauncherScreen(
                                 widgetViewCache = widgetViewCache,
                                 showAddWidgetButton = state.activeEditingContainerKey == "app_${listItem.app.packageName}",
                                 onAddWidgetClick = { viewModel.openWidgetPicker(listItem.app) },
-                                onFinishEditing = { viewModel.setActiveEditingContainer(null) },
-                                isScrollInProgress = listState.isScrollInProgress
+                                onFinishEditing = { viewModel.setActiveEditingContainer(null) }
                             )
                         }
                     }

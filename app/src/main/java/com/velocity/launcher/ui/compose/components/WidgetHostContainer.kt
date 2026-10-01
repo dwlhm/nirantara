@@ -5,10 +5,10 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,23 +21,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
 import com.velocity.launcher.ui.widget.ScrollAwareAppWidgetHostView
-import com.velocity.launcher.ui.widget.WidgetSnapshotManager
 import com.velocity.launcher.ui.widget.WidgetViewCache
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 private const val MIN_WIDGET_FALLBACK_HEIGHT_DP = 80
-private const val LIVE_LOAD_DELAY_MS = 300L
-private const val SNAPSHOT_SETTLE_DELAY_MS = 1500L
 
 @Composable
 fun WidgetHostContainer(
@@ -49,7 +42,6 @@ fun WidgetHostContainer(
     spanY: Int = 0,
     customHeightDp: Int? = null,
     isEditing: Boolean = false,
-    isScrollInProgress: Boolean = false,
     onLongPress: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -61,44 +53,28 @@ fun WidgetHostContainer(
 
     if (appWidgetInfo == null) return
 
-    val context = LocalContext.current
     val resolvedHeightDp = customHeightDp?.takeIf { it > 0 }
         ?: (spanY * WIDGET_ROW_HEIGHT_DP).takeIf { it > 0 }
         ?: appWidgetInfo.minHeight.coerceAtLeast(MIN_WIDGET_FALLBACK_HEIGHT_DP)
     val heightModifier = Modifier.height(resolvedHeightDp.dp)
 
-    var snapshotBitmap by remember(appWidgetId) {
-        mutableStateOf<Bitmap?>(null)
-    }
-
     var liveView by remember(appWidgetId) { mutableStateOf<AppWidgetHostView?>(null) }
+    var editSnapshot by remember(appWidgetId) { mutableStateOf<ImageBitmap?>(null) }
 
-    LaunchedEffect(appWidgetId) {
-        snapshotBitmap = withContext(Dispatchers.IO) {
-            WidgetSnapshotManager.getSnapshot(context, appWidgetId)
-        }
-    }
-
-    var isLiveActive by remember(appWidgetId) { mutableStateOf(false) }
-
-    LaunchedEffect(appWidgetId, isEditing, isScrollInProgress, snapshotBitmap) {
-        isLiveActive = when {
-            isEditing -> snapshotBitmap == null
-            isScrollInProgress -> snapshotBitmap == null
-            snapshotBitmap == null -> true
-            else -> {
-                delay(LIVE_LOAD_DELAY_MS)
-                true
-            }
-        }
-    }
-
-    LaunchedEffect(appWidgetId, isLiveActive) {
-        if (isLiveActive) {
-            val view = liveView ?: return@LaunchedEffect
-            delay(SNAPSHOT_SETTLE_DELAY_MS)
-            if (view.width > 0 && view.height > 0) {
-                WidgetSnapshotManager.saveSnapshotAsync(view.context, appWidgetId, view)
+    LaunchedEffect(appWidgetId, isEditing) {
+        if (isEditing) {
+            val view = liveView
+            if (view != null && view.width > 0 && view.height > 0) {
+                val captured = try {
+                    Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { bmp ->
+                        view.draw(Canvas(bmp))
+                    }
+                } catch (e: Exception) {
+                    null
+                }
+                if (captured != null) {
+                    editSnapshot = captured.asImageBitmap()
+                }
             }
         }
     }
@@ -109,11 +85,11 @@ fun WidgetHostContainer(
             .then(heightModifier),
         contentAlignment = Alignment.Center
     ) {
-        if (!isLiveActive) {
-            val snapshot = snapshotBitmap
+        if (isEditing) {
+            val snapshot = editSnapshot
             if (snapshot != null) {
                 Image(
-                    bitmap = snapshot.asImageBitmap(),
+                    bitmap = snapshot,
                     contentDescription = null,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -206,9 +182,7 @@ fun WidgetHostContainer(
                                 } catch (e: Exception) {}
                                 hostView.tag = currentDims
                             }
-                        } catch (e: Exception) {
-                            // Ignore view update failures
-                        }
+                        } catch (e: Exception) {}
                     },
                     onRelease = { hostView ->
                         widgetViewCache.release(appWidgetId, hostView)
@@ -216,17 +190,5 @@ fun WidgetHostContainer(
                 )
             }
         }
-
-        if (isEditing) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures {}
-                    }
-            )
-        }
     }
 }
-
-

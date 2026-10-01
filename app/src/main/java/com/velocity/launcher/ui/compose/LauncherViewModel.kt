@@ -24,7 +24,6 @@ import com.velocity.launcher.data.ThemeMode
 import com.velocity.launcher.data.TopSpacingMode
 import com.velocity.launcher.data.WallpaperColorExtractor
 import com.velocity.launcher.data.WidgetGridPlacement
-import com.velocity.launcher.ui.widget.WidgetSnapshotManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -364,7 +363,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun removeAppPopupWidget(packageName: String, widgetId: Int, appWidgetHost: AppWidgetHost? = null) {
         appWidgetHost?.deleteAppWidgetId(widgetId)
-        WidgetSnapshotManager.deleteSnapshot(getApplication(), widgetId)
         preferencesManager.removePopupWidgetForApp(packageName, widgetId)
         preferencesManager.setWidgetCustomHeight(widgetId, null)
         preferencesManager.setWidgetCustomSpan(widgetId, null)
@@ -429,7 +427,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun removeTopWidget(widgetId: Int, appWidgetHost: AppWidgetHost? = null) {
         appWidgetHost?.deleteAppWidgetId(widgetId)
-        WidgetSnapshotManager.deleteSnapshot(getApplication(), widgetId)
         preferencesManager.removeTopWidgetId(widgetId)
         preferencesManager.setWidgetCustomSpan(widgetId, null)
         preferencesManager.setWidgetCustomHeight(widgetId, null)

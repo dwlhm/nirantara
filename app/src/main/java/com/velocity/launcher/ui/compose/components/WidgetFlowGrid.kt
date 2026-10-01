@@ -328,8 +328,7 @@ fun WidgetFlowGrid(
     modifier: Modifier = Modifier,
     showAddWidgetButton: Boolean = false,
     onAddWidgetClick: (() -> Unit)? = null,
-    onFinishEditing: (() -> Unit)? = null,
-    isScrollInProgress: Boolean = false
+    onFinishEditing: (() -> Unit)? = null
 ) {
     if (widgetIds.isEmpty() && !((showAddWidgetButton || isContainerEditing) && (onAddWidgetClick != null || onFinishEditing != null))) return
 
@@ -490,7 +489,6 @@ fun WidgetFlowGrid(
                                     spanY = item.spanY,
                                     customHeightDp = currentHeightDp,
                                     isEditing = isEditing,
-                                    isScrollInProgress = isScrollInProgress,
                                     onLongPress = onTriggerContainerEdit,
                                     modifier = Modifier.fillMaxWidth()
                                 )
