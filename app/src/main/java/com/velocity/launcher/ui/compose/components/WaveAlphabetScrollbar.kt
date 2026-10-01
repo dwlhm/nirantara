@@ -495,6 +495,7 @@ fun WaveAlphabetScrollbar(
     focusedLetter: () -> String? = { null },
     verticalAlignment: ScrollbarVerticalAlignment = ScrollbarVerticalAlignment.BOTTOM,
     hapticEnabled: Boolean,
+    touchEnabled: Boolean = true,
     onLetterSelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -525,6 +526,7 @@ fun WaveAlphabetScrollbar(
                 isRightSide = false,
                 verticalAlignment = verticalAlignment,
                 hapticEnabled = hapticEnabled,
+                touchEnabled = touchEnabled,
                 hapticManager = hapticManager,
                 onLetterSelected = onLetterSelected,
                 modifier = Modifier.fillMaxSize()
@@ -540,6 +542,7 @@ fun WaveAlphabetScrollbar(
                 isRightSide = true,
                 verticalAlignment = verticalAlignment,
                 hapticEnabled = hapticEnabled,
+                touchEnabled = touchEnabled,
                 hapticManager = hapticManager,
                 onLetterSelected = onLetterSelected,
                 modifier = Modifier.fillMaxSize()
@@ -556,6 +559,7 @@ fun WaveAlphabetScrollbar(
     focusedLetter: String? = null,
     verticalAlignment: ScrollbarVerticalAlignment = ScrollbarVerticalAlignment.BOTTOM,
     hapticEnabled: Boolean,
+    touchEnabled: Boolean = true,
     onLetterSelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -566,6 +570,7 @@ fun WaveAlphabetScrollbar(
         focusedLetter = { focusedLetter },
         verticalAlignment = verticalAlignment,
         hapticEnabled = hapticEnabled,
+        touchEnabled = touchEnabled,
         onLetterSelected = onLetterSelected,
         modifier = modifier
     )
@@ -580,6 +585,7 @@ private fun SingleSideWaveScrollbar(
     isRightSide: Boolean,
     verticalAlignment: ScrollbarVerticalAlignment,
     hapticEnabled: Boolean,
+    touchEnabled: Boolean = true,
     hapticManager: HapticFeedbackManager,
     onLetterSelected: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -876,7 +882,9 @@ private fun SingleSideWaveScrollbar(
                     .align(if (isRightSide) Alignment.CenterEnd else Alignment.CenterStart)
                     .fillMaxHeight()
                     .width(SCROLLBAR_TOUCH_WIDTH_DP)
-                    .pointerInput(alphabet, targetScrollbarHeight, isRightSide, verticalAlignment) {
+                    .then(
+                        if (touchEnabled) {
+                            Modifier.pointerInput(alphabet, targetScrollbarHeight, isRightSide, verticalAlignment) {
                         try {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -976,6 +984,10 @@ private fun SingleSideWaveScrollbar(
                             targetDisplacementPx = defaultDisplacementPx
                         }
                     }
+                        } else {
+                            Modifier
+                        }
+                    )
             )
 
             // 3. Floating Bubble Indicator

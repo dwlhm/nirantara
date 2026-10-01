@@ -642,6 +642,7 @@ fun LauncherScreen(
             focusedLetter = { focusedLetterState.value },
             verticalAlignment = state.scrollbarVerticalAlignment,
             hapticEnabled = state.hapticFeedbackEnabled,
+            touchEnabled = state.activeEditingContainerKey == null,
             onLetterSelected = { letter ->
                 when (letter) {
                     "🔍" -> viewModel.openSearch()
