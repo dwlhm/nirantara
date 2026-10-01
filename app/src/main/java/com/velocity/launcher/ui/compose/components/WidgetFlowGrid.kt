@@ -315,6 +315,14 @@ internal fun spanXFromMinWidth(minWidth: Int, cellWidthDp: Float): Int =
 internal fun spanYFromMinHeight(minHeight: Int, rowHeightDp: Float = WIDGET_ROW_HEIGHT_DP.toFloat()): Int =
     ceil(minHeight / rowHeightDp).roundToInt().coerceIn(1, 16)
 
+internal fun smallSpanX(info: AppWidgetProviderInfo, screenWidthDp: Int): Int =
+    spanXFromMinWidth(info.minResizeWidth, (screenWidthDp - 32) / GRID_COLUMNS.toFloat())
+
+internal fun largeSpanX(): Int = GRID_COLUMNS
+
+internal fun smallSpanY(info: AppWidgetProviderInfo): Int =
+    spanYFromMinHeight(info.minResizeHeight)
+
 @Composable
 fun WidgetFlowGrid(
     widgetIds: List<Int>,

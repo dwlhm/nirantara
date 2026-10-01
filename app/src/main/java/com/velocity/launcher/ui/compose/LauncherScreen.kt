@@ -86,6 +86,7 @@ import com.velocity.launcher.ui.compose.components.WaveAlphabetScrollbar
 import com.velocity.launcher.ui.compose.components.WavePhysicsEngine
 import com.velocity.launcher.ui.compose.components.WidgetFlowGrid
 import com.velocity.launcher.ui.compose.components.WidgetPickerDialog
+import com.velocity.launcher.ui.compose.components.WidgetPickerSize
 import com.velocity.launcher.ui.theme.SoftTextShadow
 import com.velocity.launcher.ui.widget.WidgetViewCache
 import kotlinx.coroutines.launch
@@ -94,7 +95,8 @@ private data class PendingWidgetConfig(
     val targetAppPackage: String?, // null if top header widget
     val appWidgetId: Int,
     val providerInfo: AppWidgetProviderInfo,
-    val isNew: Boolean = true
+    val isNew: Boolean = true,
+    val size: WidgetPickerSize? = null
 )
 
 @Composable
@@ -232,6 +234,10 @@ fun LauncherScreen(
                     } else {
                         viewModel.addTopWidget(pending.appWidgetId)
                     }
+                    val size = pending.size
+                    if (size != null) {
+                        viewModel.saveWidgetGridPlacement(pending.appWidgetId, 0, 0, size.spanX, size.spanY)
+                    }
                 }
             } else {
                 if (pending.isNew) {
@@ -262,6 +268,10 @@ fun LauncherScreen(
                         } else {
                             viewModel.addTopWidget(pending.appWidgetId)
                         }
+                        val size = pending.size
+                        if (size != null) {
+                            viewModel.saveWidgetGridPlacement(pending.appWidgetId, 0, 0, size.spanX, size.spanY)
+                        }
                     }
                     pendingWidgetConfig = null
                 }
@@ -274,7 +284,7 @@ fun LauncherScreen(
         }
     }
 
-    val handleWidgetSelected: (AppModel?, AppWidgetProviderInfo) -> Unit = { targetApp, providerInfo ->
+    val handleWidgetSelected: (AppModel?, AppWidgetProviderInfo, WidgetPickerSize?) -> Unit = { targetApp, providerInfo, size ->
         val appWidgetId = appWidgetHost.allocateAppWidgetId()
         val userHandle = targetApp?.userHandle ?: android.os.Process.myUserHandle()
         val bindAllowed = appWidgetManager.bindAppWidgetIdIfAllowed(
@@ -286,7 +296,7 @@ fun LauncherScreen(
 
         if (bindAllowed) {
             if (providerInfo.configure != null) {
-                pendingWidgetConfig = PendingWidgetConfig(targetApp?.packageName, appWidgetId, providerInfo, isNew = true)
+                pendingWidgetConfig = PendingWidgetConfig(targetApp?.packageName, appWidgetId, providerInfo, isNew = true, size = size)
                 val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
                     component = providerInfo.configure
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
@@ -298,9 +308,12 @@ fun LauncherScreen(
                 } else {
                     viewModel.addTopWidget(appWidgetId)
                 }
+                if (size != null) {
+                    viewModel.saveWidgetGridPlacement(appWidgetId, 0, 0, size.spanX, size.spanY)
+                }
             }
         } else {
-            pendingWidgetConfig = PendingWidgetConfig(targetApp?.packageName, appWidgetId, providerInfo, isNew = true)
+            pendingWidgetConfig = PendingWidgetConfig(targetApp?.packageName, appWidgetId, providerInfo, isNew = true, size = size)
             val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, providerInfo.provider)
@@ -810,10 +823,10 @@ fun LauncherScreen(
                 targetApp = state.widgetPickerTargetApp,
                 appWidgetManager = appWidgetManager,
                 onDismissRequest = viewModel::closeWidgetPicker,
-                onWidgetSelected = { providerInfo ->
+                onWidgetSelected = { providerInfo, size ->
                     val target = state.widgetPickerTargetApp
                     viewModel.closeWidgetPicker()
-                    handleWidgetSelected(target, providerInfo)
+                    handleWidgetSelected(target, providerInfo, size)
                 }
             )
         }

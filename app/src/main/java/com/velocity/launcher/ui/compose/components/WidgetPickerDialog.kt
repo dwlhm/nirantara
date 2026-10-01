@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +65,9 @@ import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
+@Immutable
+data class WidgetPickerSize(val spanX: Int, val spanY: Int)
+
 private data class AppWidgetGroup(
     val packageName: String,
     val appLabel: String,
@@ -76,7 +80,7 @@ fun WidgetPickerDialog(
     targetApp: AppModel?,
     appWidgetManager: AppWidgetManager,
     onDismissRequest: () -> Unit,
-    onWidgetSelected: (AppWidgetProviderInfo) -> Unit
+    onWidgetSelected: (AppWidgetProviderInfo, WidgetPickerSize?) -> Unit
 ) {
     val context = LocalContext.current
     val providers: List<AppWidgetProviderInfo> = remember(targetApp) {
@@ -139,6 +143,7 @@ fun WidgetPickerDialog(
 
     var searchQuery by remember { mutableStateOf("") }
     val expandedPackages = remember { mutableStateMapOf<String, Boolean>() }
+    val selectedSizes = remember { mutableStateMapOf<AppWidgetProviderInfo, WidgetPickerSize>() }
 
     val filteredGroups: List<AppWidgetGroup> = remember(allGroups, searchQuery, context) {
         val query = searchQuery.trim()
@@ -338,7 +343,9 @@ fun WidgetPickerDialog(
                                 ) { providerInfo ->
                                     WidgetPreviewCard(
                                         providerInfo = providerInfo,
-                                        onClick = { onWidgetSelected(providerInfo) }
+                                        selectedSize = selectedSizes[providerInfo],
+                                        onSizeSelected = { size -> selectedSizes[providerInfo] = size },
+                                        onClick = { onWidgetSelected(providerInfo, selectedSizes[providerInfo]) }
                                     )
                                 }
                             }
@@ -437,6 +444,8 @@ private fun AppGroupHeader(
 @Composable
 private fun WidgetPreviewCard(
     providerInfo: AppWidgetProviderInfo,
+    selectedSize: WidgetPickerSize?,
+    onSizeSelected: (WidgetPickerSize) -> Unit,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -458,6 +467,8 @@ private fun WidgetPreviewCard(
     }
 
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val isHorizontallyResizable = providerInfo.resizeMode == AppWidgetProviderInfo.RESIZE_BOTH ||
+        providerInfo.resizeMode == AppWidgetProviderInfo.RESIZE_HORIZONTAL
     val ourCellWidth = (screenWidthDp - 32) / 8f
     val spanWidth = ceil(providerInfo.minWidth / ourCellWidth).roundToInt().coerceIn(1, 8)
     val spanHeight = ceil(providerInfo.minHeight / WIDGET_ROW_HEIGHT_DP.toFloat()).roundToInt().coerceIn(1, 16)
@@ -506,6 +517,37 @@ private fun WidgetPreviewCard(
                 }
             }
 
+            if (isHorizontallyResizable) {
+                Spacer(modifier = Modifier.height(6.dp))
+                val sSize = WidgetPickerSize(smallSpanX(providerInfo, screenWidthDp), smallSpanY(providerInfo))
+                val mSize = WidgetPickerSize(defaultSpanX(providerInfo, screenWidthDp), defaultSpanY(providerInfo))
+                val lSize = WidgetPickerSize(largeSpanX(), defaultSpanY(providerInfo))
+                val effectiveSize = selectedSize ?: mSize
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SizeChip(
+                        label = "S",
+                        selected = effectiveSize == sSize,
+                        onClick = { onSizeSelected(sSize) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SizeChip(
+                        label = "M",
+                        selected = effectiveSize == mSize,
+                        onClick = { onSizeSelected(mSize) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SizeChip(
+                        label = "L",
+                        selected = effectiveSize == lSize,
+                        onClick = { onSizeSelected(lSize) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
 
             // Bottom Area: Widget label & dimension badge
@@ -540,6 +582,33 @@ private fun WidgetPreviewCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SizeChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(6.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 4.dp)
+        )
     }
 }
 
