@@ -34,6 +34,8 @@ class ScrollAwareAppWidgetHostView(context: Context) : AppWidgetHostView(context
 
     var onLongPressListener: (() -> Unit)? = null
 
+    var touchBlocked: Boolean = false
+
     private val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onLongPress(e: MotionEvent) {
             onLongPressListener?.invoke()
@@ -49,6 +51,7 @@ class ScrollAwareAppWidgetHostView(context: Context) : AppWidgetHostView(context
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (touchBlocked) return false
         gestureDetector.onTouchEvent(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
