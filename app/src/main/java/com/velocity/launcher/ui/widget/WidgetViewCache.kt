@@ -5,7 +5,6 @@ import android.view.ViewGroup
 
 class WidgetViewCache {
     private val views = mutableMapOf<Int, AppWidgetHostView>()
-    val savedSnapshotWidgetIds = mutableSetOf<Int>()
 
     fun get(id: Int): AppWidgetHostView? = views[id]
 

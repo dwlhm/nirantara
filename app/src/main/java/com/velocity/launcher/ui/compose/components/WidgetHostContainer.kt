@@ -37,6 +37,7 @@ import kotlinx.coroutines.withContext
 
 private const val MIN_WIDGET_FALLBACK_HEIGHT_DP = 80
 private const val LIVE_LOAD_DELAY_MS = 300L
+private const val SNAPSHOT_SETTLE_DELAY_MS = 1500L
 
 @Composable
 fun WidgetHostContainer(
@@ -70,6 +71,8 @@ fun WidgetHostContainer(
         mutableStateOf<Bitmap?>(null)
     }
 
+    var liveView by remember(appWidgetId) { mutableStateOf<AppWidgetHostView?>(null) }
+
     LaunchedEffect(appWidgetId) {
         snapshotBitmap = withContext(Dispatchers.IO) {
             WidgetSnapshotManager.getSnapshot(context, appWidgetId)
@@ -86,6 +89,16 @@ fun WidgetHostContainer(
             else -> {
                 delay(LIVE_LOAD_DELAY_MS)
                 true
+            }
+        }
+    }
+
+    LaunchedEffect(appWidgetId, isLiveActive) {
+        if (isLiveActive) {
+            val view = liveView ?: return@LaunchedEffect
+            delay(SNAPSHOT_SETTLE_DELAY_MS)
+            if (view.width > 0 && view.height > 0) {
+                WidgetSnapshotManager.saveSnapshotAsync(view.context, appWidgetId, view)
             }
         }
     }
@@ -162,12 +175,14 @@ fun WidgetHostContainer(
                                 } catch (e: Exception) {}
                                 hostView.tag = currentDims
                             }
+                            liveView = hostView
                             hostView
                         } catch (e: Exception) {
                             AppWidgetHostView(factoryContext)
                         }
                     },
                     update = { hostView ->
+                        liveView = hostView
                         try {
                             if (hostView is ScrollAwareAppWidgetHostView) {
                                 hostView.onLongPressListener = onLongPress
@@ -190,12 +205,6 @@ fun WidgetHostContainer(
                                     appWidgetManager.updateAppWidgetOptions(appWidgetId, options)
                                 } catch (e: Exception) {}
                                 hostView.tag = currentDims
-                            }
-                            if (appWidgetId !in widgetViewCache.savedSnapshotWidgetIds) {
-                                widgetViewCache.savedSnapshotWidgetIds.add(appWidgetId)
-                                hostView.post {
-                                    WidgetSnapshotManager.saveSnapshotAsync(hostView.context, appWidgetId, hostView)
-                                }
                             }
                         } catch (e: Exception) {
                             // Ignore view update failures
