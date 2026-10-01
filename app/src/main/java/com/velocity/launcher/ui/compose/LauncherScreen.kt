@@ -403,7 +403,7 @@ fun LauncherScreen(
         // Main Vertical Ergonomic Apps List
         LazyColumn(
             state = listState,
-            userScrollEnabled = state.activeEditingContainerKey == null,
+            userScrollEnabled = true,
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(bottomOverscrollConnection)
