@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.graphics.drawable.toBitmap
 import com.velocity.launcher.data.AppModel
@@ -343,6 +344,7 @@ fun WidgetPickerDialog(
                                 ) { providerInfo ->
                                     WidgetPreviewCard(
                                         providerInfo = providerInfo,
+                                        appIcon = group.appIcon,
                                         selectedSize = selectedSizes[providerInfo],
                                         onSizeSelected = { size -> selectedSizes[providerInfo] = size },
                                         onClick = { onWidgetSelected(providerInfo, selectedSizes[providerInfo]) }
@@ -444,6 +446,7 @@ private fun AppGroupHeader(
 @Composable
 private fun WidgetPreviewCard(
     providerInfo: AppWidgetProviderInfo,
+    appIcon: ImageBitmap?,
     selectedSize: WidgetPickerSize?,
     onSizeSelected: (WidgetPickerSize) -> Unit,
     onClick: () -> Unit
@@ -508,12 +511,42 @@ private fun WidgetPreviewCard(
                         contentScale = ContentScale.Fit
                     )
                 } else {
-                    Icon(
-                        imageVector = Icons.Default.Widgets,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                        modifier = Modifier.size(36.dp)
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (appIcon != null) {
+                                Image(
+                                    bitmap = appIcon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(36.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Apps,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(36.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                    }
                 }
             }
 
@@ -561,6 +594,7 @@ private fun WidgetPreviewCard(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
