@@ -309,6 +309,12 @@ internal fun defaultSpanY(info: AppWidgetProviderInfo): Int {
     return fromMinHeight
 }
 
+internal fun spanXFromMinWidth(minWidth: Int, cellWidthDp: Float): Int =
+    ceil(minWidth / cellWidthDp).roundToInt().coerceIn(1, 8)
+
+internal fun spanYFromMinHeight(minHeight: Int, rowHeightDp: Float = WIDGET_ROW_HEIGHT_DP.toFloat()): Int =
+    ceil(minHeight / rowHeightDp).roundToInt().coerceIn(1, 16)
+
 @Composable
 fun WidgetFlowGrid(
     widgetIds: List<Int>,
@@ -325,6 +331,7 @@ fun WidgetFlowGrid(
     appWidgetManager: AppWidgetManager,
     widgetViewCache: WidgetViewCache,
     widgetsRevision: Long = 0L,
+    allowResizeBelowMin: Boolean = false,
     modifier: Modifier = Modifier,
     showAddWidgetButton: Boolean = false,
     onAddWidgetClick: (() -> Unit)? = null,
@@ -493,8 +500,8 @@ fun WidgetFlowGrid(
                                     modifier = Modifier.fillMaxWidth()
                                 )
 
-                                val minSpanX = 1
-                                val minSpanY = 1
+                                val minSpanX = if (allowResizeBelowMin) 1 else spanXFromMinWidth(providerInfo.minResizeWidth, cellWidthDp)
+                                val minSpanY = if (allowResizeBelowMin) 1 else spanYFromMinHeight(providerInfo.minResizeHeight)
 
                                 if (isEditing) {
                                     Box(

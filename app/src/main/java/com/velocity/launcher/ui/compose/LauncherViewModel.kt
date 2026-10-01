@@ -2,6 +2,7 @@ package com.velocity.launcher.ui.compose
 
 import android.app.Application
 import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
 import android.content.pm.ShortcutInfo
 import android.net.Uri
 import androidx.compose.ui.graphics.Color
@@ -82,6 +83,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val theme = preferencesManager.themeMode
             val topSpacing = preferencesManager.topSpacingMode
             val haptic = preferencesManager.hapticFeedbackEnabled
+            val allowResizeBelowMin = preferencesManager.allowWidgetResizeBelowMin
             val topWidget = preferencesManager.topWidgetId
             val topWidgetIds = preferencesManager.getTopWidgetIds()
             val history = preferencesManager.getSearchHistory()
@@ -185,6 +187,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     themeMode = theme,
                     topSpacingMode = topSpacing,
                     hapticFeedbackEnabled = haptic,
+                    allowWidgetResizeBelowMin = allowResizeBelowMin,
                     recentSearches = history,
                     frequentlyUsedApps = freqApps,
                     customWallpaperBitmap = wallpaperBitmap,
@@ -500,6 +503,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }
     }
 
+    fun cleanupOrphanedWidgets() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val appWidgetManager = AppWidgetManager.getInstance(getApplication())
+            val stored = preferencesManager.allStoredWidgetIds()
+            val valid = stored.filter { id -> runCatching { appWidgetManager.getAppWidgetInfo(id) != null }.getOrDefault(false) }.toSet()
+            preferencesManager.removeInvalidWidgetIds(valid)
+        }
+    }
+
     // Per-App Inline Widget Exposure
     fun toggleAppWidgetInlineExposure(packageName: String) {
         val isFav = preferencesManager.getFavoriteApps().contains(packageName)
@@ -769,5 +781,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setHapticFeedbackEnabled(enabled: Boolean) {
         preferencesManager.hapticFeedbackEnabled = enabled
         _state.update { it.copy(hapticFeedbackEnabled = enabled) }
+    }
+
+    fun setAllowWidgetResizeBelowMin(enabled: Boolean) {
+        preferencesManager.allowWidgetResizeBelowMin = enabled
+        _state.update { it.copy(allowWidgetResizeBelowMin = enabled) }
     }
 }

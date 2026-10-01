@@ -12,6 +12,8 @@ import com.velocity.launcher.ui.compose.components.defaultSpanY
 import com.velocity.launcher.ui.compose.components.resolveSpanX
 import com.velocity.launcher.ui.compose.components.resolveSpanY
 import com.velocity.launcher.ui.compose.components.scaleStockCellsToGrid
+import com.velocity.launcher.ui.compose.components.spanXFromMinWidth
+import com.velocity.launcher.ui.compose.components.spanYFromMinHeight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1001,5 +1003,37 @@ class WidgetGridPlacementTest {
             minSpanY = 1
         )
         assertNull(result)
+    }
+
+    @Test
+    fun spanXFromMinWidth_clamps() {
+        assertEquals(1, spanXFromMinWidth(0, 100f))
+        assertEquals(8, spanXFromMinWidth(100000, 100f))
+        assertEquals(3, spanXFromMinWidth(250, 100f))
+    }
+
+    @Test
+    fun spanYFromMinHeight_clamps() {
+        assertEquals(1, spanYFromMinHeight(0))
+        assertEquals(16, spanYFromMinHeight(100000))
+        assertEquals(3, spanYFromMinHeight(150))
+    }
+
+    @Test
+    fun cleanupWidgets_removesStaleIds() {
+        preferencesManager.setTopWidgetIds(listOf(12, 13))
+        fakePrefs.edit().putString("widget_grid_13", "0_0_4_2").apply()
+        preferencesManager.removeInvalidWidgetIds(setOf(12))
+        assertEquals("12", fakePrefs.getString("top_widget_ids", null))
+        assertFalse(fakePrefs.contains("widget_grid_13"))
+    }
+
+    @Test
+    fun cleanupWidgets_keepsValidIds() {
+        preferencesManager.setTopWidgetIds(listOf(12, 13))
+        fakePrefs.edit().putString("widget_grid_13", "0_0_4_2").apply()
+        preferencesManager.removeInvalidWidgetIds(setOf(12, 13))
+        assertEquals("12,13", fakePrefs.getString("top_widget_ids", null))
+        assertTrue(fakePrefs.contains("widget_grid_13"))
     }
 }

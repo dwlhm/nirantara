@@ -173,6 +173,7 @@ fun NirantaraSettingsScreen(
     colorTone: ColorTone = ColorTone.ADAPTIVE,
     topSpacingMode: TopSpacingMode,
     hapticFeedbackEnabled: Boolean,
+    allowWidgetResizeBelowMin: Boolean,
     hiddenAppsCount: Int,
     topWidgetId: Int = -1,
     isNotificationAccessGranted: Boolean = false,
@@ -191,6 +192,7 @@ fun NirantaraSettingsScreen(
     onColorToneChange: (ColorTone) -> Unit = {},
     onTopSpacingModeChange: (TopSpacingMode) -> Unit,
     onHapticFeedbackChange: (Boolean) -> Unit,
+    onAllowWidgetResizeBelowMinChange: (Boolean) -> Unit,
     onOpenHiddenApps: () -> Unit,
     onClearSearchHistory: () -> Unit,
     onOpenNotificationAccessSettings: () -> Unit = {},
@@ -331,12 +333,14 @@ fun NirantaraSettingsScreen(
                         topWidgetId = topWidgetId,
                         hiddenAppsCount = hiddenAppsCount,
                         isNotificationAccessGranted = isNotificationAccessGranted,
+                        allowWidgetResizeBelowMin = allowWidgetResizeBelowMin,
                         topReachabilitySpacer = topReachabilitySpacer,
                         onAddTopWidgetClick = onAddTopWidgetClick,
                         onRemoveTopWidgetClick = onRemoveTopWidgetClick,
                         onOpenHiddenApps = onOpenHiddenApps,
                         onClearSearchHistory = onClearSearchHistory,
                         onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
+                        onAllowWidgetResizeBelowMinChange = onAllowWidgetResizeBelowMinChange,
                         onBack = { currentPage = SettingsPage.MAIN_HUB }
                     )
                 }
@@ -2022,12 +2026,14 @@ private fun AppsSearchSubPage(
     topWidgetId: Int,
     hiddenAppsCount: Int,
     isNotificationAccessGranted: Boolean,
+    allowWidgetResizeBelowMin: Boolean,
     topReachabilitySpacer: Dp,
     onAddTopWidgetClick: () -> Unit,
     onRemoveTopWidgetClick: () -> Unit,
     onOpenHiddenApps: () -> Unit,
     onClearSearchHistory: () -> Unit,
     onOpenNotificationAccessSettings: () -> Unit,
+    onAllowWidgetResizeBelowMinChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2469,6 +2475,68 @@ private fun AppsSearchSubPage(
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                }
+            }
+
+            item(key = "apps_allow_resize_below_min_row") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
+                        .clickable { onAllowWidgetResizeBelowMinChange(!allowWidgetResizeBelowMin) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (allowWidgetResizeBelowMin) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                    else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Widgets,
+                                contentDescription = null,
+                                tint = if (allowWidgetResizeBelowMin) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column {
+                            Text(
+                                text = "Allow resizing widgets below minimum",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Shrink widgets below their declared minimum size",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = allowWidgetResizeBelowMin,
+                        onCheckedChange = onAllowWidgetResizeBelowMinChange,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                            uncheckedTrackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)
+                        )
+                    )
                 }
             }
         }

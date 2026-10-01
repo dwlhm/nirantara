@@ -94,6 +94,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_WALLPAPER_FILTER_COLOR = "wallpaper_filter_color"
         private const val KEY_WIDGET_CUSTOM_HEIGHT_PREFIX = "widget_height_"
         private const val KEY_WIDGET_GRID_PREFIX = "widget_grid_"
+        private const val KEY_ALLOW_WIDGET_RESIZE_BELOW_MIN = "allow_widget_resize_below_min"
     }
 
     // Scrollbar Position
@@ -303,6 +304,10 @@ class PreferencesManager(context: Context) {
         set(value) {
             prefs.edit().putBoolean(KEY_HAPTIC_FEEDBACK, value).apply()
         }
+
+    var allowWidgetResizeBelowMin: Boolean
+        get() = prefs.getBoolean(KEY_ALLOW_WIDGET_RESIZE_BELOW_MIN, false)
+        set(value) { prefs.edit().putBoolean(KEY_ALLOW_WIDGET_RESIZE_BELOW_MIN, value).apply() }
 
     // Top Reachability Spacing Mode
     var topSpacingMode: TopSpacingMode
@@ -684,5 +689,35 @@ class PreferencesManager(context: Context) {
     fun removeWidgetGridPlacement(widgetId: Int) {
         val key = "${KEY_WIDGET_GRID_PREFIX}$widgetId"
         prefs.edit().remove(key).apply()
+    }
+
+    fun allStoredWidgetIds(): Set<Int> {
+        val ids = mutableSetOf<Int>()
+        getTopWidgetIds().forEach { ids += it }
+        getPopupWidgets().values.flatten().forEach { ids += it }
+        prefs.all.keys.forEach { key ->
+            key.removePrefix(KEY_WIDGET_GRID_PREFIX).toIntOrNull()?.let { ids += it }
+            key.removePrefix(KEY_WIDGET_CUSTOM_SPAN_PREFIX).toIntOrNull()?.let { ids += it }
+            key.removePrefix(KEY_WIDGET_CUSTOM_HEIGHT_PREFIX).toIntOrNull()?.let { ids += it }
+        }
+        return ids
+    }
+
+    fun removeInvalidWidgetIds(validIds: Set<Int>) {
+        val stale = allStoredWidgetIds() - validIds
+        if (stale.isEmpty()) return
+        setTopWidgetIds(getTopWidgetIds().filterNot { it in stale })
+        val newPopup = getPopupWidgets()
+            .mapValues { (_, ids) -> ids.filterNot { it in stale } }
+            .filterValues { it.isNotEmpty() }
+        val rawSet = newPopup.map { "${it.key}=${it.value.joinToString(",")}" }.toSet()
+        prefs.edit().putStringSet(KEY_POPUP_WIDGETS, rawSet).apply()
+        val editor = prefs.edit()
+        stale.forEach { id ->
+            editor.remove("$KEY_WIDGET_GRID_PREFIX$id")
+            editor.remove("$KEY_WIDGET_CUSTOM_SPAN_PREFIX$id")
+            editor.remove("$KEY_WIDGET_CUSTOM_HEIGHT_PREFIX$id")
+        }
+        editor.apply()
     }
 }

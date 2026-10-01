@@ -433,6 +433,7 @@ fun LauncherScreen(
                                 topWidgetId = state.topWidgetId,
                                 activeEditingContainerKey = state.activeEditingContainerKey,
                                 widgetsRevision = state.widgetsRevision,
+                                allowResizeBelowMin = state.allowWidgetResizeBelowMin,
                                 appWidgetHost = appWidgetHost,
                                 appWidgetManager = appWidgetManager,
                                 widgetViewCache = widgetViewCache,
@@ -522,6 +523,7 @@ fun LauncherScreen(
                                 widgetIds = listItem.app.popupWidgetIds,
                                 isContainerEditing = state.activeEditingContainerKey == "app_${listItem.app.packageName}",
                                 widgetsRevision = state.widgetsRevision,
+                                allowResizeBelowMin = state.allowWidgetResizeBelowMin,
                                 onTriggerContainerEdit = { viewModel.setActiveEditingContainer("app_${listItem.app.packageName}") },
                                 getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
                                 onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
@@ -762,6 +764,7 @@ fun LauncherScreen(
                 colorTone = state.colorTone,
                 topSpacingMode = state.topSpacingMode,
                 hapticFeedbackEnabled = state.hapticFeedbackEnabled,
+                allowWidgetResizeBelowMin = state.allowWidgetResizeBelowMin,
                 hiddenAppsCount = state.hiddenApps.size,
                 topWidgetId = state.topWidgetId,
                 isNotificationAccessGranted = state.isNotificationAccessGranted,
@@ -780,6 +783,7 @@ fun LauncherScreen(
                 onColorToneChange = viewModel::setColorTone,
                 onTopSpacingModeChange = viewModel::setTopSpacingMode,
                 onHapticFeedbackChange = viewModel::setHapticFeedbackEnabled,
+                onAllowWidgetResizeBelowMinChange = viewModel::setAllowWidgetResizeBelowMin,
                 onOpenHiddenApps = {
                     viewModel.closeSettingsScreen()
                     viewModel.openHiddenAppsScreen()

@@ -64,6 +64,7 @@ data class LauncherState(
     val themeMode: ThemeMode = ThemeMode.ADAPTIVE,
     val topSpacingMode: TopSpacingMode = TopSpacingMode.NORMAL,
     val hapticFeedbackEnabled: Boolean = true,
+    val allowWidgetResizeBelowMin: Boolean = false,
     val isLoading: Boolean = true,
 
     // Wallpaper & Custom Colors
