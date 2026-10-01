@@ -9,6 +9,8 @@ import com.velocity.launcher.ui.compose.components.GridWidgetItem
 import com.velocity.launcher.ui.compose.components.WidgetGridLayoutEngine
 import com.velocity.launcher.ui.compose.components.defaultSpanX
 import com.velocity.launcher.ui.compose.components.defaultSpanY
+import com.velocity.launcher.ui.compose.components.resolveSpanX
+import com.velocity.launcher.ui.compose.components.resolveSpanY
 import com.velocity.launcher.ui.compose.components.scaleStockCellsToGrid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -777,7 +779,7 @@ class WidgetGridPlacementTest {
     fun defaultSpanUsesTargetCellWhenAvailable() {
         val dummyInfo = AppWidgetProviderInfo()
         dummyInfo.minWidth = 0
-        assertEquals(2, defaultSpanX(dummyInfo, 412))
+        assertEquals(1, defaultSpanX(dummyInfo, 412))
         dummyInfo.minWidth = 100000
         assertEquals(8, defaultSpanX(dummyInfo, 412))
         dummyInfo.minHeight = 0
@@ -801,6 +803,26 @@ class WidgetGridPlacementTest {
         assertEquals(3, defaultSpanY(dummyInfo))
         dummyInfo.minHeight = 0
         assertEquals(1, defaultSpanY(dummyInfo))
+    }
+
+    @Test
+    fun resolveSpanX_minWidthDominates() {
+        assertEquals(8, resolveSpanX(8, 4))
+    }
+
+    @Test
+    fun resolveSpanX_targetDominatesWhenLarger() {
+        assertEquals(8, resolveSpanX(3, 8))
+    }
+
+    @Test
+    fun resolveSpanY_minHeightDominates() {
+        assertEquals(4, resolveSpanY(4, 2))
+    }
+
+    @Test
+    fun resolveSpanY_targetLargerThanFloor() {
+        assertEquals(4, resolveSpanY(2, 4))
     }
 
     // 9. Push-Aside Drag-to-Move tests

@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +60,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.graphics.drawable.toBitmap
 import com.velocity.launcher.data.AppModel
+import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 private data class AppWidgetGroup(
     val packageName: String,
@@ -453,9 +457,11 @@ private fun WidgetPreviewCard(
         }
     }
 
-    val spanWidth = ((providerInfo.minWidth + 30) / 70).coerceAtLeast(1)
-    val spanHeight = ((providerInfo.minHeight + 30) / 70).coerceAtLeast(1)
-    val spanText = "$spanWidth × $spanHeight"
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val ourCellWidth = (screenWidthDp - 32) / 8f
+    val spanWidth = ceil(providerInfo.minWidth / ourCellWidth).roundToInt().coerceIn(1, 8)
+    val spanHeight = ceil(providerInfo.minHeight / WIDGET_ROW_HEIGHT_DP.toFloat()).roundToInt().coerceIn(1, 16)
+    val spanText = if (spanWidth == 8) "Full × $spanHeight" else "$spanWidth × $spanHeight"
 
     Surface(
         modifier = Modifier

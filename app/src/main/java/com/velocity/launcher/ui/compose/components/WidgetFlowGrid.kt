@@ -288,21 +288,25 @@ object WidgetGridLayoutEngine {
 internal fun scaleStockCellsToGrid(stockCells: Int): Int =
     (stockCells * GRID_COLUMNS / STOCK_REFERENCE_COLUMNS).coerceIn(1, GRID_COLUMNS)
 
+internal fun resolveSpanX(fromMinWidth: Int, scaledTargetCellWidth: Int): Int = maxOf(fromMinWidth, scaledTargetCellWidth).coerceIn(1, 8)
+
+internal fun resolveSpanY(fromMinHeight: Int, targetCellHeight: Int): Int = maxOf(fromMinHeight, targetCellHeight.coerceIn(1, 16))
+
 internal fun defaultSpanX(info: AppWidgetProviderInfo, screenWidthDp: Int): Int {
-    val cellWidthStock = (screenWidthDp - 32) / STOCK_REFERENCE_COLUMNS.toFloat()
-    val stockCells = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0) {
-        info.targetCellWidth
-    } else {
-        ceil(info.minWidth / cellWidthStock).roundToInt().coerceIn(1, STOCK_REFERENCE_COLUMNS)
+    val ourCellWidth = (screenWidthDp - 32) / GRID_COLUMNS.toFloat()
+    val fromMinWidth = ceil(info.minWidth / ourCellWidth).roundToInt().coerceIn(1, GRID_COLUMNS)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0) {
+        return resolveSpanX(fromMinWidth, scaleStockCellsToGrid(info.targetCellWidth))
     }
-    return scaleStockCellsToGrid(stockCells)
+    return fromMinWidth
 }
 
 internal fun defaultSpanY(info: AppWidgetProviderInfo): Int {
+    val fromMinHeight = ceil(info.minHeight / WIDGET_ROW_HEIGHT_DP.toFloat()).roundToInt().coerceIn(1, 16)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellHeight > 0) {
-        return (info.targetCellHeight * GRID_COLUMNS / STOCK_REFERENCE_COLUMNS).coerceIn(1, 16)
+        return resolveSpanY(fromMinHeight, info.targetCellHeight)
     }
-    return ceil(info.minHeight / WIDGET_ROW_HEIGHT_DP.toFloat()).roundToInt().coerceIn(1, 16)
+    return fromMinHeight
 }
 
 @Composable
