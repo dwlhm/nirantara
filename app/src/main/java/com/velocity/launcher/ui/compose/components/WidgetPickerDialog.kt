@@ -174,7 +174,7 @@ fun WidgetPickerDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 600.dp),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(28.dp),
             color = backgroundColor,
             shadowElevation = 12.dp,
             tonalElevation = 6.dp
@@ -264,7 +264,7 @@ fun WidgetPickerDialog(
                                 Box(
                                     modifier = Modifier
                                         .size(20.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .clickable { searchQuery = "" },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -420,7 +420,7 @@ private fun AppGroupHeader(
             Spacer(modifier = Modifier.width(8.dp))
 
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
             ) {
                 Text(
@@ -483,9 +483,9 @@ private fun WidgetPreviewCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
         tonalElevation = 2.dp
@@ -500,7 +500,7 @@ private fun WidgetPreviewCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(105.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -598,7 +598,7 @@ private fun WidgetPreviewCard(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)

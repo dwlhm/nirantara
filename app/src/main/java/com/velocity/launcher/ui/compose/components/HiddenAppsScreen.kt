@@ -68,11 +68,11 @@ fun HiddenAppsScreen(
                         Text(
                             text = "Hidden Apps",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp
+                            fontSize = 22.sp
                         )
                         Text(
                             text = "Hidden from home screen drawer",
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                         )
                     }
@@ -113,7 +113,7 @@ fun HiddenAppsScreen(
                         Text(
                             text = "No hidden apps",
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                            fontSize = 16.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Medium
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -136,7 +136,7 @@ fun HiddenAppsScreen(
 
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                             )
@@ -167,7 +167,7 @@ fun HiddenAppsScreen(
                                     )
                                     Text(
                                         text = app.packageName,
-                                        fontSize = 11.sp,
+                                        fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -176,9 +176,9 @@ fun HiddenAppsScreen(
 
                                 OutlinedButton(
                                     onClick = { onUnhideApp(app) },
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text(text = "Unhide", fontSize = 12.sp)
+                                    Text(text = "Unhide", fontSize = 13.sp)
                                 }
                             }
                         }

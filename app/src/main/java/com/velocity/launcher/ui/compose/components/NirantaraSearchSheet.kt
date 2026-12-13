@@ -374,7 +374,7 @@ fun NirantaraSearchSheet(
                                     Text(
                                         text = "Clear",
                                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                                        fontSize = 12.sp
+                                        fontSize = 13.sp
                                     )
                                 }
                             }
@@ -691,7 +691,7 @@ private fun SearchAppItem(
             Text(
                 text = if (app.isWorkProfile) "Work • ${app.packageName}" else app.packageName,
                 color = onBg.copy(alpha = 0.45f),
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -737,7 +737,7 @@ private fun FrequentAppItem(
         Text(
             text = app.label,
             color = onBg,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -753,7 +753,7 @@ private fun WebSearchCard(
 ) {
     val onBg = MaterialTheme.colorScheme.onBackground
     val primaryColor = MaterialTheme.colorScheme.primary
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(20.dp)
 
     Surface(
         modifier = Modifier
@@ -792,13 +792,13 @@ private fun WebSearchCard(
                 Text(
                     text = "Search web",
                     color = primaryColor,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = "\"$query\"",
                     color = onBg.copy(alpha = 0.65f),
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

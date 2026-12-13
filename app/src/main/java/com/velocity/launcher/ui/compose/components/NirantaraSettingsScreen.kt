@@ -444,7 +444,7 @@ private fun MainHubPage(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Pengaturan Nirantara",
-                            fontSize = 24.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.95f),
                             letterSpacing = (-0.5).sp
@@ -524,7 +524,7 @@ private fun HubCategoryRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
@@ -562,7 +562,7 @@ private fun HubCategoryRow(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    fontSize = 12.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                     lineHeight = 16.sp
@@ -645,7 +645,7 @@ private fun LookAndFeelSubPage(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Tampilan",
-                            fontSize = 24.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.95f),
                             letterSpacing = (-0.5).sp
@@ -678,14 +678,14 @@ private fun LookAndFeelSubPage(
                         )
                         Text(
                             text = "Latar Belakang",
-                            fontSize = 16.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.95f)
                         )
                     }
                     Text(
                         text = "Pilih antara gambar wallpaper atau warna solid murni",
-                        fontSize = 12.5.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                     )
                 }
@@ -717,7 +717,7 @@ private fun LookAndFeelSubPage(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(20.dp))
                                     .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -764,14 +764,14 @@ private fun LookAndFeelSubPage(
                                         Column {
                                             Text(
                                                 text = "Wallpaper Sistem HP",
-                                                fontSize = 13.5.sp,
+                                                fontSize = 13.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
                                                 text = "Buka pemilih wallpaper bawaan perangkat Android",
-                                                fontSize = 11.5.sp,
+                                                fontSize = 13.sp,
                                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                                             )
                                         }
@@ -797,13 +797,13 @@ private fun LookAndFeelSubPage(
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
                                             text = "Lapisan Filter Wallpaper",
-                                            fontSize = 13.5.sp,
+                                            fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                                         )
                                         Text(
                                             text = "Atur opasitas dan warna lapisan filter untuk menyesuaikan dominasi wallpaper",
-                                            fontSize = 11.5.sp,
+                                            fontSize = 13.sp,
                                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                                             lineHeight = 16.sp
                                         )
@@ -818,13 +818,13 @@ private fun LookAndFeelSubPage(
                                         ) {
                                             Text(
                                                 text = "Opasitas Filter",
-                                                fontSize = 12.5.sp,
+                                                fontSize = 13.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
                                             )
                                             Text(
                                                 text = "${(wallpaperFilterOpacity * 100).roundToInt()}%",
-                                                fontSize = 12.5.sp,
+                                                fontSize = 13.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
@@ -849,16 +849,16 @@ private fun LookAndFeelSubPage(
 
                                                 Surface(
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .clip(RoundedCornerShape(12.dp))
                                                         .clickable { onWallpaperFilterOpacityChange(preset) },
                                                     color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                                                     else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f),
-                                                    shape = RoundedCornerShape(8.dp),
+                                                    shape = RoundedCornerShape(12.dp),
                                                     border = if (isSelected) androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
                                                 ) {
                                                     Text(
                                                         text = "$presetPercent%",
-                                                        fontSize = 11.5.sp,
+                                                        fontSize = 13.sp,
                                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
                                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -872,7 +872,7 @@ private fun LookAndFeelSubPage(
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
                                             text = "Warna Filter",
-                                            fontSize = 12.5.sp,
+                                            fontSize = 13.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
                                         )
@@ -909,7 +909,7 @@ private fun LookAndFeelSubPage(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(20.dp))
                                     .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -965,7 +965,7 @@ private fun LookAndFeelSubPage(
                                                 )
                                                 Text(
                                                     text = preset.title,
-                                                    fontSize = 12.5.sp,
+                                                    fontSize = 13.sp,
                                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
                                                 )
@@ -992,7 +992,7 @@ private fun LookAndFeelSubPage(
                                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text(
                                                 text = "Warna Latar Belakang (Background)",
-                                                fontSize = 12.5.sp,
+                                                fontSize = 13.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
                                             )
@@ -1016,7 +1016,7 @@ private fun LookAndFeelSubPage(
                                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text(
                                                 text = "Warna Aksen (Accent)",
-                                                fontSize = 12.5.sp,
+                                                fontSize = 13.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
                                             )
@@ -1062,14 +1062,14 @@ private fun LookAndFeelSubPage(
                         )
                         Text(
                             text = "Nuansa Warna",
-                            fontSize = 16.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.95f)
                         )
                     }
                     Text(
                         text = "Pilih gaya warna elemen antarmuka dan kontras tema",
-                        fontSize = 12.5.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                     )
                 }
@@ -1099,7 +1099,7 @@ private fun LookAndFeelSubPage(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1115,7 +1115,7 @@ private fun LookAndFeelSubPage(
                                     )
                                     Text(
                                         text = "Warna aksen yang diekstrak langsung dari gambar wallpaper",
-                                        fontSize = 11.5.sp,
+                                        fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                                     )
                                     LazyRow(
@@ -1144,7 +1144,7 @@ private fun LookAndFeelSubPage(
                                 )
                                 Text(
                                     text = "Pilih warna aksen kustom yang Anda sukai",
-                                    fontSize = 11.5.sp,
+                                    fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                                 )
                                 LazyRow(
@@ -1167,7 +1167,7 @@ private fun LookAndFeelSubPage(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1190,14 +1190,14 @@ private fun LookAndFeelSubPage(
                             Column {
                                 Text(
                                     text = "Mode Gelap Aktif",
-                                    fontSize = 13.5.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "Permukaan gelap, teks terang, dan scrim redup pada wallpaper untuk kenyamanan mata malam hari.",
-                                    fontSize = 11.5.sp,
+                                    fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                                     lineHeight = 16.sp
                                 )
@@ -1208,7 +1208,7 @@ private fun LookAndFeelSubPage(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1231,14 +1231,14 @@ private fun LookAndFeelSubPage(
                             Column {
                                 Text(
                                     text = "Mode Terang Aktif",
-                                    fontSize = 13.5.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "Permukaan cerah, teks gelap, dan scrim terang pada wallpaper dengan kontras visual tinggi.",
-                                    fontSize = 11.5.sp,
+                                    fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                                     lineHeight = 16.sp
                                 )
@@ -1249,7 +1249,7 @@ private fun LookAndFeelSubPage(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1272,14 +1272,14 @@ private fun LookAndFeelSubPage(
                             Column {
                                 Text(
                                     text = "Mengikuti Sistem Android",
-                                    fontSize = 13.5.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "Tema dan status bar otomatis berpindah antara mode terang dan gelap mengikuti jadwal perangkat Anda.",
-                                    fontSize = 11.5.sp,
+                                    fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                                     lineHeight = 16.sp
                                 )
@@ -1350,7 +1350,7 @@ private fun ThemeCardHeaderRow(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                     lineHeight = 16.sp
@@ -1379,7 +1379,7 @@ private fun WallpaperPickerRow(
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.05f),
-        shape = RoundedCornerShape(14.dp)
+        shape = RoundedCornerShape(20.dp)
     ) {
         if (customWallpaperBitmap != null) {
             Row(
@@ -1394,8 +1394,8 @@ private fun WallpaperPickerRow(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(52.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                 )
 
                 Spacer(modifier = Modifier.width(14.dp))
@@ -1403,14 +1403,14 @@ private fun WallpaperPickerRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Wallpaper In-App Aktif",
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Palet warna diekstrak otomatis",
-                        fontSize = 11.5.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                     )
                 }
@@ -1421,10 +1421,10 @@ private fun WallpaperPickerRow(
                 ) {
                     OutlinedButton(
                         onClick = onPickClick,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text(text = "Ganti", fontSize = 12.sp)
+                        Text(text = "Ganti", fontSize = 13.sp)
                     }
 
                     IconButton(onClick = onRemoveClick) {
@@ -1465,14 +1465,14 @@ private fun WallpaperPickerRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Pilih Wallpaper dari Galeri",
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Pilih gambar untuk latar belakang dan ekstraksi palet warna",
-                        fontSize = 11.5.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                     )
                 }
@@ -1547,7 +1547,7 @@ private fun ThemeFlatSelectionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(rowBg)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1586,14 +1586,14 @@ private fun ThemeFlatSelectionRow(
             Column {
                 Text(
                     text = title,
-                    fontSize = 14.5.sp,
+                    fontSize = 15.sp,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                     lineHeight = 16.sp
@@ -1656,7 +1656,7 @@ private fun ReachabilitySubPage(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Ergonomi & Tata Letak",
-                            fontSize = 24.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.95f),
                             letterSpacing = (-0.5).sp
@@ -1737,7 +1737,7 @@ private fun ReachabilityOptionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(rowBg)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 13.dp),
@@ -1781,7 +1781,7 @@ private fun ReachabilityOptionRow(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(
                                 if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                                 else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)
@@ -1790,7 +1790,7 @@ private fun ReachabilityOptionRow(
                     ) {
                         Text(
                             text = tag,
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
                         )
@@ -1799,7 +1799,7 @@ private fun ReachabilityOptionRow(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = subtitle,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                     lineHeight = 16.sp
@@ -1868,7 +1868,7 @@ private fun ScrollbarSubPage(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Scrollbar & Haptik",
-                            fontSize = 24.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.95f),
                             letterSpacing = (-0.5).sp
@@ -1889,13 +1889,13 @@ private fun ScrollbarSubPage(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Posisi Scrollbar",
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                     )
                     Text(
                         text = "Pilih sisi layar untuk menempatkan indeks alfabet",
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -1923,13 +1923,13 @@ private fun ScrollbarSubPage(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Perataan Vertikal",
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                     )
                     Text(
                         text = "Posisi dasar alfabet saat tidak digeser",
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -1957,7 +1957,7 @@ private fun ScrollbarSubPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
                         .clickable { onHapticFeedbackChange(!hapticFeedbackEnabled) }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1989,14 +1989,14 @@ private fun ScrollbarSubPage(
                         Column {
                             Text(
                                 text = "Getaran Haptik",
-                                fontSize = 14.5.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Getaran halus saat menggeser huruf indeks alfabet",
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                             )
@@ -2072,7 +2072,7 @@ private fun AppsSearchSubPage(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Aplikasi & Pencarian",
-                            fontSize = 24.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.95f),
                             letterSpacing = (-0.5).sp
@@ -2093,7 +2093,7 @@ private fun AppsSearchSubPage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -2125,14 +2125,14 @@ private fun AppsSearchSubPage(
                             Column {
                                 Text(
                                     text = if (topWidgetId != -1) "Widget Header Aktif" else "Tambah Widget Header",
-                                    fontSize = 14.5.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = if (topWidgetId != -1) "Widget disematkan di atas jam pada layar utama" else "Pilih widget Android untuk disematkan di atas jam",
-                                    fontSize = 12.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.Normal,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                                 )
@@ -2166,7 +2166,7 @@ private fun AppsSearchSubPage(
                                     )
                                     Text(
                                         text = "Ganti",
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -2198,7 +2198,7 @@ private fun AppsSearchSubPage(
                                     )
                                     Text(
                                         text = "Hapus",
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.error
                                     )
@@ -2230,7 +2230,7 @@ private fun AppsSearchSubPage(
                                     )
                                     Text(
                                         text = "Tambah Widget",
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -2246,7 +2246,7 @@ private fun AppsSearchSubPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
                         .clickable(onClick = onOpenHiddenApps)
                         .padding(horizontal = 14.dp, vertical = 13.dp),
@@ -2275,14 +2275,14 @@ private fun AppsSearchSubPage(
                         Column {
                             Text(
                                 text = "Kelola Aplikasi Tersembunyi",
-                                fontSize = 14.5.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "$hiddenAppsCount aplikasi disembunyikan dari drawer",
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                             )
@@ -2301,7 +2301,7 @@ private fun AppsSearchSubPage(
                         ) {
                             Text(
                                 text = "$hiddenAppsCount",
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -2322,7 +2322,7 @@ private fun AppsSearchSubPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -2350,14 +2350,14 @@ private fun AppsSearchSubPage(
                         Column {
                             Text(
                                 text = "Bersihkan Riwayat Pencarian",
-                                fontSize = 14.5.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Hapus kata kunci pencarian yang tersimpan",
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                             )
@@ -2366,7 +2366,7 @@ private fun AppsSearchSubPage(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
                             .clickable {
                                 onClearSearchHistory()
@@ -2386,7 +2386,7 @@ private fun AppsSearchSubPage(
                             )
                             Text(
                                 text = "Hapus",
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -2399,7 +2399,7 @@ private fun AppsSearchSubPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
                         .clickable {
                             if (!isNotificationAccessGranted) {
@@ -2432,7 +2432,7 @@ private fun AppsSearchSubPage(
                         Column {
                             Text(
                                 text = "Akses Notifikasi",
-                                fontSize = 14.5.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                             )
@@ -2443,7 +2443,7 @@ private fun AppsSearchSubPage(
                                 } else {
                                     "Izinkan akses notifikasi untuk menampilkan titik belum dibaca"
                                 },
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                             )
@@ -2462,7 +2462,7 @@ private fun AppsSearchSubPage(
                         ) {
                             Text(
                                 text = if (isNotificationAccessGranted) "Diizinkan" else "Belum diizinkan",
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -2482,7 +2482,7 @@ private fun AppsSearchSubPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
                         .clickable { onAllowWidgetResizeBelowMinChange(!allowWidgetResizeBelowMin) }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -2514,14 +2514,14 @@ private fun AppsSearchSubPage(
                         Column {
                             Text(
                                 text = "Allow resizing widgets below minimum",
-                                fontSize = 14.5.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Shrink widgets below their declared minimum size",
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                             )
@@ -2601,7 +2601,7 @@ private fun SystemSubPage(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Sistem",
-                            fontSize = 24.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.95f),
                             letterSpacing = (-0.5).sp
@@ -2623,7 +2623,7 @@ private fun SystemSubPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                         .clickable {
                             DefaultLauncherHelper.openDefaultLauncherSettings(context)
@@ -2666,7 +2666,7 @@ private fun SystemSubPage(
                                 } else {
                                     "Buka pengaturan sistem Android untuk memilih home app"
                                 },
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                             )
@@ -2687,7 +2687,7 @@ private fun SystemSubPage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -2696,7 +2696,7 @@ private fun SystemSubPage(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(RoundedCornerShape(9.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -2717,7 +2717,7 @@ private fun SystemSubPage(
                             )
                             Text(
                                 text = "Versi 1.0 • Minimal & Ergonomic",
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
                             )
@@ -2725,7 +2725,7 @@ private fun SystemSubPage(
                     }
                     Text(
                         text = "Didesain dengan Jetpack Compose untuk performa cepat, tampilan bersih tanpa kartu atau garis tepi, navigasi gelombang alfabet yang presisi, dan ergonomi jempol satu tangan.",
-                        fontSize = 12.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Normal,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                         lineHeight = 17.sp
@@ -2771,7 +2771,7 @@ private fun <T> FlatSegmentedControl(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(backgroundColor)
                     .clickable { onItemSelected(item) }
                     .padding(vertical = 8.dp, horizontal = 4.dp),
