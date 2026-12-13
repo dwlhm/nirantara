@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -541,6 +542,7 @@ fun WaveAlphabetScrollbar(
     touchEnabled: Boolean = true,
     onDraggingChange: (Boolean) -> Unit = {},
     onLetterSelected: (String) -> Unit,
+    onFingerWindowY: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val effectiveAlphabet = if (alphabet.isNotEmpty()) alphabet else FALLBACK_RAIL_ALPHABET
@@ -582,6 +584,7 @@ fun WaveAlphabetScrollbar(
                 hapticManager = hapticManager,
                 onDraggingChange = onDraggingChange,
                 onLetterSelected = onLetterSelected,
+                onFingerWindowY = onFingerWindowY,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -601,6 +604,7 @@ fun WaveAlphabetScrollbar(
                 hapticManager = hapticManager,
                 onDraggingChange = onDraggingChange,
                 onLetterSelected = onLetterSelected,
+                onFingerWindowY = onFingerWindowY,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -618,6 +622,7 @@ fun WaveAlphabetScrollbar(
     touchEnabled: Boolean = true,
     onDraggingChange: (Boolean) -> Unit = {},
     onLetterSelected: (String) -> Unit,
+    onFingerWindowY: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     WaveAlphabetScrollbar(
@@ -630,6 +635,7 @@ fun WaveAlphabetScrollbar(
         touchEnabled = touchEnabled,
         onDraggingChange = onDraggingChange,
         onLetterSelected = onLetterSelected,
+        onFingerWindowY = onFingerWindowY,
         modifier = modifier
     )
 }
@@ -649,6 +655,7 @@ private fun SingleSideWaveScrollbar(
     hapticManager: HapticFeedbackManager,
     onDraggingChange: (Boolean) -> Unit = {},
     onLetterSelected: (String) -> Unit,
+    onFingerWindowY: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isDragging by remember { mutableStateOf(false) }
@@ -658,6 +665,9 @@ private fun SingleSideWaveScrollbar(
     val density = LocalDensity.current
 
     val currentOnLetterSelected by rememberUpdatedState(onLetterSelected)
+    val currentOnFingerWindowY by rememberUpdatedState(onFingerWindowY)
+    // Window y of the touch strip's top, so the finger can be reported in window coordinates.
+    val touchStripWindowTop = remember { floatArrayOf(0f) }
     val currentOnDraggingChange by rememberUpdatedState(onDraggingChange)
     val currentHapticEnabled by rememberUpdatedState(hapticEnabled)
 
@@ -960,6 +970,7 @@ private fun SingleSideWaveScrollbar(
                     .align(if (isRightSide) Alignment.CenterEnd else Alignment.CenterStart)
                     .fillMaxHeight()
                     .width(SCROLLBAR_TOUCH_WIDTH_DP)
+                    .onGloballyPositioned { touchStripWindowTop[0] = it.positionInWindow().y }
                     .then(
                         if (touchEnabled) {
                             Modifier.pointerInput(alphabet, targetScrollbarHeight, isRightSide, verticalAlignment) {
@@ -968,6 +979,7 @@ private fun SingleSideWaveScrollbar(
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 down.consume()
                                 val relativeTouchY = (down.position.y - railTopY).coerceIn(0f, railHeightPx)
+                                currentOnFingerWindowY(touchStripWindowTop[0] + down.position.y)
                                 touchY = relativeTouchY
                                 isDragging = true
 
@@ -1020,6 +1032,7 @@ private fun SingleSideWaveScrollbar(
 
                                         primaryPointer.consume()
                                         val newTouchY = (primaryPointer.position.y - railTopY).coerceIn(0f, railHeightPx)
+                                        currentOnFingerWindowY(touchStripWindowTop[0] + primaryPointer.position.y)
                                         touchY = newTouchY
 
                                         val distFromEdge = WavePhysicsEngine.calculateDistanceFromEdge(

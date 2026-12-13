@@ -58,6 +58,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -211,8 +213,11 @@ fun LauncherScreen(
     }
 
     val screenHeight = configuration.screenHeightDp.dp
-    val focalOffsetDp = (screenHeight * 0.35f).coerceIn(160.dp, 320.dp)
-    val focalOffsetPx = with(density) { focalOffsetDp.roundToPx() }
+
+    // Wave rail rule 8: the section the rail jumps to lands level with the finger, inside the thumb
+    // zone (focalOffsetFor). Plain holders, not state: they are read in the jump, never drawn.
+    val fingerWindowY = remember { floatArrayOf(Float.NaN) }
+    val listWindowTop = remember { floatArrayOf(0f) }
 
     val bottomOverscrollConnection = remember {
         object : NestedScrollConnection {
@@ -487,6 +492,7 @@ fun LauncherScreen(
             userScrollEnabled = true,
             modifier = Modifier
                 .fillMaxSize()
+                .onGloballyPositioned { listWindowTop[0] = it.positionInWindow().y }
                 .nestedScroll(bottomOverscrollConnection)
                 .statusBarsPadding()
                 .navigationBarsPadding(),
@@ -770,6 +776,7 @@ fun LauncherScreen(
             hapticEnabled = state.hapticFeedbackEnabled,
             touchEnabled = state.activeEditingContainerKey == null,
             onDraggingChange = onWaveDraggingChange,
+            onFingerWindowY = { y -> fingerWindowY[0] = y },
             onLetterSelected = { letter ->
                 when (letter) {
                     "🔍" -> viewModel.openSearch()
@@ -781,7 +788,9 @@ fun LauncherScreen(
                                 if (letter == "★") {
                                     listState.scrollToItem(0, 0)
                                 } else {
-                                    listState.scrollToItem(targetIndex, -focalOffsetPx)
+                                    val viewport = listState.layoutInfo.viewportSize.height.toFloat()
+                                    val focal = focalOffsetFor(fingerWindowY[0] - listWindowTop[0], viewport)
+                                    listState.scrollToItem(targetIndex, -focal)
                                 }
                             }
                         }
