@@ -1,10 +1,10 @@
 package com.velocity.launcher.ui.compose.components
 
 import android.content.pm.ShortcutInfo
-import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,22 +13,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarOutline
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -36,15 +32,31 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.velocity.launcher.data.AppModel
+import com.velocity.launcher.ui.theme.ArusFonts
+import com.velocity.launcher.ui.theme.ArusTokens
 
+/** Shortcuts shown in the sheet, per docs/design ActionSheet. */
+private const val MAX_SHEET_SHORTCUTS = 3
+
+/**
+ * The sheet for one app (docs/design/components/ActionSheet.md): the app, up to three of its
+ * shortcuts, and one "Atur" row of icon actions on a mist band. Rename, pinning shortcuts and
+ * per-app badges have their place in this layout and arrive with those features.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppOptionsBottomSheet(
@@ -57,216 +69,184 @@ fun AppOptionsBottomSheet(
     onOpenDefaultLauncherSettings: () -> Unit = {},
     onToggleFavorite: () -> Unit,
     onAttachOrChangeWidget: () -> Unit,
-    onRemoveWidget: () -> Unit,
+    onEditWidgets: () -> Unit,
     onAppInfoClick: () -> Unit,
     onUninstallClick: () -> Unit,
     onHideAppClick: () -> Unit,
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
     val iconBitmap = rememberAppIconBitmap(app, getIconBitmap(app))
+    val colors = ArusTokens.colors
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        shape = RoundedCornerShape(topStart = ArusTokens.radiusLg, topEnd = ArusTokens.radiusLg),
+        containerColor = colors.surface,
+        contentColor = colors.ink
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(start = ArusTokens.space4, end = ArusTokens.space4, bottom = ArusTokens.space4)
         ) {
-            // App Header Info
+            // Head: the app, nothing else (actions live in the thumb zone below).
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(start = ArusTokens.space2, bottom = ArusTokens.space3),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ArusTokens.space3)
             ) {
                 if (iconBitmap != null) {
-                    Image(
-                        bitmap = iconBitmap,
-                        contentDescription = app.label,
-                        modifier = Modifier.size(44.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = app.label,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = app.packageName,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f))
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Quick Actions / Shortcuts Section (if present)
-            if (shortcuts.isNotEmpty()) {
-                Text(
-                    text = "Quick Actions",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-
-                shortcuts.forEach { shortcut ->
-                    val sIconBitmap = rememberShortcutIconBitmap(shortcut, getShortcutIconBitmap(shortcut))
-                    val title = shortcut.shortLabel?.toString() ?: shortcut.longLabel?.toString() ?: "Shortcut"
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onShortcutClick(shortcut) }
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (sIconBitmap != null) {
-                            Image(
-                                bitmap = sIconBitmap,
-                                contentDescription = title,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(16.dp))
-
-                        Text(
-                            text = title,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f))
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            // Set as Default Launcher item (when permission not granted)
-            if (!hasShortcutHostPermission) {
-                OptionItem(
-                    icon = Icons.Default.Tune,
-                    iconTint = MaterialTheme.colorScheme.primary,
-                    title = "Set as Default Launcher (Enables Quick Actions)",
-                    onClick = onOpenDefaultLauncherSettings
-                )
-            }
-
-            // 1. Pin / Unpin from Favorites
-            OptionItem(
-                icon = if (app.isFavorite) Icons.Default.Star else Icons.Default.StarOutline,
-                iconTint = if (app.isFavorite) Color(0xFFFFD700) else MaterialTheme.colorScheme.onSurfaceVariant,
-                title = if (app.isFavorite) "Remove from Favorites" else "Add to Favorites",
-                onClick = onToggleFavorite
-            )
-
-            // 2. Attach / Add Widget
-            OptionItem(
-                icon = Icons.Default.Widgets,
-                iconTint = MaterialTheme.colorScheme.primary,
-                title = if (app.popupWidgetIds.isNotEmpty()) {
-                    "Add Widget"
+                    Image(bitmap = iconBitmap, contentDescription = null, modifier = Modifier.size(40.dp))
                 } else {
-                    "Attach Widget"
-                },
-                onClick = onAttachOrChangeWidget
-            )
-
-            // Remove widget option if configured
-            if (app.popupWidgetIds.isNotEmpty()) {
-                OptionItem(
-                    icon = Icons.Default.DeleteOutline,
-                    iconTint = MaterialTheme.colorScheme.error,
-                    title = if (app.popupWidgetIds.size > 1) "Remove All Widgets" else "Remove Widget",
-                    onClick = onRemoveWidget
+                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(colors.surfaceRaised))
+                }
+                Text(
+                    text = app.label,
+                    fontFamily = ArusFonts.display,
+                    fontSize = 22.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
             }
 
-            // 3. App Info
-            OptionItem(
-                icon = Icons.Default.Info,
-                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                title = "App Info",
-                onClick = onAppInfoClick
-            )
+            if (shortcuts.isNotEmpty() || !hasShortcutHostPermission) {
+                SectionLabel("Shortcut")
+                if (!hasShortcutHostPermission) {
+                    SheetRow(
+                        leading = { Icon(Icons.Outlined.Tune, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(20.dp)) },
+                        label = "Jadikan launcher default untuk melihat shortcut",
+                        onClick = onOpenDefaultLauncherSettings
+                    )
+                }
+                shortcuts.take(MAX_SHEET_SHORTCUTS).forEach { shortcut ->
+                    val shortcutIcon = rememberShortcutIconBitmap(shortcut, getShortcutIconBitmap(shortcut))
+                    val title = shortcut.shortLabel?.toString() ?: shortcut.longLabel?.toString() ?: "Shortcut"
+                    SheetRow(
+                        leading = {
+                            if (shortcutIcon != null) {
+                                Image(bitmap = shortcutIcon, contentDescription = null, modifier = Modifier.size(20.dp))
+                            } else {
+                                Box(modifier = Modifier.size(20.dp).clip(CircleShape).background(colors.surfaceRaised))
+                            }
+                        },
+                        label = title,
+                        onClick = { onShortcutClick(shortcut) }
+                    )
+                }
+            }
 
-            // 4. Uninstall App
-            OptionItem(
-                icon = Icons.Default.Delete,
-                iconTint = MaterialTheme.colorScheme.error,
-                title = "Uninstall",
-                onClick = onUninstallClick
-            )
-
-            // 5. Hide App
-            OptionItem(
-                icon = Icons.Default.VisibilityOff,
-                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                title = "Hide App",
-                onClick = onHideAppClick
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
+            SectionLabel("Atur")
+            val hasWidgets = app.popupWidgetIds.isNotEmpty()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(ArusTokens.space12)
+                    .padding(horizontal = 2.dp)
+                    // Mist: one edgeless band behind the group instead of a card per item.
+                    .drawBehind {
+                        drawRect(
+                            Brush.radialGradient(
+                                colors = listOf(colors.surfaceRaised, Color.Transparent),
+                                center = Offset(size.width * 0.3f, size.height / 2f),
+                                radius = size.width * 0.6f
+                            )
+                        )
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ArusTokens.space2)
+            ) {
+                IconAction(
+                    icon = if (app.isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                    label = if (app.isFavorite) "Hapus dari favorit" else "Tambah ke favorit",
+                    active = app.isFavorite,
+                    onClick = onToggleFavorite
+                )
+                IconAction(
+                    icon = Icons.Outlined.Widgets,
+                    label = if (hasWidgets) "Atur widget di daftar" else "Tambah widget di daftar",
+                    active = hasWidgets,
+                    onClick = if (hasWidgets) onEditWidgets else onAttachOrChangeWidget
+                )
+                IconAction(icon = Icons.Outlined.VisibilityOff, label = "Sembunyikan", onClick = onHideAppClick)
+                Spacer(modifier = Modifier.weight(1f))
+                IconAction(icon = Icons.Outlined.Info, label = "Info aplikasi", onClick = onAppInfoClick)
+                IconAction(icon = Icons.Outlined.Delete, label = "Uninstall", tint = colors.danger, onClick = onUninstallClick)
+            }
         }
     }
 }
 
 @Composable
-private fun OptionItem(
-    icon: ImageVector,
-    iconTint: Color,
-    title: String,
-    onClick: () -> Unit
-) {
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        color = ArusTokens.colors.inkMuted,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.padding(start = ArusTokens.space2, top = ArusTokens.space2, bottom = ArusTokens.space1)
+    )
+}
+
+@Composable
+private fun SheetRow(leading: @Composable () -> Unit, label: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .height(ArusTokens.space12)
+            .clip(RoundedCornerShape(ArusTokens.radiusSm))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = ArusTokens.space2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ArusTokens.space3)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = title,
-            tint = iconTint,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(modifier = Modifier.width(16.dp))
+        leading()
         Text(
-            text = title,
+            text = label,
+            color = ArusTokens.colors.ink,
             fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            lineHeight = 22.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+/** A 20dp icon in a 48dp target; active state is `arus` with a 4dp dot, never a filled chip. */
+@Composable
+private fun IconAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    active: Boolean = false,
+    tint: Color = if (active) ArusTokens.colors.arus else ArusTokens.colors.inkMuted
+) {
+    Box(
+        modifier = Modifier
+            .size(ArusTokens.space12)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        if (active) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 6.dp)
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(tint)
+            )
+        }
     }
 }

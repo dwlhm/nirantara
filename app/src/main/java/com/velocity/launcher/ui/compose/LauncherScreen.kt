@@ -839,9 +839,10 @@ fun LauncherScreen(
                     viewModel.closeBottomSheet()
                     viewModel.openWidgetPicker(app)
                 },
-                onRemoveWidget = {
-                    viewModel.removeAllAppPopupWidgets(app.packageName, appWidgetHost)
+                onEditWidgets = {
+                    // Widgets are removed and resized in the grid's edit mode, not from the sheet.
                     viewModel.closeBottomSheet()
+                    viewModel.setActiveEditingContainer("$ACTIVE_EDITING_APP_PREFIX${app.packageName}")
                 },
                 onAppInfoClick = { viewModel.openAppInfo(app) },
                 onUninstallClick = { viewModel.uninstallApp(app) },
