@@ -2,6 +2,7 @@ package com.velocity.launcher.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.velocity.launcher.ui.widget.CellRect
 import java.util.concurrent.atomic.AtomicLong
 
 enum class ScrollbarPosition {
@@ -211,6 +212,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_WALLPAPER_FILTER_COLOR = "wallpaper_filter_color"
         private const val KEY_WIDGET_CUSTOM_HEIGHT_PREFIX = "widget_height_"
         private const val KEY_WIDGET_GRID_PREFIX = "widget_grid_"
+        private const val KEY_WIDGET_CELL_PREFIX = "widget_cell_"
 
         /**
          * A verdict is one key per widget id rather than one key per field, so a sweep can drop a
@@ -907,6 +909,7 @@ class PreferencesManager(context: Context) {
         getPopupWidgets().values.flatten().forEach { ids += it }
         prefs.all.keys.forEach { key ->
             key.removePrefix(KEY_WIDGET_GRID_PREFIX).toIntOrNull()?.let { ids += it }
+            key.removePrefix(KEY_WIDGET_CELL_PREFIX).toIntOrNull()?.let { ids += it }
             key.removePrefix(KEY_WIDGET_CUSTOM_SPAN_PREFIX).toIntOrNull()?.let { ids += it }
             key.removePrefix(KEY_WIDGET_CUSTOM_HEIGHT_PREFIX).toIntOrNull()?.let { ids += it }
             key.removePrefix(KEY_WIDGET_PERF_PREFIX).toIntOrNull()?.let { ids += it }
@@ -931,6 +934,7 @@ class PreferencesManager(context: Context) {
         val editor = prefs.edit()
         stale.forEach { id ->
             editor.remove("$KEY_WIDGET_GRID_PREFIX$id")
+            editor.remove("$KEY_WIDGET_CELL_PREFIX$id")
             editor.remove("$KEY_WIDGET_CUSTOM_SPAN_PREFIX$id")
             editor.remove("$KEY_WIDGET_CUSTOM_HEIGHT_PREFIX$id")
             editor.remove("$KEY_WIDGET_PERF_PREFIX$id")
@@ -965,5 +969,26 @@ class PreferencesManager(context: Context) {
             // the front and the system is free to kill this process.
             editor.commit()
         }
+
+
+    /** The widget's rectangle on the 2D grid (docs/design/components/WidgetFrame.md), `x_y_spanX_spanY`. */
+    fun getWidgetCell(widgetId: Int): CellRect? {
+        val parts = prefs.getString("$KEY_WIDGET_CELL_PREFIX$widgetId", null)?.split("_") ?: return null
+        if (parts.size != 4) return null
+        val (x, y, w, h) = parts.map { it.toIntOrNull() ?: return null }
+        return CellRect(x, y, w, h).takeIf { x >= 0 && y >= 0 && w >= 1 && h >= 1 }
+    }
+
+    fun setWidgetCells(cells: Map<Int, CellRect>) {
+        val editor = prefs.edit()
+        cells.forEach { (id, r) -> editor.putString("$KEY_WIDGET_CELL_PREFIX$id", "${r.x}_${r.y}_${r.spanX}_${r.spanY}") }
+        editor.apply()
+        onBlobWrite()
+    }
+
+    fun removeWidgetCell(widgetId: Int) {
+        prefs.edit().remove("$KEY_WIDGET_CELL_PREFIX$widgetId").apply()
+        onBlobWrite()
+    }
 
 }

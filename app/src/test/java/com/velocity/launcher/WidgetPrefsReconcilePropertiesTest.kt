@@ -64,6 +64,7 @@ class WidgetPrefsReconcilePropertiesTest {
         val topIndex: Int,
         val popupOwners: Set<String>,
         val placement: WidgetGridPlacement?,
+        val cell: com.velocity.launcher.ui.widget.CellRect?,
         val span: Int?,
         val height: Int?
     )
@@ -75,6 +76,7 @@ class WidgetPrefsReconcilePropertiesTest {
             topIndex = top.filter { it in top }.indexOf(id),
             popupOwners = getPopupWidgets().filterValues { id in it }.keys,
             placement = getWidgetGridPlacement(id),
+            cell = getWidgetCell(id),
             span = getWidgetCustomSpan(id),
             height = getWidgetCustomHeight(id)
         )
@@ -99,6 +101,7 @@ class WidgetPrefsReconcilePropertiesTest {
         stored.extra.forEach { id ->
             pm.setWidgetGridPlacement(id, row = id % 3, startCol = id % 4, spanX = 1 + id % 4, spanY = 1 + id % 2)
             pm.setWidgetCustomHeight(id, 70 + id)
+            pm.setWidgetCells(mapOf(id to com.velocity.launcher.ui.widget.CellRect(id % 4, id, 1, 1)))
         }
         return pm
     }

@@ -125,6 +125,15 @@ class WidgetGrid2D(val columns: Int = DEFAULT_COLUMNS, val rows: Int? = null) {
         return DragPreview(best, targets.first { it.first == best }.second)
     }
 
+    /** The free rectangle of [rect]'s size nearest [rect]'s own cell (the rectangle itself when free). */
+    fun placeNear(layout: Map<Int, CellRect>, rect: CellRect): CellRect? {
+        val sx = rect.spanX.coerceIn(1, columns)
+        val sy = rect.spanY.coerceAtLeast(1)
+        val origin = GridCell(rect.x.coerceIn(0, columns - sx), rect.y.coerceAtLeast(0))
+        val cell = nearestFree(sx, sy, layout.values.toList(), origin) ?: return null
+        return CellRect(cell.x, cell.y, sx, sy)
+    }
+
     /** Resize in the model: allowed only when the new rectangle fits and overlaps nobody. */
     fun resize(layout: Map<Int, CellRect>, id: Int, newRect: CellRect): Map<Int, CellRect>? {
         if (id !in layout || !fits(newRect)) return null
