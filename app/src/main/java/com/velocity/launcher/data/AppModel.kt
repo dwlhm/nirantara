@@ -20,7 +20,11 @@ data class AppModel(
     // ranking pass otherwise, which meant one lowercase copy per app per keystroke.
     val normalizedPackageName: String = packageName.lowercase(),
     val wordPrefixes: List<String> = emptyList(),
-    val initialisms: List<String> = emptyList()
+    val initialisms: List<String> = emptyList(),
+    /** The app's own name when the user renamed it ([label] is then the custom name); search uses both. */
+    val originalLabel: String? = null,
+    val originalWordPrefixes: List<String> = emptyList(),
+    val originalInitialisms: List<String> = emptyList()
 ) {
     val popupWidgetId: Int? get() = popupWidgetIds.firstOrNull()
 }

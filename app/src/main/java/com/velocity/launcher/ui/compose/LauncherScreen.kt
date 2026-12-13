@@ -864,6 +864,7 @@ fun LauncherScreen(
                     viewModel.closeBottomSheet()
                     viewModel.openDefaultLauncherSettings()
                 },
+                onRename = { name -> viewModel.renameApp(app, name) },
                 onToggleFavorite = { viewModel.toggleFavorite(app) },
                 onAttachOrChangeWidget = {
                     viewModel.closeBottomSheet()

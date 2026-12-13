@@ -80,6 +80,7 @@ class AppRepository(
         val hiddenAppsSet = preferencesManager.getHiddenApps()
         val popupWidgetsMap = preferencesManager.getPopupWidgets()
         val inlineExposure = preferencesManager.inlineExposureSnapshot()
+        val customLabels = preferencesManager.customLabels
 
         val appList = mutableListOf<AppModel>()
 
@@ -91,10 +92,13 @@ class AppRepository(
                 emptyList()
             }
 
+            val serial = userManager?.getSerialNumberForUser(handle) ?: 0L
             for (info in activities) {
-                val label = info.label.toString()
+                val ownLabel = info.label.toString()
                 val packageName = info.applicationInfo.packageName
                 val className = info.name
+                val customLabel = customLabels[CustomLabels.key(packageName, className, serial)]
+                val label = customLabel ?: ownLabel
 
                 val isFavorite = favoriteAppsSet.contains(packageName)
                 val isHidden = hiddenAppsSet.contains(packageName)
@@ -117,7 +121,12 @@ class AppRepository(
                     popupWidgetIds = popupWidgetIds,
                     normalizedLabel = normalizedLabel,
                     wordPrefixes = wordPrefixes,
-                    initialisms = initialisms
+                    initialisms = initialisms,
+                    originalLabel = if (customLabel != null) ownLabel else null,
+                    originalWordPrefixes = if (customLabel != null) computeWordPrefixes(ownLabel.lowercase()) else emptyList(),
+                    originalInitialisms = if (customLabel != null) {
+                        computeInitialisms(ownLabel, computeWordPrefixes(ownLabel.lowercase()))
+                    } else emptyList()
                 )
                 appList.add(app)
             }
@@ -254,6 +263,24 @@ class AppRepository(
             }
         }
 
+        // A renamed app is found by its new name and by its own name, whichever matches better.
+        val byLabel = labelScore(labelLower, app.wordPrefixes, app.initialisms, query)
+        val byOriginal = app.originalLabel?.let {
+            labelScore(it.lowercase(), app.originalWordPrefixes, app.originalInitialisms, query)
+        } ?: 0
+        val best = maxOf(byLabel, byOriginal)
+        if (best > 0) return best
+
+        // 7. Match in package name
+        if (pkgLower.contains(query)) {
+            return 100
+        }
+
+        return 0
+    }
+
+    /** Steps 1-6 of [calculateMatchScore] against one name: its lowercase form, words and initialisms. */
+    private fun labelScore(labelLower: String, words: List<String>, initialisms: List<String>, query: String): Int {
         // 1. Exact match on label
         if (labelLower == query) return 2000
 
@@ -261,7 +288,6 @@ class AppRepository(
         if (labelLower.startsWith(query)) return 1500 - labelLower.length
 
         // 3. Word start matches (e.g. "Google Maps" matching "maps" or "google")
-        val words = app.wordPrefixes
         for (index in words.indices) {
             if (words[index].startsWith(query)) {
                 return 1000 - (index * 50)
@@ -269,7 +295,6 @@ class AppRepository(
         }
 
         // 4. Initialisms matches (e.g. "ps" for "Play Store", "yt" for "YouTube")
-        val initialisms = app.initialisms
         for (i in initialisms.indices) {
             val init = initialisms[i]
             if (init == query) return 800
@@ -285,11 +310,6 @@ class AppRepository(
         // 6. Subsequence match in label
         if (isFuzzySubsequence(labelLower, query)) {
             return 300
-        }
-
-        // 7. Match in package name
-        if (pkgLower.contains(query)) {
-            return 100
         }
 
         return 0

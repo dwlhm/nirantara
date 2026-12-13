@@ -24,6 +24,7 @@ import com.velocity.launcher.data.BatteryMonitor
 import com.velocity.launcher.data.ColorTone
 import com.velocity.launcher.data.ExtractedColors
 import com.velocity.launcher.data.LauncherNotificationListenerService
+import com.velocity.launcher.data.CustomLabels
 import com.velocity.launcher.data.PendingWidgetAdd
 import com.velocity.launcher.data.ShortcutRef
 import com.velocity.launcher.data.PinnedShortcuts
@@ -540,6 +541,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun shortcutRef(shortcut: ShortcutInfo): ShortcutRef = repository.shortcutRef(shortcut)
+
+    /** Gives [app] its own name in the launcher; a blank name or its original name restores the original. */
+    fun renameApp(app: AppModel, newLabel: String) {
+        val key = CustomLabels.key(app.packageName, app.className, repository.userSerial(app.userHandle))
+        preferencesManager.customLabels =
+            CustomLabels.rename(preferencesManager.customLabels, key, newLabel, app.originalLabel ?: app.label)
+        reloadAppsAfterMutation()
+    }
 
     // App Hiding
     fun toggleHideApp(app: AppModel) {

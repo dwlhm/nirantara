@@ -154,4 +154,24 @@ class AppSearchAndModelTest {
         val prefixResult = repo.filterAndRankApps(apps, "sett", emptyMap())
         assertEquals("Velocity", prefixResult.firstOrNull()?.label)
     }
+
+    @Test
+    fun renamedAppIsFoundByItsNewAndItsOwnName() {
+        val unsafeField = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }
+        val unsafe = unsafeField.get(null)
+        val allocateMethod = unsafe.javaClass.getMethod("allocateInstance", Class::class.java)
+        val repo = allocateMethod.invoke(unsafe, AppRepository::class.java) as AppRepository
+
+        val slack = createAppModel("Kerja Tim", "com.slack").copy(
+            originalLabel = "Slack",
+            originalWordPrefixes = listOf("slack"),
+            originalInitialisms = listOf("s")
+        )
+        // A competitor whose name starts with the query: only matching Slack's own name ranks it above.
+        val apps = listOf(createAppModel("Slackline", "org.example.lines"), slack, createAppModel("Gmail", "com.google.android.gm"))
+
+        assertEquals("by the new name", slack, repo.filterAndRankApps(apps, "kerja", emptyMap()).first())
+        assertEquals("by the app's own name", slack, repo.filterAndRankApps(apps, "slack", emptyMap()).first())
+    }
+
 }

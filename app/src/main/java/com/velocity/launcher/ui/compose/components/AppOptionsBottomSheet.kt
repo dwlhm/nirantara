@@ -32,6 +32,23 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +89,7 @@ fun AppOptionsBottomSheet(
     isShortcutPinned: (ShortcutInfo) -> Boolean = { false },
     onToggleShortcutPin: (ShortcutInfo) -> Unit = {},
     onOpenDefaultLauncherSettings: () -> Unit = {},
+    onRename: (String) -> Unit = {},
     onToggleFavorite: () -> Unit,
     onAttachOrChangeWidget: () -> Unit,
     onEditWidgets: () -> Unit,
@@ -109,17 +127,58 @@ fun AppOptionsBottomSheet(
                 } else {
                     Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(colors.surfaceRaised))
                 }
-                Text(
-                    text = app.label,
+                // Tap the name to rename the app in place (docs/design ActionSheet); Done or leaving
+                // the field saves, a blank name restores the app's own name.
+                var editing by remember(app.id) { mutableStateOf(false) }
+                var draft by remember(app.id) { mutableStateOf(TextFieldValue(app.label)) }
+                val focusRequester = remember { FocusRequester() }
+                val titleStyle = TextStyle(
                     fontFamily = ArusFonts.display,
                     fontSize = 22.sp,
                     lineHeight = 28.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    color = colors.ink
                 )
+                if (editing) {
+                    LaunchedEffect(Unit) {
+                        draft = draft.copy(selection = TextRange(0, draft.text.length))
+                        focusRequester.requestFocus()
+                    }
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        singleLine = true,
+                        textStyle = titleStyle,
+                        cursorBrush = SolidColor(colors.arus),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Words),
+                        keyboardActions = KeyboardActions(onDone = {
+                            editing = false
+                            if (draft.text != app.label) onRename(draft.text)
+                        }),
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(focusRequester)
+                            .semantics { contentDescription = "Nama aplikasi" }
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(ArusTokens.radiusSm))
+                            .clickable(onClickLabel = "Ubah nama") { editing = true },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(ArusTokens.space1)
+                    ) {
+                        Text(
+                            text = app.label,
+                            style = titleStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Icon(Icons.Outlined.Edit, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(20.dp))
+                    }
+                }
             }
 
             if (shortcuts.isNotEmpty() || !hasShortcutHostPermission) {
