@@ -27,6 +27,7 @@ import com.velocity.launcher.data.LauncherNotificationListenerService
 import com.velocity.launcher.data.PendingWidgetAdd
 import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
 import com.velocity.launcher.ui.compose.components.defaultWidgetCells
+import com.velocity.launcher.ui.compose.components.widgetCellDpForScreen
 import com.velocity.launcher.ui.widget.CellRect
 import com.velocity.launcher.ui.widget.LegacyWidgetPlacement
 import com.velocity.launcher.ui.widget.WidgetCellMigration
@@ -41,7 +42,6 @@ import com.velocity.launcher.data.SolidColorPreset
 import com.velocity.launcher.data.ThemeMode
 import com.velocity.launcher.data.TopSpacingMode
 import com.velocity.launcher.data.WallpaperColorExtractor
-import com.velocity.launcher.data.WidgetGridPlacement
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -558,6 +558,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         preferencesManager.setWidgetCustomHeight(widgetId, null)
         preferencesManager.setWidgetCustomSpan(widgetId, null)
         preferencesManager.removeWidgetGridPlacement(widgetId)
+        preferencesManager.removeWidgetCell(widgetId)
         val updatedIds = preferencesManager.getPopupWidgetsForApp(packageName)
         _state.update { current ->
             val updatedPopupApp = if (current.activePopupApp?.packageName == packageName) {
@@ -593,6 +594,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             preferencesManager.setWidgetCustomHeight(widgetId, null)
             preferencesManager.setWidgetCustomSpan(widgetId, null)
             preferencesManager.removeWidgetGridPlacement(widgetId)
+            preferencesManager.removeWidgetCell(widgetId)
         }
         preferencesManager.clearPopupWidgetsForApp(packageName)
         _state.update { current ->
@@ -638,12 +640,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         reloadAppsAfterMutation()
     }
 
-    fun getWidgetCustomHeight(widgetId: Int): Int? = preferencesManager.getWidgetCustomHeight(widgetId)
 
-    fun saveWidgetCustomHeight(widgetId: Int, heightDp: Int?) {
-        preferencesManager.setWidgetCustomHeight(widgetId, heightDp)
-        _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }
-    }
 
     // Top Header Widgets
     fun addTopWidget(widgetId: Int) {
@@ -658,6 +655,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         preferencesManager.setWidgetCustomSpan(widgetId, null)
         preferencesManager.setWidgetCustomHeight(widgetId, null)
         preferencesManager.removeWidgetGridPlacement(widgetId)
+        preferencesManager.removeWidgetCell(widgetId)
         val ids = preferencesManager.getTopWidgetIds()
         _state.update { current ->
             current.copy(
@@ -688,44 +686,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Freeform 8-Column Grid Placement: row (0..), startCol (0..7), span (1..8)
-    fun getWidgetGridPlacement(widgetId: Int): WidgetGridPlacement? = preferencesManager.getWidgetGridPlacement(widgetId)
 
-    fun saveWidgetGridPlacement(widgetId: Int, row: Int, startCol: Int, spanX: Int, spanY: Int = 0) {
-        val validRow = row.coerceAtLeast(0)
-        val validStart = startCol.coerceIn(0, 7)
-        val validSpan = spanX.coerceIn(1, 8 - validStart)
-        val validSpanY = spanY.coerceIn(0, 16)
-        preferencesManager.setWidgetGridPlacement(widgetId, validRow, validStart, validSpan, validSpanY)
-        _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }
-    }
 
-    fun saveWidgetPlacements(placements: Map<Int, WidgetGridPlacement>) {
-        placements.forEach { (id, p) ->
-            preferencesManager.setWidgetGridPlacement(id, p.row.coerceAtLeast(0), p.startCol.coerceIn(0, 7), p.spanX.coerceIn(1, 8), p.spanY.coerceIn(0, 16))
-        }
-        _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }
-    }
 
-    fun resetWidgetGridPlacement(widgetId: Int) {
-        preferencesManager.removeWidgetGridPlacement(widgetId)
-        preferencesManager.setWidgetCustomSpan(widgetId, null)
-        preferencesManager.setWidgetCustomHeight(widgetId, null)
-        _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }
-    }
 
     // Widget Column Span (1..8) (legacy compatibility)
-    fun getWidgetCustomSpan(widgetId: Int): Int? = preferencesManager.getWidgetCustomSpan(widgetId)
 
-    fun saveWidgetCustomSpan(widgetId: Int, span: Int?) {
-        preferencesManager.setWidgetCustomSpan(widgetId, span)
-        if (span != null) {
-            val validSpan = span.coerceIn(1, 8)
-            preferencesManager.setWidgetGridPlacement(widgetId, 0, 0, validSpan)
-        } else {
-            preferencesManager.removeWidgetGridPlacement(widgetId)
-        }
-        _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }
-    }
 
     private fun widgetAddLedger(host: AppWidgetHost) = WidgetAddLedger(
         host = object : WidgetHostIds {
@@ -741,12 +707,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             override fun place(add: PendingWidgetAdd) {
                 val target = add.targetAppPackage
                 if (target != null) addAppPopupWidget(target, add.appWidgetId) else addTopWidget(add.appWidgetId)
-                if (add.spanX != null && add.spanY != null) {
-                    saveWidgetGridPlacement(add.appWidgetId, 0, 0, add.spanX, add.spanY)
-                }
+                placeNewWidgetCell(add, if (target != null) preferencesManager.getPopupWidgetsForApp(target) else preferencesManager.getTopWidgetIds())
             }
         }
     )
+
+    /**
+     * Gives a just-added widget the free cells nearest the top of its container, at the size picked
+     * (in cells) or the provider's default.
+     */
+    private fun placeNewWidgetCell(add: PendingWidgetAdd, containerIds: List<Int>) {
+        val grid = WidgetGrid2D()
+        val layout = containerIds.filter { it != add.appWidgetId }
+            .mapNotNull { id -> preferencesManager.getWidgetCell(id)?.let { id to it } }.toMap()
+        val (sx, sy) = if (add.spanX != null && add.spanY != null) add.spanX to add.spanY else {
+            val cellDp = widgetCellDpForScreen(getApplication<Application>().resources.configuration.screenWidthDp)
+            AppWidgetManager.getInstance(getApplication()).getAppWidgetInfo(add.appWidgetId)
+                ?.let { defaultWidgetCells(it, cellDp) } ?: (WidgetGrid2D.DEFAULT_COLUMNS to 1)
+        }
+        grid.placeNew(layout, sx, sy)?.let { preferencesManager.setWidgetCells(mapOf(add.appWidgetId to it)) }
+        _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }
+    }
 
     /** Allocates a widget id and records the add before any bind or configure activity starts. Main thread only. */
     fun beginWidgetAdd(host: AppWidgetHost, targetAppPackage: String?, spanX: Int?, spanY: Int?): Int =

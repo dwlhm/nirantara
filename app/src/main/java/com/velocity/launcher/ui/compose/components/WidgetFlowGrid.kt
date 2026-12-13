@@ -59,7 +59,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
 import com.velocity.launcher.ui.theme.ArusTokens
 import com.velocity.launcher.ui.widget.CellRect
 import com.velocity.launcher.ui.widget.DragPreview
@@ -70,262 +69,15 @@ import com.velocity.launcher.ui.widget.WidgetViewCache
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-private const val GRID_COLUMNS = 8
-private const val STOCK_REFERENCE_COLUMNS = 4
-
-data class GridWidgetItem(
-    val widgetId: Int,
-    val providerInfo: AppWidgetProviderInfo,
-    val row: Int,
-    val startCol: Int, // 0..7
-    val spanX: Int, // 1..8 (startCol + spanX <= 8)
-    val spanY: Int = 0, // 0 = unset (fall back to provider minHeight)
-    val customHeightDp: Int? = null
-)
-
-object WidgetGridLayoutEngine {
-    fun isOverlapping(start1: Int, span1: Int, start2: Int, span2: Int): Boolean {
-        val end1 = start1 + span1 - 1
-        val end2 = start2 + span2 - 1
-        return maxOf(start1, start2) <= minOf(end1, end2)
-    }
-
-    fun findFirstAvailableSlot(
-        span: Int,
-        existingItems: List<GridWidgetItem>,
-        preferredStartCol: Int = 0
-    ): Int? {
-        val clampedSpan = span.coerceIn(1, 8)
-        val maxStart = 8 - clampedSpan
-        if (maxStart < 0) return null
-
-        val validPreferred = preferredStartCol.coerceIn(0, maxStart)
-        val collidesPreferred = existingItems.any { other ->
-            isOverlapping(validPreferred, clampedSpan, other.startCol, other.spanX)
-        }
-        if (!collidesPreferred) return validPreferred
-
-        return (0..maxStart).firstOrNull { col ->
-            existingItems.none { other ->
-                isOverlapping(col, clampedSpan, other.startCol, other.spanX)
-            }
-        }
-    }
-
-    fun packWidgetsIntoRows(items: List<GridWidgetItem>): List<List<GridWidgetItem>> {
-        if (items.isEmpty()) return emptyList()
-        val byRow = items.groupBy { it.row.coerceAtLeast(0) }
-        val maxRow = byRow.keys.maxOrNull() ?: 0
-        val placedByRow = mutableMapOf<Int, MutableList<GridWidgetItem>>()
-        val overflow = mutableListOf<GridWidgetItem>()
-
-        for (row in 0..maxRow) {
-            val candidates = (byRow[row] ?: emptyList()) + overflow
-            overflow.clear()
-            for (item in candidates) {
-                val slot = findFirstAvailableSlot(item.spanX, placedByRow[row] ?: emptyList(), item.startCol)
-                if (slot != null) {
-                    placedByRow.getOrPut(row) { mutableListOf() }.add(
-                        // Overflow from an earlier row lands here too, so the row is rewritten: drag
-                        // and resize read it back as the row the item is rendered on.
-                        item.copy(row = row, startCol = slot, spanX = item.spanX.coerceIn(1, 8 - slot))
-                    )
-                } else {
-                    overflow.add(item)
-                }
-            }
-        }
-
-        while (overflow.isNotEmpty()) {
-            val nextRow = (placedByRow.keys.maxOrNull() ?: -1) + 1
-            val remaining = mutableListOf<GridWidgetItem>()
-            for (item in overflow) {
-                val slot = findFirstAvailableSlot(item.spanX, placedByRow[nextRow] ?: emptyList(), item.startCol)
-                if (slot != null) {
-                    placedByRow.getOrPut(nextRow) { mutableListOf() }.add(
-                        item.copy(row = nextRow, startCol = slot, spanX = item.spanX.coerceIn(1, 8 - slot))
-                    )
-                } else {
-                    remaining.add(item)
-                }
-            }
-            if (remaining.size == overflow.size) break
-            overflow.clear()
-            overflow.addAll(remaining)
-        }
-
-        val finalMaxRow = placedByRow.keys.maxOrNull() ?: -1
-        val result = mutableListOf<List<GridWidgetItem>>()
-        for (row in 0..finalMaxRow) {
-            result.add((placedByRow[row] ?: emptyList()).sortedBy { it.startCol })
-        }
-        return result
-    }
-
-    const val RESIZE_SNAP_THRESHOLD = 0.66f
-
-    private const val MAX_GRID_ROW = 15
-
-    fun resizePlacement(
-        item: GridWidgetItem,
-        edge: Int,
-        deltaCells: Int,
-        minSpanX: Int,
-        minSpanY: Int
-    ): GridWidgetItem? {
-        var newCol = item.startCol
-        var newSpanX = item.spanX
-        val currentSpanY = item.spanY.takeIf { it > 0 } ?: 1
-        var newSpanY = currentSpanY
-        // The dragged edge moves and the opposite edge stays put. A span never shrinks below its
-        // min, but one that is already below it (the min was raised after it was sized, by the
-        // below-min toggle or a new screen width) may still grow; clamping it up to the min instead
-        // would move the opposite edge, or leave an empty range when the grid edge is in the way.
-        val floorX = minOf(minSpanX.coerceAtLeast(1), item.spanX)
-        val floorY = minOf(minSpanY.coerceAtLeast(1), currentSpanY)
-        when (edge) {
-            0 -> {
-                val currentEnd = item.startCol + item.spanX - 1
-                newCol = (item.startCol - deltaCells).coerceIn(0, currentEnd - floorX + 1)
-                newSpanX = currentEnd - newCol + 1
-            }
-            2 -> {
-                newSpanX = (item.spanX + deltaCells).coerceIn(floorX, 8 - item.startCol)
-            }
-            // Rows are laid out one after another and spanY is only the widget's height, so both
-            // vertical handles resize in place: the row never changes and nothing reaches into the
-            // next row.
-            1, 3 -> {
-                newSpanY = (currentSpanY + deltaCells).coerceIn(floorY, 16)
-            }
-        }
-        val newItem = item.copy(startCol = newCol, spanX = newSpanX, spanY = newSpanY)
-        if (newItem.spanX == item.spanX && newItem.spanY == item.spanY && newItem.startCol == item.startCol) return null
-        return newItem
-    }
-
-    fun pushAside(
-        allItems: List<GridWidgetItem>,
-        movingId: Int,
-        targetRow: Int,
-        targetCol: Int,
-        dragDirX: Int,
-        dragDirY: Int
-    ): List<GridWidgetItem> {
-        val moving = allItems.first { it.widgetId == movingId }
-        val movingSpanX = moving.spanX
-        var layout = allItems.map { item ->
-            if (item.widgetId == movingId) item.copy(row = targetRow, startCol = targetCol) else item
-        }
-
-        var iterations = 0
-        while (iterations < 256) {
-            iterations++
-            var pair: Pair<GridWidgetItem, GridWidgetItem>? = null
-            outer@ for (i in layout.indices) {
-                for (j in i + 1 until layout.size) {
-                    if (itemOverlaps(layout[i], layout[j])) {
-                        pair = layout[i] to layout[j]
-                        break@outer
-                    }
-                }
-            }
-            val (a, b) = pair ?: return layout
-
-            when {
-                dragDirX > 0 -> {
-                    val rightId = when {
-                        a.widgetId == movingId -> b.widgetId
-                        b.widgetId == movingId -> a.widgetId
-                        a.startCol >= b.startCol -> a.widgetId
-                        else -> b.widgetId
-                    }
-                    val rightItem = if (rightId == a.widgetId) a else b
-                    val shiftStart = rightItem.startCol + movingSpanX
-                    if (shiftStart + rightItem.spanX > 8) {
-                        if (rightItem.row + 1 > MAX_GRID_ROW) return allItems
-                        layout = layout.map { if (it.widgetId == rightId) it.copy(row = it.row + 1) else it }
-                    } else {
-                        layout = layout.map { if (it.widgetId == rightId) it.copy(startCol = shiftStart) else it }
-                    }
-                }
-                dragDirX < 0 -> {
-                    val leftId = when {
-                        a.widgetId == movingId -> b.widgetId
-                        b.widgetId == movingId -> a.widgetId
-                        a.startCol <= b.startCol -> a.widgetId
-                        else -> b.widgetId
-                    }
-                    val leftItem = if (leftId == a.widgetId) a else b
-                    val rightItem = if (leftId == a.widgetId) b else a
-                    val shiftStart = rightItem.startCol - leftItem.spanX
-                    if (shiftStart < 0) return allItems
-                    layout = layout.map { if (it.widgetId == leftId) it.copy(startCol = shiftStart) else it }
-                }
-                dragDirY > 0 -> {
-                    val upper = if (a.widgetId == movingId) a
-                    else if (b.widgetId == movingId) b
-                    else if (a.row <= b.row) a
-                    else b
-                    val lower = if (upper.widgetId == a.widgetId) b else a
-                    val newRow = upper.row + 1
-                    if (newRow > MAX_GRID_ROW) return allItems
-                    layout = layout.map { if (it.widgetId == lower.widgetId) it.copy(row = newRow) else it }
-                }
-                dragDirY < 0 -> return allItems
-            }
-        }
-        return allItems
-    }
-
-    /**
-     * Same model as [packWidgetsIntoRows] and the renderer: each row is its own line, so two items
-     * collide only on the same row. A tall widget makes its row taller, it does not occupy the next.
-     */
-    fun itemOverlaps(a: GridWidgetItem, b: GridWidgetItem): Boolean =
-        a.row == b.row && isOverlapping(a.startCol, a.spanX, b.startCol, b.spanX)
-}
-
-internal fun scaleStockCellsToGrid(stockCells: Int): Int =
-    (stockCells * GRID_COLUMNS / STOCK_REFERENCE_COLUMNS).coerceIn(1, GRID_COLUMNS)
-
-internal fun resolveSpanX(fromMinWidth: Int, scaledTargetCellWidth: Int): Int = maxOf(fromMinWidth, scaledTargetCellWidth).coerceIn(1, 8)
-
-internal fun resolveSpanY(fromMinHeight: Int, targetCellHeight: Int): Int = maxOf(fromMinHeight, targetCellHeight.coerceIn(1, 16))
-
-internal fun defaultSpanX(info: AppWidgetProviderInfo, screenWidthDp: Int): Int {
-    val ourCellWidth = (screenWidthDp - 32) / GRID_COLUMNS.toFloat()
-    val fromMinWidth = ceil(info.minWidth / ourCellWidth).roundToInt().coerceIn(1, GRID_COLUMNS)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0) {
-        return resolveSpanX(fromMinWidth, scaleStockCellsToGrid(info.targetCellWidth))
-    }
-    return fromMinWidth
-}
-
-internal fun defaultSpanY(info: AppWidgetProviderInfo): Int {
-    val fromMinHeight = ceil(info.minHeight / WIDGET_ROW_HEIGHT_DP.toFloat()).roundToInt().coerceIn(1, 16)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellHeight > 0) {
-        return resolveSpanY(fromMinHeight, info.targetCellHeight)
-    }
-    return fromMinHeight
-}
-
-internal fun spanXFromMinWidth(minWidth: Int, cellWidthDp: Float): Int =
-    ceil(minWidth / cellWidthDp).roundToInt().coerceIn(1, 8)
-
-internal fun spanYFromMinHeight(minHeight: Int, rowHeightDp: Float = WIDGET_ROW_HEIGHT_DP.toFloat()): Int =
-    ceil(minHeight / rowHeightDp).roundToInt().coerceIn(1, 16)
-
-internal fun smallSpanX(info: AppWidgetProviderInfo, screenWidthDp: Int): Int =
-    spanXFromMinWidth(info.minResizeWidth, (screenWidthDp - 32) / GRID_COLUMNS.toFloat())
-
-internal fun largeSpanX(): Int = GRID_COLUMNS
-
-internal fun smallSpanY(info: AppWidgetProviderInfo): Int =
-    spanYFromMinHeight(info.minResizeHeight)
-
 /** Gap between grid cells, `space-2` in docs/design/tokens.json. */
 const val WIDGET_GRID_GAP_DP = 8f
+
+/**
+ * Approximate cell size for a screen [screenWidthDp] wide (16dp side gutters, four columns); the
+ * grid itself measures its real width, this is for sizes chosen before it is laid out.
+ */
+fun widgetCellDpForScreen(screenWidthDp: Int, gapDp: Float = WIDGET_GRID_GAP_DP): Float =
+    ((screenWidthDp - 32f - gapDp * (WidgetGrid2D.DEFAULT_COLUMNS - 1)) / WidgetGrid2D.DEFAULT_COLUMNS).coerceAtLeast(1f)
 
 /** Cells of a [cellDp]-sized grid needed to show [lengthDp] with [gapDp] gutters between cells. */
 internal fun cellsFor(lengthDp: Int, cellDp: Float, gapDp: Float = WIDGET_GRID_GAP_DP): Int =
@@ -340,6 +92,13 @@ fun defaultWidgetCells(info: AppWidgetProviderInfo, cellDp: Float, gapDp: Float 
         return info.targetCellWidth.coerceIn(1, WidgetGrid2D.DEFAULT_COLUMNS) to info.targetCellHeight.coerceAtLeast(1)
     }
     return cellsFor(info.minWidth, cellDp, gapDp).coerceAtMost(WidgetGrid2D.DEFAULT_COLUMNS) to cellsFor(info.minHeight, cellDp, gapDp)
+}
+
+/** The smallest size a provider allows, in cells (minResize*, ignored when larger than min*). */
+fun minimumWidgetCells(info: AppWidgetProviderInfo, cellDp: Float, gapDp: Float = WIDGET_GRID_GAP_DP): Pair<Int, Int> {
+    val minW = info.minResizeWidth.takeIf { it in 1..info.minWidth } ?: info.minWidth
+    val minH = info.minResizeHeight.takeIf { it in 1..info.minHeight } ?: info.minHeight
+    return cellsFor(minW, cellDp, gapDp).coerceAtMost(WidgetGrid2D.DEFAULT_COLUMNS) to cellsFor(minH, cellDp, gapDp)
 }
 
 /** Smallest and largest cells a provider allows, per axis, honouring its resize mode. */

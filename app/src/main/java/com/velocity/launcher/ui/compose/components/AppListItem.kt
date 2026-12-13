@@ -49,7 +49,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.velocity.launcher.data.AppModel
-import com.velocity.launcher.data.WidgetGridPlacement
 import com.velocity.launcher.ui.theme.AppLabelFontSize
 import com.velocity.launcher.ui.theme.SoftTextShadow
 import com.velocity.launcher.ui.theme.shadowedTextStyle
@@ -75,11 +74,6 @@ fun AppListItem(
     activeEditingContainerKey: String? = null,
     widgetsRevision: Long = 0L,
     onSetActiveEditingContainer: (String?) -> Unit = {},
-    getWidgetGridPlacement: (Int) -> WidgetGridPlacement? = { null },
-    onSaveWidgetGridPlacement: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> },
-    onResetWidgetGridPlacement: (Int) -> Unit = {},
-    getWidgetCustomHeight: (Int) -> Int? = { null },
-    onSaveWidgetCustomHeight: (Int, Int?) -> Unit = { _, _ -> },
     onConfigureWidgetClick: (Int, AppWidgetProviderInfo) -> Unit = { _, _ -> },
     onRemoveWidgetClick: (String, Int) -> Unit = { _, _ -> },
     onAddWidgetClick: ((AppModel) -> Unit)? = null,

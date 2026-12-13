@@ -60,11 +60,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.velocity.launcher.data.AppModel
-import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
+import com.velocity.launcher.ui.widget.WidgetGrid2D
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 @Immutable
+/** A widget size chosen in the picker, in cells of the 4-column grid. */
 data class WidgetPickerSize(val spanX: Int, val spanY: Int)
 
 /** Screen space taken by the dialog, card and preview chrome, excluded from the preview raster cap. */
@@ -475,10 +476,9 @@ private fun WidgetPreviewCard(
     )
     val isHorizontallyResizable = providerInfo.resizeMode == AppWidgetProviderInfo.RESIZE_BOTH ||
         providerInfo.resizeMode == AppWidgetProviderInfo.RESIZE_HORIZONTAL
-    val ourCellWidth = (screenWidthDp - 32) / 8f
-    val spanWidth = ceil(providerInfo.minWidth / ourCellWidth).roundToInt().coerceIn(1, 8)
-    val spanHeight = ceil(providerInfo.minHeight / WIDGET_ROW_HEIGHT_DP.toFloat()).roundToInt().coerceIn(1, 16)
-    val spanText = if (spanWidth == 8) "Full × $spanHeight" else "$spanWidth × $spanHeight"
+    val cellDp = widgetCellDpForScreen(screenWidthDp)
+    val (spanWidth, spanHeight) = defaultWidgetCells(providerInfo, cellDp)
+    val spanText = "$spanWidth × $spanHeight sel"
 
     Surface(
         modifier = Modifier
@@ -555,9 +555,10 @@ private fun WidgetPreviewCard(
 
             if (isHorizontallyResizable) {
                 Spacer(modifier = Modifier.height(6.dp))
-                val sSize = WidgetPickerSize(smallSpanX(providerInfo, screenWidthDp), smallSpanY(providerInfo))
-                val mSize = WidgetPickerSize(defaultSpanX(providerInfo, screenWidthDp), defaultSpanY(providerInfo))
-                val lSize = WidgetPickerSize(largeSpanX(), defaultSpanY(providerInfo))
+                // Sizes in cells of the 4-column grid: the provider's minimum, its default, full width.
+                val sSize = minimumWidgetCells(providerInfo, cellDp).let { (x, y) -> WidgetPickerSize(x, y) }
+                val mSize = WidgetPickerSize(spanWidth, spanHeight)
+                val lSize = WidgetPickerSize(WidgetGrid2D.DEFAULT_COLUMNS, spanHeight)
                 val effectiveSize = selectedSize ?: mSize
                 Row(
                     modifier = Modifier.fillMaxWidth(),
