@@ -49,6 +49,7 @@ Every feature proposed, accepted, or built into Nirantara must strictly adhere t
 | [`01_inline_micro_utility_command_bar.md`](01_inline_micro_utility_command_bar.md) | **Inline Micro-Utility Command Bar** | High | `Ready for Spec` | Instant sub-100ms arithmetic and unit conversions directly inside the search drawer. |
 | [`02_mindful_focus_pomodoro_integration.md`](02_mindful_focus_pomodoro_integration.md) | **Mindful Focus & Pomodoro Integration** | High | `Ready for Spec` | Calm ambient Pomodoro focus sessions paired with mindful breathing intentional pauses. |
 | [`03_contextual_habit_glances.md`](03_contextual_habit_glances.md) | **Contextual Habit Glances** | Medium | `Future Horizon` | Quiet, battery-neutral adaptive top shelf for temporal routine applications. |
+| [`04_notification_preview.md`](04_notification_preview.md) | **Inline Notification Preview** | Low | `Future Horizon` | Niagara-style notification content inline on favorites; today only a badge dot is shown. |
 
 ---
 

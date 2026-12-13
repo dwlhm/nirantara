@@ -39,8 +39,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -187,9 +185,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun initNotificationMonitoring() {
         viewModelScope.launch {
-            LauncherNotificationListenerService.activeNotifications
-                .map { it.keys }
-                .distinctUntilChanged()
+            LauncherNotificationListenerService.packagesWithNotifications
                 .collectLatest { keys ->
                     _state.update { it.copy(packagesWithNotifications = keys) }
                 }

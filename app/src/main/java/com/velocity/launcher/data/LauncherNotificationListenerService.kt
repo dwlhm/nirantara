@@ -15,11 +15,12 @@ import java.lang.ref.WeakReference
 class LauncherNotificationListenerService : NotificationListenerService() {
 
     /**
-     * Materialized models keyed by notification key. Reading a notification's extras means
-     * unparcelling its bundle, so only the notification an event actually reports is rebuilt; every
-     * other active notification is reused from here.
+     * Badge verdicts keyed by notification key: the owning package, or null when the notification
+     * carries no visible content. Reading a notification's extras means unparcelling its bundle, so
+     * only the notification an event actually reports is re-evaluated; every other active
+     * notification is reused from here.
      */
-    private val modelCache = mutableMapOf<String, AppNotificationModel>()
+    private val badgeCache = mutableMapOf<String, String?>()
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -32,8 +33,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         if (serviceRef?.get() === this) {
             serviceRef = null
         }
-        modelCache.clear()
-        _activeNotifications.value = emptyMap()
+        badgeCache.clear()
+        _packagesWithNotifications.value = emptySet()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -49,65 +50,59 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     /**
-     * Republishes the grouped notification state, rebuilding only [changedKey] when the event came
-     * from a single notification. When the resulting state equals the published one nothing is
-     * emitted at all, so an event that changes nothing costs no recomposition.
+     * Republishes the set of packages that should show a badge, re-evaluating only [changedKey] when
+     * the event came from a single notification. When the resulting set equals the published one
+     * nothing is emitted at all, so an event that changes nothing costs no recomposition.
      */
     private fun updateAllActiveNotifications(changedKey: String?) {
         try {
             val sbns = activeNotifications ?: emptyArray()
             val liveKeys = HashSet<String>(sbns.size)
-            val models = ArrayList<AppNotificationModel>(sbns.size)
+            val packages = HashSet<String>()
             for (sbn in sbns) {
                 liveKeys.add(sbn.key)
-                val cached = if (sbn.key == changedKey) null else modelCache[sbn.key]
-                val model = cached ?: sbnToModel(sbn)?.also { modelCache[sbn.key] = it }
-                if (model != null) {
-                    models.add(model)
+                val badgePackage = if (sbn.key != changedKey && badgeCache.containsKey(sbn.key)) {
+                    badgeCache[sbn.key]
+                } else {
+                    badgePackageOf(sbn).also { badgeCache[sbn.key] = it }
+                }
+                if (badgePackage != null) {
+                    packages.add(badgePackage)
                 }
             }
-            modelCache.keys.retainAll(liveKeys)
+            badgeCache.keys.retainAll(liveKeys)
 
-            val grouped = models.groupBy { it.packageName }
-            if (grouped != _activeNotifications.value) {
-                _activeNotifications.value = grouped
+            if (packages != _packagesWithNotifications.value) {
+                _packagesWithNotifications.value = packages
             }
         } catch (e: Exception) {
             // Ignore
         }
     }
 
-    private fun sbnToModel(sbn: StatusBarNotification): AppNotificationModel? {
+    /**
+     * Returns the package to badge for [sbn], or null when it has neither a title nor a text. Only
+     * the presence of content is checked; the content itself is never retained (see
+     * docs/backlog/04_notification_preview.md).
+     */
+    private fun badgePackageOf(sbn: StatusBarNotification): String? {
         return try {
-            val notification = sbn.notification ?: return null
-            val extras = notification.extras
-            val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
-                ?: extras?.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString()
-                ?: ""
-            val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-                ?: extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
-                ?: ""
-
-            if (title.isBlank() && text.isBlank()) {
-                return null
-            }
-
-            AppNotificationModel(
-                key = sbn.key,
-                packageName = sbn.packageName,
-                title = title,
-                text = text,
-                postTime = sbn.postTime,
-                isClearable = sbn.isClearable
-            )
+            val extras = sbn.notification?.extras ?: return null
+            val hasContent = listOf(
+                Notification.EXTRA_TITLE,
+                Notification.EXTRA_TITLE_BIG,
+                Notification.EXTRA_TEXT,
+                Notification.EXTRA_BIG_TEXT
+            ).any { !extras.getCharSequence(it).isNullOrBlank() }
+            if (hasContent) sbn.packageName else null
         } catch (e: Exception) {
             null
         }
     }
 
     companion object {
-        private val _activeNotifications = MutableStateFlow<Map<String, List<AppNotificationModel>>>(emptyMap())
-        val activeNotifications: StateFlow<Map<String, List<AppNotificationModel>>> = _activeNotifications.asStateFlow()
+        private val _packagesWithNotifications = MutableStateFlow<Set<String>>(emptySet())
+        val packagesWithNotifications: StateFlow<Set<String>> = _packagesWithNotifications.asStateFlow()
 
         /**
          * Weak because the framework does not guarantee [onListenerDisconnected] on process
