@@ -24,6 +24,10 @@ import com.velocity.launcher.data.BatteryMonitor
 import com.velocity.launcher.data.ColorTone
 import com.velocity.launcher.data.ExtractedColors
 import com.velocity.launcher.data.LauncherNotificationListenerService
+import com.velocity.launcher.data.PendingWidgetAdd
+import com.velocity.launcher.data.WidgetAddLedger
+import com.velocity.launcher.data.WidgetAddStore
+import com.velocity.launcher.data.WidgetHostIds
 import com.velocity.launcher.data.PreferencesManager
 import com.velocity.launcher.data.ScrollbarPosition
 import com.velocity.launcher.data.ScrollbarVerticalAlignment
@@ -715,6 +719,46 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             preferencesManager.removeWidgetGridPlacement(widgetId)
         }
         _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }
+    }
+
+    private fun widgetAddLedger(host: AppWidgetHost) = WidgetAddLedger(
+        host = object : WidgetHostIds {
+            override fun allocate(): Int = host.allocateAppWidgetId()
+            override fun delete(id: Int) = host.deleteAppWidgetId(id)
+            override fun ids(): Set<Int> = host.appWidgetIds.toSet()
+        },
+        store = object : WidgetAddStore {
+            override var pending: PendingWidgetAdd?
+                get() = preferencesManager.pendingWidgetAdd
+                set(value) { preferencesManager.pendingWidgetAdd = value }
+            override fun storedWidgetIds(): Set<Int> = preferencesManager.allStoredWidgetIds()
+            override fun place(add: PendingWidgetAdd) {
+                val target = add.targetAppPackage
+                if (target != null) addAppPopupWidget(target, add.appWidgetId) else addTopWidget(add.appWidgetId)
+                if (add.spanX != null && add.spanY != null) {
+                    saveWidgetGridPlacement(add.appWidgetId, 0, 0, add.spanX, add.spanY)
+                }
+            }
+        }
+    )
+
+    /** Allocates a widget id and records the add before any bind or configure activity starts. Main thread only. */
+    fun beginWidgetAdd(host: AppWidgetHost, targetAppPackage: String?, spanX: Int?, spanY: Int?): Int =
+        widgetAddLedger(host).begin(targetAppPackage, spanX, spanY).appWidgetId
+
+    /** The pending add's bind or configure activity returned. Main thread only. */
+    fun completeWidgetAdd(host: AppWidgetHost, ok: Boolean) {
+        widgetAddLedger(host).complete(ok)
+    }
+
+    val pendingWidgetAddId: Int? get() = preferencesManager.pendingWidgetAdd?.appWidgetId
+
+    /**
+     * Frees widget ids the host holds but nothing shows (spec/widget_lifecycle). Main thread only,
+     * so it never runs between an allocation and the write of its pending entry.
+     */
+    fun sweepWidgetIds(host: AppWidgetHost, freshStart: Boolean) {
+        runCatching { widgetAddLedger(host).sweep(freshStart) }
     }
 
     fun cleanupOrphanedWidgets() {

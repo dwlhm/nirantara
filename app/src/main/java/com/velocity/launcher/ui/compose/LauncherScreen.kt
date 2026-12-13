@@ -51,6 +51,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -105,14 +106,6 @@ import com.velocity.launcher.util.PerfOverlayDelegate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-
-private data class PendingWidgetConfig(
-    val targetAppPackage: String?, // null if top header widget
-    val appWidgetId: Int,
-    val providerInfo: AppWidgetProviderInfo,
-    val isNew: Boolean = true,
-    val size: WidgetPickerSize? = null
-)
 
 /** Container key used by the in-situ widget editor for one app's pop-up widget row. */
 private const val ACTIVE_EDITING_APP_PREFIX = "app_"
@@ -309,7 +302,11 @@ fun LauncherScreen(
         }
     }
 
-    var pendingWidgetConfig by remember { mutableStateOf<PendingWidgetConfig?>(null) }
+    // Reconfiguring a widget that is already shown allocates nothing; the id is only kept (saveable)
+    // so its result is not mistaken for a new add. A new add is tracked by the view model and
+    // persisted instead (WidgetAddLedger), because its id leaks if the result arrives after a
+    // process death.
+    var reconfiguringWidgetId by rememberSaveable { mutableStateOf<Int?>(null) }
 
     val wallpaperPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -323,26 +320,20 @@ fun LauncherScreen(
     val configureWidgetLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        val pending = pendingWidgetConfig
-        if (pending != null) {
-            if (result.resultCode == Activity.RESULT_OK) {
-                if (pending.isNew) {
-                    if (pending.targetAppPackage != null) {
-                        viewModel.addAppPopupWidget(pending.targetAppPackage, pending.appWidgetId)
-                    } else {
-                        viewModel.addTopWidget(pending.appWidgetId)
-                    }
-                    val size = pending.size
-                    if (size != null) {
-                        viewModel.saveWidgetGridPlacement(pending.appWidgetId, 0, 0, size.spanX, size.spanY)
-                    }
-                }
-            } else {
-                if (pending.isNew) {
-                    appWidgetHost.deleteAppWidgetId(pending.appWidgetId)
-                }
+        if (reconfiguringWidgetId != null) {
+            reconfiguringWidgetId = null
+        } else {
+            viewModel.completeWidgetAdd(appWidgetHost, ok = result.resultCode == Activity.RESULT_OK)
+        }
+    }
+
+    val launchConfigure: (Int, AppWidgetProviderInfo) -> Unit = remember(configureWidgetLauncher) {
+        { appWidgetId, providerInfo ->
+            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+                component = providerInfo.configure
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             }
-            pendingWidgetConfig = null
+            configureWidgetLauncher.launch(intent)
         }
     }
 
@@ -350,44 +341,23 @@ fun LauncherScreen(
     val bindWidgetLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        val pending = pendingWidgetConfig
-        if (pending != null) {
-            if (result.resultCode == Activity.RESULT_OK) {
-                if (pending.providerInfo.configure != null) {
-                    val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
-                        component = pending.providerInfo.configure
-                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pending.appWidgetId)
-                    }
-                    configureWidgetLauncher.launch(intent)
-                } else {
-                    if (pending.isNew) {
-                        if (pending.targetAppPackage != null) {
-                            viewModel.addAppPopupWidget(pending.targetAppPackage, pending.appWidgetId)
-                        } else {
-                            viewModel.addTopWidget(pending.appWidgetId)
-                        }
-                        val size = pending.size
-                        if (size != null) {
-                            viewModel.saveWidgetGridPlacement(pending.appWidgetId, 0, 0, size.spanX, size.spanY)
-                        }
-                    }
-                    pendingWidgetConfig = null
-                }
-            } else {
-                if (pending.isNew) {
-                    appWidgetHost.deleteAppWidgetId(pending.appWidgetId)
-                }
-                pendingWidgetConfig = null
-            }
+        val appWidgetId = viewModel.pendingWidgetAddId
+        // Bound now, so the provider can be read back from the id even after a process death.
+        val providerInfo = appWidgetId?.let { appWidgetManager.getAppWidgetInfo(it) }
+        when {
+            result.resultCode != Activity.RESULT_OK || appWidgetId == null || providerInfo == null ->
+                viewModel.completeWidgetAdd(appWidgetHost, ok = false)
+            providerInfo.configure != null -> launchConfigure(appWidgetId, providerInfo)
+            else -> viewModel.completeWidgetAdd(appWidgetHost, ok = true)
         }
     }
 
     // Hoisted so the widget picker dialog and the per-row configure buttons share one instance instead
     // of each of those call sites allocating a fresh lambda whenever the root recomposes.
     val handleWidgetSelected: (AppModel?, AppWidgetProviderInfo, WidgetPickerSize?) -> Unit =
-        remember(viewModel, appWidgetHost, appWidgetManager, configureWidgetLauncher, bindWidgetLauncher) {
+        remember(viewModel, appWidgetHost, appWidgetManager, launchConfigure, bindWidgetLauncher) {
             { targetApp, providerInfo, size ->
-                val appWidgetId = appWidgetHost.allocateAppWidgetId()
+                val appWidgetId = viewModel.beginWidgetAdd(appWidgetHost, targetApp?.packageName, size?.spanX, size?.spanY)
                 val userHandle = targetApp?.userHandle ?: android.os.Process.myUserHandle()
                 val bindAllowed = appWidgetManager.bindAppWidgetIdIfAllowed(
                     appWidgetId,
@@ -396,46 +366,27 @@ fun LauncherScreen(
                     null
                 )
 
-                if (bindAllowed) {
-                    if (providerInfo.configure != null) {
-                        pendingWidgetConfig = PendingWidgetConfig(targetApp?.packageName, appWidgetId, providerInfo, isNew = true, size = size)
-                        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
-                            component = providerInfo.configure
+                when {
+                    !bindAllowed -> {
+                        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
                             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                            putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, providerInfo.provider)
+                            putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, userHandle)
                         }
-                        configureWidgetLauncher.launch(intent)
-                    } else {
-                        if (targetApp != null) {
-                            viewModel.addAppPopupWidget(targetApp.packageName, appWidgetId)
-                        } else {
-                            viewModel.addTopWidget(appWidgetId)
-                        }
-                        if (size != null) {
-                            viewModel.saveWidgetGridPlacement(appWidgetId, 0, 0, size.spanX, size.spanY)
-                        }
+                        bindWidgetLauncher.launch(intent)
                     }
-                } else {
-                    pendingWidgetConfig = PendingWidgetConfig(targetApp?.packageName, appWidgetId, providerInfo, isNew = true, size = size)
-                    val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
-                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, providerInfo.provider)
-                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, userHandle)
-                    }
-                    bindWidgetLauncher.launch(intent)
+                    providerInfo.configure != null -> launchConfigure(appWidgetId, providerInfo)
+                    else -> viewModel.completeWidgetAdd(appWidgetHost, ok = true)
                 }
             }
         }
 
     val handleConfigureExistingWidget: (Int, AppWidgetProviderInfo) -> Unit =
-        remember(viewModel, configureWidgetLauncher) {
+        remember(launchConfigure) {
             { widgetId, providerInfo ->
                 if (providerInfo.configure != null) {
-                    pendingWidgetConfig = PendingWidgetConfig(null, widgetId, providerInfo, isNew = false)
-                    val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
-                        component = providerInfo.configure
-                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                    }
-                    configureWidgetLauncher.launch(intent)
+                    reconfiguringWidgetId = widgetId
+                    launchConfigure(widgetId, providerInfo)
                 }
             }
         }

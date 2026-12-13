@@ -70,6 +70,12 @@ class MainActivity : ComponentActivity() {
             ViewModelProvider.AndroidViewModelFactory.getInstance(application)
         )[LauncherViewModel::class.java]
 
+        // A cold start cannot receive the result of an activity launched by a previous process, so
+        // a widget add still pending from then is abandoned and its id freed.
+        if (savedInstanceState == null) {
+            viewModel.sweepWidgetIds(appWidgetHost, freshStart = true)
+        }
+
         handleLaunchIntent(intent)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -154,6 +160,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         viewModel.loadApps()
         viewModel.cleanupOrphanedWidgets()
+        viewModel.sweepWidgetIds(appWidgetHost, freshStart = false)
         viewModel.refreshNotificationAccess()
         // Coming back from another app, the widgets this Activity hid while it was idle have to be
         // back on screen before the user can tap one, and the launcher needs a moment of quiet

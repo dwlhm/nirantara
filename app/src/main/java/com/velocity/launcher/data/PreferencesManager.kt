@@ -198,6 +198,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_INLINE_EXPOSED_APPS = "inline_exposed_apps"
         private const val KEY_INLINE_NON_EXPOSED_APPS = "inline_non_exposed_apps"
         private const val KEY_POPUP_WIDGETS = "popup_widgets"
+        private const val KEY_PENDING_WIDGET_ADD = "pending_widget_add"
         private const val KEY_SEARCH_HISTORY = "search_history"
         private const val KEY_SEARCH_LAUNCH_COUNTS = "search_launch_counts"
         private const val KEY_CUSTOM_WALLPAPER_PATH = "custom_wallpaper_path"
@@ -937,4 +938,32 @@ class PreferencesManager(context: Context) {
         editor.apply()
         onBlobWrite()
     }
+
+    /**
+     * The widget add waiting for a bind or configure activity, persisted so the result is honoured
+     * even when the process was killed meanwhile. Encoded as `id|package|spanX|spanY`, empty fields
+     * for nulls.
+     */
+    var pendingWidgetAdd: PendingWidgetAdd?
+        get() {
+            val parts = prefs.getString(KEY_PENDING_WIDGET_ADD, null)?.split("|") ?: return null
+            if (parts.size != 4) return null
+            val id = parts[0].toIntOrNull() ?: return null
+            return PendingWidgetAdd(id, parts[1].ifEmpty { null }, parts[2].toIntOrNull(), parts[3].toIntOrNull())
+        }
+        set(value) {
+            val editor = prefs.edit()
+            if (value == null) {
+                editor.remove(KEY_PENDING_WIDGET_ADD)
+            } else {
+                editor.putString(
+                    KEY_PENDING_WIDGET_ADD,
+                    listOf(value.appWidgetId, value.targetAppPackage ?: "", value.spanX ?: "", value.spanY ?: "").joinToString("|")
+                )
+            }
+            // commit, not apply: the entry must be on disk before another app's activity comes to
+            // the front and the system is free to kill this process.
+            editor.commit()
+        }
+
 }
