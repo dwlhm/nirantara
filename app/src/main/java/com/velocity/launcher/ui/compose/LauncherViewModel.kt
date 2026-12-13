@@ -3,19 +3,26 @@ package com.velocity.launcher.ui.compose
 import android.app.Application
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ShortcutInfo
 import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.velocity.launcher.data.AppModel
+import com.velocity.launcher.data.AppIconLoader
 import com.velocity.launcher.data.AppRepository
 import com.velocity.launcher.data.BackgroundType
 import com.velocity.launcher.data.BatteryMonitor
 import com.velocity.launcher.data.ColorTone
+import com.velocity.launcher.data.ExtractedColors
 import com.velocity.launcher.data.LauncherNotificationListenerService
 import com.velocity.launcher.data.PreferencesManager
 import com.velocity.launcher.data.ScrollbarPosition
@@ -26,6 +33,8 @@ import com.velocity.launcher.data.TopSpacingMode
 import com.velocity.launcher.data.WallpaperColorExtractor
 import com.velocity.launcher.data.WidgetGridPlacement
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,20 +43,138 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
+
+/** Wallpaper file revision that the cached raster and palette below belong to. */
+private data class WallpaperRevision(val path: String, val lastModified: Long, val sizeBytes: Long)
+
+private data class CachedWallpaperBitmap(val revision: WallpaperRevision, val bitmap: ImageBitmap)
+
+private data class CachedWallpaperPalette(val revision: WallpaperRevision, val colors: ExtractedColors)
+
+/**
+ * Idle time before a search ranking pass runs. The ranking itself already happens off the main
+ * thread, so this only exists to collapse a burst of keystrokes into a single pass. It is kept
+ * well under the point where results read as laggy, because the same callback also serves
+ * deliberate single changes (tapping a recent search, tapping clear).
+ */
+private const val SEARCH_DEBOUNCE_MS = 100L
+
+/**
+ * Broadcasts that invalidate the cached app list. Package data events change which activities
+ * `LauncherApps` returns; locale and managed profile events change labels or the profile set.
+ */
+private const val PACKAGE_DATA_SCHEME = "package"
+
+private val APP_LIST_INVALIDATION_ACTIONS = arrayOf(
+    Intent.ACTION_PACKAGE_ADDED,
+    Intent.ACTION_PACKAGE_REMOVED,
+    Intent.ACTION_PACKAGE_CHANGED,
+    Intent.ACTION_PACKAGE_REPLACED,
+    Intent.ACTION_PACKAGE_FULLY_REMOVED
+)
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = AppRepository(application)
     private val preferencesManager = PreferencesManager(application)
     private val batteryMonitor = BatteryMonitor(application)
 
+    /**
+     * Decoded wallpaper raster, retained because two surfaces genuinely render it: the full screen
+     * background and the settings thumbnail. It is rebuilt only when the wallpaper file itself
+     * changes, never on every [loadApps].
+     */
+    private var wallpaperBitmapCache: CachedWallpaperBitmap? = null
+    private var wallpaperPaletteCache: CachedWallpaperPalette? = null
+
     private val _state = MutableStateFlow(LauncherState())
     val state: StateFlow<LauncherState> = _state.asStateFlow()
+
+    /**
+     * Serializes app-list reloads. A request arriving while a load runs joins that load instead of
+     * starting a competing full reload, which is what turned removing N widgets into N concurrent
+     * `LauncherApps` queries.
+     */
+    private val appLoadMutex = Mutex()
+
+    /**
+     * Set when the app list must be re-read: either a local mutation or a package event. Starts
+     * set because no load has run yet, so the first [loadApps] in `init` is never skipped.
+     */
+    @Volatile
+    private var appLoadPending = true
+
+    /** Pending debounced search ranking, cancelled when the query or the search sheet changes. */
+    private var searchRankingJob: Job? = null
+
+    /** Non-null only while [packageChangeReceiver] is registered. */
+    private var packageChangeReceiver: BroadcastReceiver? = null
 
     init {
         initBatteryMonitoring()
         initNotificationMonitoring()
+        initPackageChangeMonitoring()
         loadApps()
+    }
+
+    /**
+     * Watches for events that change the installed app list, so resuming into an unchanged launcher
+     * can skip the reload entirely. If the receiver cannot be registered the flag is left
+     * permanently set, which degrades to reloading on every resume.
+     */
+    private fun initPackageChangeMonitoring() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                appLoadPending = true
+            }
+        }
+        // Package events are broadcast with a "package:" data URI, so that scheme must be part of
+        // the filter. The remaining actions carry no data and are matched by a second filter.
+        val packageFilter = IntentFilter().apply {
+            APP_LIST_INVALIDATION_ACTIONS.forEach { addAction(it) }
+            addDataScheme(PACKAGE_DATA_SCHEME)
+        }
+        val systemFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_LOCALE_CHANGED)
+            addAction(Intent.ACTION_MANAGED_PROFILE_ADDED)
+            addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
+            addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
+            addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
+        }
+        try {
+            val application = getApplication<Application>()
+            ContextCompat.registerReceiver(
+                application,
+                receiver,
+                packageFilter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            ContextCompat.registerReceiver(
+                application,
+                receiver,
+                systemFilter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            packageChangeReceiver = receiver
+        } catch (e: Exception) {
+            // Registration failed, so stay permanently dirty and keep the previous reload behaviour.
+            appLoadPending = true
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        packageChangeReceiver?.let {
+            try {
+                getApplication<Application>().unregisterReceiver(it)
+            } catch (e: IllegalArgumentException) {
+                // Already unregistered with the context.
+            }
+        }
+        packageChangeReceiver = null
+        searchRankingJob?.cancel()
     }
 
     private fun initBatteryMonitoring() {
@@ -69,141 +196,182 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * Reloads the app list, unless nothing has invalidated it since the last load. Callers that
+     * changed launcher state themselves must use [reloadAppsAfterMutation] instead, which always
+     * schedules a load.
+     *
+     * Concurrent requests collapse: the first one performs the load and any request arriving while
+     * it runs joins it, so N simultaneous callers cause at most one extra follow-up load instead of
+     * N concurrent full reloads.
+     */
     fun loadApps() {
+        if (!appLoadPending) return
         viewModelScope.launch(Dispatchers.IO) {
-            if (_state.value.allApps.isEmpty()) {
-                _state.update { it.copy(isLoading = true) }
+            appLoadMutex.withLock {
+                if (!appLoadPending) return@withLock
+                appLoadPending = false
+                // Left cleared only here, not after the load: an app event arriving while the load
+                // runs must set it again so the next request picks the change up.
+                performAppLoad()
             }
-            val apps = repository.loadApps()
+        }
+    }
 
-            val scrollbarPos = preferencesManager.scrollbarPosition
-            val scrollbarVertAlign = preferencesManager.scrollbarVerticalAlignment
-            val bgType = preferencesManager.backgroundType
-            val colorTone = preferencesManager.colorTone
-            val theme = preferencesManager.themeMode
-            val topSpacing = preferencesManager.topSpacingMode
-            val haptic = preferencesManager.hapticFeedbackEnabled
-            val allowResizeBelowMin = preferencesManager.allowWidgetResizeBelowMin
-            val topWidget = preferencesManager.topWidgetId
-            val topWidgetIds = preferencesManager.getTopWidgetIds()
-            val history = preferencesManager.getSearchHistory()
-            val launchCounts = preferencesManager.getSearchLaunchCounts()
-            val savedWallpaperPath = preferencesManager.customWallpaperPath
-            val savedAdaptiveAccentInt = preferencesManager.adaptiveAccentColor
-            val solidPreset = preferencesManager.solidColorPreset
-            val solidBgInt = preferencesManager.solidBackgroundColor
-            val solidAccentInt = preferencesManager.solidAccentColor
-            val filterOpacity = preferencesManager.wallpaperFilterOpacity
-            val filterColorInt = preferencesManager.wallpaperFilterColor
+    /** Schedules a reload after [LauncherViewModel] changed preferences the app list derives from. */
+    private fun reloadAppsAfterMutation() {
+        appLoadPending = true
+        loadApps()
+    }
 
-            var wallpaperBitmap: ImageBitmap? = null
-            var extractedColorsList: List<Color> = emptyList()
-            var adaptiveAccent: Color? = savedAdaptiveAccentInt?.let { Color(it) }
+    private suspend fun performAppLoad() {
+        if (_state.value.allApps.isEmpty()) {
+            _state.update { it.copy(isLoading = true) }
+        }
+        val apps = repository.loadApps()
 
-            if (savedWallpaperPath != null) {
-                val wallpaperFile = File(savedWallpaperPath)
-                if (wallpaperFile.exists() && wallpaperFile.length() > 0) {
-                    val bmp = WallpaperColorExtractor.loadWallpaperBitmap(wallpaperFile)
-                    if (bmp != null) {
-                        wallpaperBitmap = bmp.asImageBitmap()
-                        val extracted = WallpaperColorExtractor.extractPalette(bmp)
-                        extractedColorsList = extracted.swatchColors.map { Color(it) }
-                        if (adaptiveAccent == null) {
-                            adaptiveAccent = Color(extracted.primaryAccent)
-                        }
-                    }
-                } else {
-                    preferencesManager.clearCustomWallpaper()
+        val scrollbarPos = preferencesManager.scrollbarPosition
+        val scrollbarVertAlign = preferencesManager.scrollbarVerticalAlignment
+        val bgType = preferencesManager.backgroundType
+        val colorTone = preferencesManager.colorTone
+        val theme = preferencesManager.themeMode
+        val topSpacing = preferencesManager.topSpacingMode
+        val haptic = preferencesManager.hapticFeedbackEnabled
+        val allowResizeBelowMin = preferencesManager.allowWidgetResizeBelowMin
+        val topWidget = preferencesManager.topWidgetId
+        val topWidgetIds = preferencesManager.getTopWidgetIds()
+        val history = preferencesManager.getSearchHistory()
+        val launchCounts = preferencesManager.getSearchLaunchCounts()
+        val savedWallpaperPath = preferencesManager.customWallpaperPath
+        val savedAdaptiveAccentInt = preferencesManager.adaptiveAccentColor
+        val solidPreset = preferencesManager.solidColorPreset
+        val solidBgInt = preferencesManager.solidBackgroundColor
+        val solidAccentInt = preferencesManager.solidAccentColor
+        val filterOpacity = preferencesManager.wallpaperFilterOpacity
+        val filterColorInt = preferencesManager.wallpaperFilterColor
+
+        var wallpaperBitmap: ImageBitmap? = null
+        var extractedColorsList: List<Color> = emptyList()
+        var adaptiveAccent: Color? = savedAdaptiveAccentInt?.let { Color(it) }
+
+        val wallpaperFile = savedWallpaperPath?.let { File(it) }
+        if (wallpaperFile == null) {
+            clearWallpaperCaches()
+        } else if (wallpaperFile.exists() && wallpaperFile.length() > 0) {
+            val revision = wallpaperRevisionOf(wallpaperFile)
+
+            // Palette comes from a 200 px sample instead of the full wallpaper, and is reused
+            // until the wallpaper file itself changes.
+            val extracted = wallpaperPaletteCache
+                ?.takeIf { it.revision == revision }
+                ?.colors
+                ?: WallpaperColorExtractor.extractPaletteFromFile(wallpaperFile).also {
+                    wallpaperPaletteCache = CachedWallpaperPalette(revision, it)
                 }
+            extractedColorsList = extracted.swatchColors.map { Color(it) }
+            if (adaptiveAccent == null) {
+                adaptiveAccent = Color(extracted.primaryAccent)
             }
 
-            val hiddenApps = apps.filter { it.isHidden }
-            val visibleApps = apps.filter { !it.isHidden }
+            // The display raster is only needed by the wallpaper surfaces, and is decoded once
+            // per file revision instead of on every resume.
+            wallpaperBitmap = wallpaperBitmapCache
+                ?.takeIf { it.revision == revision }
+                ?.bitmap
+                ?: WallpaperColorExtractor.loadWallpaperBitmap(wallpaperFile)
+                    ?.asImageBitmap()
+                    ?.also { wallpaperBitmapCache = CachedWallpaperBitmap(revision, it) }
+        } else {
+            preferencesManager.clearCustomWallpaper()
+            clearWallpaperCaches()
+        }
 
-            val favoriteApps = visibleApps.filter { it.isFavorite }
-            val nonFavoriteApps = visibleApps.filter { !it.isFavorite }
+        val hiddenApps = apps.filter { it.isHidden }
+        val visibleApps = apps.filter { !it.isHidden }
 
-            // Group non-favorites alphabetically
-            val sectionsMap = mutableMapOf<String, MutableList<AppModel>>()
-            for (app in nonFavoriteApps) {
-                val firstChar = app.label.firstOrNull()?.uppercaseChar() ?: '#'
-                val key = if (firstChar in 'A'..'Z') firstChar.toString() else "#"
-                sectionsMap.getOrPut(key) { mutableListOf() }.add(app)
+        val favoriteApps = visibleApps.filter { it.isFavorite }
+        val nonFavoriteApps = visibleApps.filter { !it.isFavorite }
+
+        // Group non-favorites alphabetically
+        val sectionsMap = mutableMapOf<String, MutableList<AppModel>>()
+        for (app in nonFavoriteApps) {
+            val firstChar = app.label.firstOrNull()?.uppercaseChar() ?: '#'
+            val key = if (firstChar in 'A'..'Z') firstChar.toString() else "#"
+            sectionsMap.getOrPut(key) { mutableListOf() }.add(app)
+        }
+
+        val sortedKeys = sectionsMap.keys.sortedWith { a, b ->
+            when {
+                a == "#" -> 1
+                b == "#" -> -1
+                else -> a.compareTo(b)
             }
+        }
 
-            val sortedKeys = sectionsMap.keys.sortedWith { a, b ->
-                when {
-                    a == "#" -> 1
-                    b == "#" -> -1
-                    else -> a.compareTo(b)
-                }
+        val alphabetSections = sortedKeys.map { key ->
+            AppAlphabetSection(
+                letter = key,
+                apps = sectionsMap[key]?.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label }) ?: emptyList()
+            )
+        }
+
+        val availableAlphabet = buildList {
+            add("★")
+            for (sec in alphabetSections) {
+                add(sec.letter)
             }
+            add("🔍")
+            add("⚙")
+        }
 
-            val alphabetSections = sortedKeys.map { key ->
-                AppAlphabetSection(
-                    letter = key,
-                    apps = sectionsMap[key]?.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label }) ?: emptyList()
-                )
-            }
+        val freqApps = repository.filterAndRankApps(apps, "", launchCounts).take(8)
 
-            val availableAlphabet = buildList {
-                add("★")
-                for (sec in alphabetSections) {
-                    add(sec.letter)
-                }
-                add("🔍")
-                add("⚙")
-            }
+        val customPins = preferencesManager.getCustomRadialPins()
 
-            val freqApps = repository.filterAndRankApps(apps, "", launchCounts).take(8)
+        _state.update { current ->
+            val currentPopupPkg = current.activePopupApp?.packageName
+            val updatedPopupApp = if (currentPopupPkg != null) {
+                apps.firstOrNull { it.packageName == currentPopupPkg } ?: current.activePopupApp
+            } else null
 
-            val customPins = preferencesManager.getCustomRadialPins()
+            val currentSheetPkg = current.activeBottomSheetApp?.packageName
+            val updatedSheetApp = if (currentSheetPkg != null) {
+                apps.firstOrNull { it.packageName == currentSheetPkg } ?: current.activeBottomSheetApp
+            } else null
 
-            _state.update { current ->
-                val currentPopupPkg = current.activePopupApp?.packageName
-                val updatedPopupApp = if (currentPopupPkg != null) {
-                    apps.firstOrNull { it.packageName == currentPopupPkg } ?: current.activePopupApp
-                } else null
-
-                val currentSheetPkg = current.activeBottomSheetApp?.packageName
-                val updatedSheetApp = if (currentSheetPkg != null) {
-                    apps.firstOrNull { it.packageName == currentSheetPkg } ?: current.activeBottomSheetApp
-                } else null
-
-                current.copy(
-                    activePopupApp = updatedPopupApp,
-                    activeBottomSheetApp = updatedSheetApp,
-                    allApps = visibleApps,
-                    favoriteApps = favoriteApps,
-                    alphabetSections = alphabetSections,
-                    availableAlphabet = availableAlphabet,
-                    hiddenApps = hiddenApps,
-                    topWidgetId = topWidgetIds.firstOrNull() ?: topWidget,
-                    topWidgetIds = topWidgetIds,
-                    scrollbarPosition = scrollbarPos,
-                    scrollbarVerticalAlignment = scrollbarVertAlign,
-                    backgroundType = bgType,
-                    colorTone = colorTone,
-                    themeMode = theme,
-                    topSpacingMode = topSpacing,
-                    hapticFeedbackEnabled = haptic,
-                    allowWidgetResizeBelowMin = allowResizeBelowMin,
-                    recentSearches = history,
-                    frequentlyUsedApps = freqApps,
-                    customWallpaperBitmap = wallpaperBitmap,
-                    customWallpaperPath = if (wallpaperBitmap != null) savedWallpaperPath else null,
-                    extractedPaletteColors = extractedColorsList,
-                    wallpaperColors = extractedColorsList,
-                    adaptiveAccentColor = adaptiveAccent,
-                    solidColorPreset = solidPreset,
-                    solidBackgroundColor = Color(solidBgInt),
-                    solidAccentColor = Color(solidAccentInt),
-                    wallpaperFilterOpacity = filterOpacity,
-                    wallpaperFilterColor = Color(filterColorInt),
-                    customRadialPins = customPins,
-                    isLoading = false
-                )
-            }
+            current.copy(
+                activePopupApp = updatedPopupApp,
+                activeBottomSheetApp = updatedSheetApp,
+                allApps = visibleApps,
+                favoriteApps = favoriteApps,
+                alphabetSections = alphabetSections,
+                availableAlphabet = availableAlphabet,
+                hiddenApps = hiddenApps,
+                topWidgetId = topWidgetIds.firstOrNull() ?: topWidget,
+                topWidgetIds = topWidgetIds,
+                scrollbarPosition = scrollbarPos,
+                scrollbarVerticalAlignment = scrollbarVertAlign,
+                backgroundType = bgType,
+                colorTone = colorTone,
+                themeMode = theme,
+                topSpacingMode = topSpacing,
+                hapticFeedbackEnabled = haptic,
+                allowWidgetResizeBelowMin = allowResizeBelowMin,
+                recentSearches = history,
+                frequentlyUsedApps = freqApps,
+                customWallpaperBitmap = wallpaperBitmap,
+                customWallpaperPath = if (wallpaperBitmap != null) savedWallpaperPath else null,
+                extractedPaletteColors = extractedColorsList,
+                wallpaperColors = extractedColorsList,
+                adaptiveAccentColor = adaptiveAccent,
+                solidColorPreset = solidPreset,
+                solidBackgroundColor = Color(solidBgInt),
+                solidAccentColor = Color(solidAccentInt),
+                wallpaperFilterOpacity = filterOpacity,
+                wallpaperFilterColor = Color(filterColorInt),
+                customRadialPins = customPins,
+                isLoading = false
+            )
         }
     }
 
@@ -214,27 +382,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             val file = WallpaperColorExtractor.copyUriToInternalStorage(getApplication(), uri)
             if (file != null && file.exists()) {
-                val bitmap = WallpaperColorExtractor.loadWallpaperBitmap(file)
-                if (bitmap != null) {
-                    val extracted = WallpaperColorExtractor.extractPalette(bitmap)
-                    val primaryAccent = extracted.primaryAccent
-                    preferencesManager.setCustomWallpaper(file.absolutePath, primaryAccent)
-                    preferencesManager.backgroundType = BackgroundType.WALLPAPER
-                    val imageBitmap = bitmap.asImageBitmap()
-                    val paletteColors = extracted.swatchColors.map { Color(it) }
-                    val accentColor = Color(primaryAccent)
+                val revision = wallpaperRevisionOf(file)
+                // The palette is sampled from a 200 px copy, not from the display sized raster.
+                val extracted = WallpaperColorExtractor.extractPaletteFromFile(file).also {
+                    wallpaperPaletteCache = CachedWallpaperPalette(revision, it)
+                }
+                val primaryAccent = extracted.primaryAccent
+                preferencesManager.setCustomWallpaper(file.absolutePath, primaryAccent)
+                preferencesManager.backgroundType = BackgroundType.WALLPAPER
+                val imageBitmap = WallpaperColorExtractor.loadWallpaperBitmap(file)
+                    ?.asImageBitmap()
+                    ?.also { wallpaperBitmapCache = CachedWallpaperBitmap(revision, it) }
+                val paletteColors = extracted.swatchColors.map { Color(it) }
+                val accentColor = Color(primaryAccent)
 
-                    _state.update {
-                        it.copy(
-                            backgroundType = BackgroundType.WALLPAPER,
-                            themeMode = preferencesManager.themeMode,
-                            customWallpaperBitmap = imageBitmap,
-                            customWallpaperPath = file.absolutePath,
-                            extractedPaletteColors = paletteColors,
-                            wallpaperColors = paletteColors,
-                            adaptiveAccentColor = accentColor
-                        )
-                    }
+                _state.update {
+                    it.copy(
+                        backgroundType = BackgroundType.WALLPAPER,
+                        themeMode = preferencesManager.themeMode,
+                        customWallpaperBitmap = imageBitmap,
+                        customWallpaperPath = file.absolutePath,
+                        extractedPaletteColors = paletteColors,
+                        wallpaperColors = paletteColors,
+                        adaptiveAccentColor = accentColor
+                    )
                 }
             }
         }
@@ -244,6 +415,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             WallpaperColorExtractor.deleteCustomWallpaper(getApplication())
             preferencesManager.clearCustomWallpaper()
+            clearWallpaperCaches()
             _state.update {
                 it.copy(
                     customWallpaperBitmap = null,
@@ -254,6 +426,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 )
             }
         }
+    }
+
+    /**
+     * Identity of one wallpaper file revision. Path, last-modified time and length together change
+     * whenever the wallpaper is replaced, so they form the cache key for both the decoded raster and
+     * the extracted palette.
+     */
+    private fun wallpaperRevisionOf(file: File): WallpaperRevision =
+        WallpaperRevision(file.absolutePath, file.lastModified(), file.length())
+
+    private fun clearWallpaperCaches() {
+        wallpaperBitmapCache = null
+        wallpaperPaletteCache = null
     }
 
     fun setAdaptiveAccentColor(color: Color?) {
@@ -319,26 +504,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     // App Pinning / Favorite
     fun toggleFavorite(app: AppModel) {
-        val isNowFav = preferencesManager.toggleFavoriteApp(app.packageName)
-        loadApps()
-        if (_state.value.activeBottomSheetApp?.packageName == app.packageName) {
-            _state.update {
-                it.copy(activeBottomSheetApp = it.activeBottomSheetApp?.copy(isFavorite = isNowFav))
-            }
-        }
+        preferencesManager.toggleFavoriteApp(app.packageName)
+        // The reload re-resolves activeBottomSheetApp against the fresh list, which already carries
+        // the new isFavorite, so a second state update for it would only cost a recomposition.
+        reloadAppsAfterMutation()
     }
 
     // App Hiding
     fun toggleHideApp(app: AppModel) {
         val nextHidden = !app.isHidden
         preferencesManager.setAppHidden(app.packageName, nextHidden)
-        loadApps()
+        reloadAppsAfterMutation()
         closeBottomSheet()
     }
 
     fun unhideApp(app: AppModel) {
         preferencesManager.setAppHidden(app.packageName, false)
-        loadApps()
+        reloadAppsAfterMutation()
     }
 
     // Pop-up Widgets
@@ -361,7 +543,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 activeBottomSheetApp = updatedBottomSheetApp
             )
         }
-        loadApps()
+        reloadAppsAfterMutation()
     }
 
     fun removeAppPopupWidget(packageName: String, widgetId: Int, appWidgetHost: AppWidgetHost? = null) {
@@ -388,7 +570,43 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 widgetsRevision = current.widgetsRevision + 1
             )
         }
-        loadApps()
+        reloadAppsAfterMutation()
+    }
+
+    /**
+     * Detaches every pop-up widget of one app in a single pass: one popup-widget blob write, one
+     * state update and one app-list reload, instead of the N that [removeAppPopupWidget] performs
+     * per id. Each id is still released to the system individually, because deleting a host id is a
+     * per-id call on [AppWidgetHost].
+     */
+    fun removeAllAppPopupWidgets(packageName: String, appWidgetHost: AppWidgetHost? = null) {
+        val widgetIds = preferencesManager.getPopupWidgetsForApp(packageName)
+        if (widgetIds.isEmpty()) return
+        widgetIds.forEach { widgetId ->
+            appWidgetHost?.deleteAppWidgetId(widgetId)
+            preferencesManager.setWidgetCustomHeight(widgetId, null)
+            preferencesManager.setWidgetCustomSpan(widgetId, null)
+            preferencesManager.removeWidgetGridPlacement(widgetId)
+        }
+        preferencesManager.clearPopupWidgetsForApp(packageName)
+        _state.update { current ->
+            val updatedPopupApp = if (current.activePopupApp?.packageName == packageName) {
+                current.activePopupApp.copy(popupWidgetIds = emptyList())
+            } else {
+                current.activePopupApp
+            }
+            val updatedBottomSheetApp = if (current.activeBottomSheetApp?.packageName == packageName) {
+                current.activeBottomSheetApp.copy(popupWidgetIds = emptyList())
+            } else {
+                current.activeBottomSheetApp
+            }
+            current.copy(
+                activePopupApp = updatedPopupApp,
+                activeBottomSheetApp = updatedBottomSheetApp,
+                widgetsRevision = current.widgetsRevision + 1
+            )
+        }
+        reloadAppsAfterMutation()
     }
 
     fun setAppPopupWidget(packageName: String, widgetId: Int?) {
@@ -411,7 +629,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 widgetsRevision = current.widgetsRevision + 1
             )
         }
-        loadApps()
+        reloadAppsAfterMutation()
     }
 
     fun getWidgetCustomHeight(widgetId: Int): Int? = preferencesManager.getWidgetCustomHeight(widgetId)
@@ -507,6 +725,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             val appWidgetManager = AppWidgetManager.getInstance(getApplication())
             val stored = preferencesManager.allStoredWidgetIds()
+            // Nothing is configured, so there is no stale id to find and no reason to pay for a
+            // Binder round trip per id on every resume.
+            if (stored.isEmpty()) return@launch
             val valid = stored.filter { id -> runCatching { appWidgetManager.getAppWidgetInfo(id) != null }.getOrDefault(false) }.toSet()
             preferencesManager.removeInvalidWidgetIds(valid)
         }
@@ -516,7 +737,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun toggleAppWidgetInlineExposure(packageName: String) {
         val isFav = preferencesManager.getFavoriteApps().contains(packageName)
         preferencesManager.toggleWidgetExposedInline(packageName, isFav)
-        loadApps()
+        reloadAppsAfterMutation()
     }
 
     // Active In-Situ Editing Container
@@ -596,14 +817,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun getIcon(app: AppModel) = repository.getIcon(app)
 
-    fun getIconBitmap(app: AppModel, sizePx: Int = 128): ImageBitmap? = repository.getIconBitmap(app, sizePx)
+    /**
+     * Cache-only icon raster access. Performs no IPC and no rasterization, so it is safe to call
+     * during composition; the actual decode happens through the async icon loader.
+     */
+    fun getIconBitmap(app: AppModel, sizePx: Int = AppIconLoader.APP_ICON_SIZE_PX): ImageBitmap? =
+        repository.getIconBitmap(app, sizePx)
 
     fun getShortcutIcon(shortcut: ShortcutInfo) = repository.getShortcutIcon(shortcut)
 
-    fun getShortcutIconBitmap(shortcut: ShortcutInfo, sizePx: Int = 96): ImageBitmap? = repository.getShortcutIconBitmap(shortcut, sizePx)
+    /** Cache-only shortcut raster access, see [getIconBitmap]. */
+    fun getShortcutIconBitmap(
+        shortcut: ShortcutInfo,
+        sizePx: Int = AppIconLoader.SHORTCUT_ICON_SIZE_PX
+    ): ImageBitmap? = repository.getShortcutIconBitmap(shortcut, sizePx)
 
     // Search
     fun openSearch() {
+        searchRankingJob?.cancel()
         val launchCounts = preferencesManager.getSearchLaunchCounts()
         val history = preferencesManager.getSearchHistory()
         val freq = repository.filterAndRankApps(_state.value.allApps, "", launchCounts).take(8)
@@ -620,22 +851,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun closeSearch() {
+        searchRankingJob?.cancel()
+        searchRankingJob = null
         _state.update { it.copy(isSearchOpen = false, searchQuery = "", searchResults = emptyList()) }
     }
 
     fun onSearchQueryChanged(query: String) {
-        val launchCounts = preferencesManager.getSearchLaunchCounts()
-        val results = if (query.isBlank()) {
-            emptyList()
-        } else {
-            repository.filterAndRankApps(_state.value.allApps, query, launchCounts)
+        // The text field reads searchQuery straight from state, so it must stay responsive; only
+        // the ranking pass is debounced and moved off the main thread.
+        _state.update { it.copy(searchQuery = query) }
+
+        searchRankingJob?.cancel()
+        if (query.isBlank()) {
+            searchRankingJob = null
+            _state.update { it.copy(searchResults = emptyList()) }
+            return
         }
 
-        _state.update {
-            it.copy(
-                searchQuery = query,
-                searchResults = results
-            )
+        searchRankingJob = viewModelScope.launch(Dispatchers.Default) {
+            delay(SEARCH_DEBOUNCE_MS)
+            val launchCounts = preferencesManager.getSearchLaunchCounts()
+            val results = repository.filterAndRankApps(_state.value.allApps, query, launchCounts)
+            // A newer keystroke may have landed while this pass ran; drop the stale results.
+            if (_state.value.searchQuery != query) return@launch
+            _state.update { it.copy(searchResults = results) }
         }
     }
 

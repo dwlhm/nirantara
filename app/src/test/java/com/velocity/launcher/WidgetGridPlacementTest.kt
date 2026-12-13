@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.velocity.launcher.data.PreferencesManager
 import com.velocity.launcher.data.WidgetGridPlacement
+import com.velocity.launcher.data.WidgetPerfRecord
 import com.velocity.launcher.ui.compose.components.GridWidgetItem
 import com.velocity.launcher.ui.compose.components.WidgetGridLayoutEngine
 import com.velocity.launcher.ui.compose.components.defaultSpanX
@@ -1035,5 +1036,109 @@ class WidgetGridPlacementTest {
         preferencesManager.removeInvalidWidgetIds(setOf(12, 13))
         assertEquals("12,13", fakePrefs.getString("top_widget_ids", null))
         assertTrue(fakePrefs.contains("widget_grid_13"))
+    }
+
+    @Test
+    fun cleanupWidgets_removesPerfRecordOfStaleId() {
+        // A perf verdict outlives the popup/top entry it was measured for; the sweep must still see it.
+        preferencesManager.saveWidgetPerfRecord(WidgetPerfRecord(99, "p", true, 0f, 0f, 0f, 0, 16f, 0L))
+        preferencesManager.removeInvalidWidgetIds(emptySet())
+        assertFalse(fakePrefs.contains("widget_perf_99"))
+    }
+
+    // 11. Resize invariants: the dragged edge moves, the opposite edge stays, and no input throws.
+    private fun resizeItem(row: Int, col: Int, spanX: Int, spanY: Int) =
+        GridWidgetItem(widgetId = 1, providerInfo = AppWidgetProviderInfo(), row = row, startCol = col, spanX = spanX, spanY = spanY)
+
+    @Test
+    fun resizePlacement_leftShrinkAtLastColumnDoesNotThrow() {
+        assertNull(WidgetGridLayoutEngine.resizePlacement(resizeItem(0, 7, 1, 1), edge = 0, deltaCells = -1, minSpanX = 1, minSpanY = 1))
+    }
+
+    @Test
+    fun resizePlacement_leftShrinkAtMinKeepsRightEdge() {
+        assertNull(WidgetGridLayoutEngine.resizePlacement(resizeItem(0, 0, 3, 1), edge = 0, deltaCells = -1, minSpanX = 3, minSpanY = 1))
+    }
+
+    @Test
+    fun resizePlacement_rightEdgeBelowMinMayGrowButNotThrow() {
+        // Span 2 is already below a min of 3 (min raised after the fact) and touches the grid edge.
+        assertNull(WidgetGridLayoutEngine.resizePlacement(resizeItem(0, 6, 2, 1), edge = 2, deltaCells = 1, minSpanX = 3, minSpanY = 1))
+        val grown = WidgetGridLayoutEngine.resizePlacement(resizeItem(0, 4, 2, 1), edge = 2, deltaCells = 1, minSpanX = 4, minSpanY = 1)
+        assertEquals(3, grown?.spanX)
+        assertNull(WidgetGridLayoutEngine.resizePlacement(resizeItem(0, 4, 2, 1), edge = 2, deltaCells = -1, minSpanX = 4, minSpanY = 1))
+    }
+
+    @Test
+    fun resizePlacement_topEdgeChangesHeightOnly() {
+        // Rows are rendered one after another and spanY is only a height, so the top handle must not
+        // move the widget into the previous row.
+        val result = WidgetGridLayoutEngine.resizePlacement(resizeItem(1, 0, 4, 1), edge = 1, deltaCells = 3, minSpanX = 1, minSpanY = 1)
+        assertEquals(1, result?.row)
+        assertEquals(4, result?.spanY)
+    }
+
+    @Test
+    fun resizePlacement_exhaustiveIsTotalAndKeepsOppositeEdge() {
+        for (row in 0..15) for (col in 0..7) for (sx in 1..(8 - col)) for (sy in 0..4) {
+            val item = resizeItem(row, col, sx, sy)
+            for (edge in 0..3) for (d in -9..9) for (minX in 1..8) for (minY in 1..3) {
+                val out = WidgetGridLayoutEngine.resizePlacement(item, edge, d, minX, minY) ?: continue
+                val ctx = "item=$item edge=$edge d=$d minX=$minX minY=$minY out=$out"
+                assertTrue(ctx, out.startCol >= 0 && out.spanX >= 1 && out.startCol + out.spanX <= 8)
+                assertTrue(ctx, out.spanY in 1..16)
+                assertEquals(ctx, row, out.row)
+                // Never shrinks a span below its min; a span already below min may only grow.
+                if (out.spanX < sx) assertTrue(ctx, out.spanX >= minX)
+                val syOld = maxOf(sy, 1)
+                if (out.spanY < syOld) assertTrue(ctx, out.spanY >= minY)
+                when (edge) {
+                    0 -> assertEquals(ctx, col + sx, out.startCol + out.spanX)
+                    1, 3 -> assertEquals(ctx, col to sx, out.startCol to out.spanX)
+                    2 -> assertEquals(ctx, col, out.startCol)
+                }
+            }
+        }
+    }
+
+    // 12. Packing reports the row an item is actually rendered on.
+    @Test
+    fun packWidgetsIntoRows_overflowInsideExistingRowsUpdatesRow() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val items = listOf(
+            GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 1, startCol = 2, spanX = 4),
+            GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 1, startCol = 1, spanX = 7), // overflows to row 2
+            GridWidgetItem(widgetId = 3, providerInfo = dummyInfo, row = 3, startCol = 0, spanX = 8)
+        )
+        val packed = WidgetGridLayoutEngine.packWidgetsIntoRows(items)
+        packed.forEachIndexed { index, row -> row.forEach { assertEquals("widget ${it.widgetId}", index, it.row) } }
+        assertEquals(listOf(2), packed[2].map { it.widgetId })
+    }
+
+    // 13. One collision model: rows are 1D, spanY is height only.
+    @Test
+    fun itemOverlaps_tallWidgetDoesNotReachIntoNextRow() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val tall = GridWidgetItem(widgetId = 1, providerInfo = dummyInfo, row = 0, startCol = 0, spanX = 4, spanY = 2)
+        val below = GridWidgetItem(widgetId = 2, providerInfo = dummyInfo, row = 1, startCol = 0, spanX = 4, spanY = 1)
+        assertFalse(WidgetGridLayoutEngine.itemOverlaps(tall, below))
+        assertTrue(WidgetGridLayoutEngine.itemOverlaps(tall, below.copy(row = 0, startCol = 3)))
+    }
+
+    @Test
+    fun packWidgetsIntoRows_outputIsCollisionFreeUnderItemOverlaps() {
+        val dummyInfo = AppWidgetProviderInfo()
+        val random = kotlin.random.Random(1)
+        repeat(5000) {
+            val items = (0 until random.nextInt(0, 10)).map { id ->
+                val col = random.nextInt(0, 8)
+                GridWidgetItem(widgetId = id, providerInfo = dummyInfo, row = random.nextInt(0, 6), startCol = col,
+                    spanX = random.nextInt(1, 9 - col), spanY = random.nextInt(0, 4))
+            }
+            val flat = WidgetGridLayoutEngine.packWidgetsIntoRows(items).flatten()
+            for (a in flat.indices) for (b in a + 1 until flat.size) {
+                assertFalse("${flat[a]} vs ${flat[b]}", WidgetGridLayoutEngine.itemOverlaps(flat[a], flat[b]))
+            }
+        }
     }
 }

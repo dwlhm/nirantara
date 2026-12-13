@@ -89,3 +89,7 @@ rules.ninja
 ._*
 .Spotlight-V100
 .Trashes
+
+# Release build outputs and local IDE inspection profiles
+app/release/
+.idea/inspectionProfiles/

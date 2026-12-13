@@ -1,6 +1,5 @@
 package com.velocity.launcher.data
 
-import android.app.PendingIntent
 import android.os.UserHandle
 import androidx.compose.runtime.Immutable
 
@@ -17,6 +16,9 @@ data class AppModel(
     val popupWidgetIds: List<Int> = emptyList(),
     val id: String = "${packageName}/${className}#${userHandle.hashCode()}",
     val normalizedLabel: String = "",
+    // Precomputed next to normalizedLabel: search ranking normalizes the package name once per
+    // ranking pass otherwise, which meant one lowercase copy per app per keystroke.
+    val normalizedPackageName: String = packageName.lowercase(),
     val wordPrefixes: List<String> = emptyList(),
     val initialisms: List<String> = emptyList()
 ) {
@@ -30,7 +32,6 @@ data class AppNotificationModel(
     val title: String,
     val text: String,
     val postTime: Long,
-    val contentIntent: PendingIntent? = null,
     val isClearable: Boolean = true
 )
 

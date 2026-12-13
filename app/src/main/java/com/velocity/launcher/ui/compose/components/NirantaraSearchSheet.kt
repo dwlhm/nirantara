@@ -54,7 +54,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,8 +87,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.velocity.launcher.data.AppModel
 import com.velocity.launcher.ui.theme.calculateLuminance
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+
+private const val SEARCH_RESULT_KEY_PREFIX = "search_"
+private const val SEARCH_RESULT_CONTENT_TYPE = "search_app_item"
+
+/**
+ * Commands applied to the sheet's dismiss offset. Scroll deltas reach the sheet up to once per
+ * pointer event, and [Animatable.snapTo] is suspending, so routing each one through its own coroutine
+ * allocated one coroutine per delta. A single long-lived collector applies them instead.
+ */
+private sealed interface SheetOffsetCommand {
+    data class Snap(val offset: Float) : SheetOffsetCommand
+    data object Reset : SheetOffsetCommand
+}
 
 private val SEARCH_BACKDROP_DARK = Color(0xFF0C0D14)
 private val SEARCH_BACKDROP_LIGHT = Color(0xFFF8F9FD)
@@ -127,7 +139,6 @@ fun NirantaraSearchSheet(
     modifier: Modifier = Modifier
 ) {
     val focusRequester = remember { FocusRequester() }
-    val coroutineScope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
     val density = LocalDensity.current
     val currentOnClose by rememberUpdatedState(onClose)
@@ -137,6 +148,25 @@ fun NirantaraSearchSheet(
     val offsetY = remember { Animatable(0f) }
     val listState = rememberLazyListState()
 
+    // Built once per result set: the lazy layout calls the key lambda on every measure and layout
+    // pass, so concatenating there allocated one string per visible row per scroll frame.
+    val resultKeys = remember(results) {
+        results.associate { it.id to SEARCH_RESULT_KEY_PREFIX + it.id }
+    }
+
+    val offsetCommands = remember { Channel<SheetOffsetCommand>(Channel.UNLIMITED) }
+    LaunchedEffect(offsetCommands) {
+        for (command in offsetCommands) {
+            when (command) {
+                is SheetOffsetCommand.Snap -> offsetY.snapTo(command.offset)
+                SheetOffsetCommand.Reset -> offsetY.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                )
+            }
+        }
+    }
+
     val nestedScrollConnection = remember(dismissThresholdPx, velocityThresholdPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -144,9 +174,7 @@ fun NirantaraSearchSheet(
                 if (offsetY.value > 0f && delta < 0f) {
                     val newOffset = (offsetY.value + delta).coerceAtLeast(0f)
                     val consumed = newOffset - offsetY.value
-                    coroutineScope.launch {
-                        offsetY.snapTo(newOffset)
-                    }
+                    offsetCommands.trySend(SheetOffsetCommand.Snap(newOffset))
                     return Offset(0f, consumed)
                 }
                 return Offset.Zero
@@ -160,9 +188,7 @@ fun NirantaraSearchSheet(
                 val delta = available.y
                 if (delta > 0f && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
                     keyboardController?.hide()
-                    coroutineScope.launch {
-                        offsetY.snapTo(offsetY.value + delta)
-                    }
+                    offsetCommands.trySend(SheetOffsetCommand.Snap(offsetY.value + delta))
                     return Offset(0f, delta)
                 }
                 return Offset.Zero
@@ -261,28 +287,18 @@ fun NirantaraSearchSheet(
                                 if (dragAmount > 0f || offsetY.value > 0f) {
                                     change.consume()
                                     val newOffset = (offsetY.value + dragAmount).coerceAtLeast(0f)
-                                    coroutineScope.launch { offsetY.snapTo(newOffset) }
+                                    offsetCommands.trySend(SheetOffsetCommand.Snap(newOffset))
                                 }
                             },
                             onDragEnd = {
-                                coroutineScope.launch {
-                                    if (offsetY.value >= dismissThresholdPx) {
-                                        currentOnClose()
-                                    } else {
-                                        offsetY.animateTo(
-                                            targetValue = 0f,
-                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-                                        )
-                                    }
+                                if (offsetY.value >= dismissThresholdPx) {
+                                    currentOnClose()
+                                } else {
+                                    offsetCommands.trySend(SheetOffsetCommand.Reset)
                                 }
                             },
                             onDragCancel = {
-                                coroutineScope.launch {
-                                    offsetY.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-                                    )
-                                }
+                                offsetCommands.trySend(SheetOffsetCommand.Reset)
                             }
                         )
                     },
@@ -421,7 +437,11 @@ fun NirantaraSearchSheet(
                 } else {
                     // App Results
                     if (results.isNotEmpty()) {
-                        items(results, key = { "search_${it.id}" }) { app ->
+                        items(
+                            items = results,
+                            key = { resultKeys.getValue(it.id) },
+                            contentType = { SEARCH_RESULT_CONTENT_TYPE }
+                        ) { app ->
                             SearchAppItem(
                                 app = app,
                                 query = query,
@@ -615,7 +635,7 @@ private fun SearchAppItem(
     getIconBitmap: (AppModel) -> ImageBitmap?,
     onClick: () -> Unit
 ) {
-    val iconBitmap = remember(app.id) { getIconBitmap(app) }
+    val iconBitmap = rememberAppIconBitmap(app, getIconBitmap(app))
     val onBg = MaterialTheme.colorScheme.onBackground
     val primaryColor = MaterialTheme.colorScheme.primary
     val itemShape = RoundedCornerShape(12.dp)
@@ -685,7 +705,7 @@ private fun FrequentAppItem(
     getIconBitmap: (AppModel) -> ImageBitmap?,
     onClick: () -> Unit
 ) {
-    val iconBitmap = remember(app.id) { getIconBitmap(app) }
+    val iconBitmap = rememberAppIconBitmap(app, getIconBitmap(app))
     val onBg = MaterialTheme.colorScheme.onBackground
     val itemShape = RoundedCornerShape(12.dp)
 

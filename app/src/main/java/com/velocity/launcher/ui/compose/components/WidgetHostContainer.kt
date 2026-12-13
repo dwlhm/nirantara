@@ -4,23 +4,24 @@ import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
 import com.velocity.launcher.ui.widget.ScrollAwareAppWidgetHostView
+import com.velocity.launcher.ui.widget.WidgetIdlePausers
 import com.velocity.launcher.ui.widget.WidgetViewCache
 
 private const val MIN_WIDGET_FALLBACK_HEIGHT_DP = 80
@@ -46,12 +47,16 @@ fun WidgetHostContainer(
 
     if (appWidgetInfo == null) return
 
+    val ownerContext = LocalContext.current
+    LaunchedEffect(widgetViewCache, ownerContext) {
+        // Cached host views hold this Activity's Context; drop them when it is destroyed.
+        widgetViewCache.retainForOwnerContext(ownerContext)
+    }
+
     val resolvedHeightDp = customHeightDp?.takeIf { it > 0 }
         ?: (spanY * WIDGET_ROW_HEIGHT_DP).takeIf { it > 0 }
         ?: appWidgetInfo.minHeight.coerceAtLeast(MIN_WIDGET_FALLBACK_HEIGHT_DP)
     val heightModifier = Modifier.height(resolvedHeightDp.dp)
-
-    var liveView by remember(appWidgetId) { mutableStateOf<AppWidgetHostView?>(null) }
 
     Box(
         modifier = modifier
@@ -84,6 +89,7 @@ fun WidgetHostContainer(
                             }
                         }
                         (hostView.parent as? ViewGroup)?.removeView(hostView)
+                        hostView.visibility = View.VISIBLE
                         if (hostView is ScrollAwareAppWidgetHostView) {
                             hostView.onLongPressListener = onLongPress
                         }
@@ -106,18 +112,29 @@ fun WidgetHostContainer(
                             try {
                                 hostView.updateAppWidgetSize(options, widthDp, heightDp, widthDp, heightDp)
                                 appWidgetManager.updateAppWidgetOptions(appWidgetId, options)
-                            } catch (e: Exception) {}
+                            } catch (e: Exception) {
+                            }
                             hostView.tag = currentDims
                         }
-                        liveView = hostView
+                        // Bound and measured: from here on the idle probe may watch this host view
+                        // and the idle pauser may hide it.
+                        WidgetIdlePausers.current()?.register(
+                            appWidgetId,
+                            hostView,
+                            appWidgetInfo.provider.packageName
+                        )
                         hostView
                     } catch (e: Exception) {
                         AppWidgetHostView(factoryContext)
                     }
                 },
                 update = { hostView ->
-                    liveView = hostView
                     try {
+                        WidgetIdlePausers.current()?.register(
+                            appWidgetId,
+                            hostView,
+                            appWidgetInfo.provider.packageName
+                        )
                         if (hostView is ScrollAwareAppWidgetHostView) {
                             hostView.touchBlocked = isEditing
                         }
@@ -140,10 +157,12 @@ fun WidgetHostContainer(
                             try {
                                 hostView.updateAppWidgetSize(options, widthDp, heightDp, widthDp, heightDp)
                                 appWidgetManager.updateAppWidgetOptions(appWidgetId, options)
-                            } catch (e: Exception) {}
+                            } catch (e: Exception) {
+                            }
                             hostView.tag = currentDims
                         }
-                    } catch (e: Exception) {}
+                    } catch (e: Exception) {
+                    }
                 },
                 onRelease = { hostView ->
                     widgetViewCache.release(appWidgetId, hostView)

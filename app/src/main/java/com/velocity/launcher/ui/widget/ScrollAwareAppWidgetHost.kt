@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.graphics.Canvas
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
@@ -16,6 +17,26 @@ import android.widget.ScrollView
 import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.RecyclerView
 import kotlin.math.abs
+
+/**
+ * A view that can report how much time the work inside it cost.
+ *
+ * The interface exists so that whoever wants a number does not have to know the concrete host view
+ * type: a probe can be handed any `AppWidgetHostView` and still ask for the honest cost when the
+ * view is able to give one.
+ */
+interface WidgetFrameWorkSource {
+
+    /**
+     * Returns the nanoseconds spent in this view's own measure, layout and draw since the last
+     * drain, and resets the accumulator.
+     *
+     * Draining rather than reading is deliberate: the work belongs to exactly one frame, and a
+     * consumer that skips a frame (an ineligible one, say) must not have that frame's cost land on
+     * the next sample it does count.
+     */
+    fun drainFrameWorkNanos(): Long
+}
 
 class ScrollAwareAppWidgetHost(
     context: Context,
@@ -30,11 +51,62 @@ class ScrollAwareAppWidgetHost(
     }
 }
 
-class ScrollAwareAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
+/**
+ * The host view every widget in this launcher is drawn into.
+ *
+ * This view also owns the only attribution of frame cost that exists for a widget: the window can
+ * report how long a frame took but never which widget made it long, and the platform hook that
+ * would attribute it - a window-wide `addOnFrameMetricsAvailableListener` - would tax every frame of
+ * a release build to serve a probe that runs a handful of times. Measuring here, in the view that
+ * actually hosts the widget, costs two `System.nanoTime()` calls per pass and nothing else.
+ */
+class ScrollAwareAppWidgetHostView(context: Context) :
+    AppWidgetHostView(context), WidgetFrameWorkSource {
 
     var onLongPressListener: (() -> Unit)? = null
 
     var touchBlocked: Boolean = false
+
+    /**
+     * Nanoseconds spent inside this view's measure, layout and draw, not yet handed to a consumer.
+     *
+     * Only touched on the UI thread - the overrides below and the drain are both driven by the
+     * view pipeline - so no synchronization is needed and nothing is allocated per frame.
+     *
+     * A paused (`INVISIBLE`) view is never measured, laid out or drawn, so it also never
+     * accumulates: there is no window in which a paused widget looks busy. Work from a traversal
+     * that was interrupted before its draw is discarded rather than carried forward, because
+     * charging an undrawn measure to the next frame would report a cost the user never waited on.
+     */
+    private var pendingWorkNanos: Long = 0L
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val startNanos = System.nanoTime()
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        accumulateWork(startNanos)
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val startNanos = System.nanoTime()
+        super.onLayout(changed, left, top, right, bottom)
+        accumulateWork(startNanos)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        val startNanos = System.nanoTime()
+        super.dispatchDraw(canvas)
+        accumulateWork(startNanos)
+    }
+
+    override fun drainFrameWorkNanos(): Long {
+        val work = pendingWorkNanos
+        pendingWorkNanos = 0L
+        return work
+    }
+
+    private fun accumulateWork(startNanos: Long) {
+        pendingWorkNanos += System.nanoTime() - startNanos
+    }
 
     private val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onLongPress(e: MotionEvent) {
@@ -57,9 +129,10 @@ class ScrollAwareAppWidgetHostView(context: Context) : AppWidgetHostView(context
             MotionEvent.ACTION_DOWN -> {
                 startX = ev.x
                 startY = ev.y
-                verticalScrollableTarget = findChild(this, ev.x, ev.y) { isVerticallyScrollable(it) }
+                verticalScrollableTarget = null
+                horizontalScrollableTarget = null
+                collectScrollableTargets(this, ev.x, ev.y)
                 isVerticallyScrollableTarget = verticalScrollableTarget != null
-                horizontalScrollableTarget = findChild(this, ev.x, ev.y) { isHorizontallyScrollable(it) }
                 isHorizontallyScrollableTarget = horizontalScrollableTarget != null
             }
             MotionEvent.ACTION_MOVE -> {
@@ -97,14 +170,20 @@ class ScrollAwareAppWidgetHostView(context: Context) : AppWidgetHostView(context
         return super.dispatchTouchEvent(ev)
     }
 
-    private fun findChild(
-        view: View,
-        x: Float,
-        y: Float,
-        predicate: (View) -> Boolean
-    ): View? {
+    /**
+     * Depth-first search for the views under a touch point that can scroll, recording the first
+     * vertical match and the first horizontal match as it goes. Both axes are resolved in one
+     * traversal, because walking a third-party widget hierarchy twice per touch-down doubled the
+     * cost of the gesture for no extra information: the visiting order, and therefore which view
+     * wins each axis, is identical to a separate search per axis. Once both axes are resolved the
+     * walk stops, because a later view cannot win either of them.
+     */
+    private fun collectScrollableTargets(view: View, x: Float, y: Float) {
+        if (verticalScrollableTarget != null && horizontalScrollableTarget != null) return
+
         if (view !is ViewGroup) {
-            return if (predicate(view)) view else null
+            recordScrollableTarget(view)
+            return
         }
 
         for (i in view.childCount - 1 downTo 0) {
@@ -119,14 +198,21 @@ class ScrollAwareAppWidgetHostView(context: Context) : AppWidgetHostView(context
             if (x >= childLeft && x <= childRight && y >= childTop && y <= childBottom) {
                 val localX = x - childLeft + child.scrollX
                 val localY = y - childTop + child.scrollY
-                val result = findChild(child, localX, localY, predicate)
-                if (result != null) {
-                    return result
-                }
+                collectScrollableTargets(child, localX, localY)
             }
         }
 
-        return if (predicate(view)) view else null
+        recordScrollableTarget(view)
+    }
+
+    /** Keeps the topmost match per axis, mirroring the order a per-axis search would have found. */
+    private fun recordScrollableTarget(view: View) {
+        if (verticalScrollableTarget == null && isVerticallyScrollable(view)) {
+            verticalScrollableTarget = view
+        }
+        if (horizontalScrollableTarget == null && isHorizontallyScrollable(view)) {
+            horizontalScrollableTarget = view
+        }
     }
 
     private fun isVerticallyScrollable(view: View): Boolean {

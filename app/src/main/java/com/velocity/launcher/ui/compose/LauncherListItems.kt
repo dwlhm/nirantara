@@ -8,6 +8,12 @@ private const val ACTIVE_EDITING_APP_PREFIX = "app_"
 private const val WIDGET_KEY_PREFIX_FAVORITE = "widget_fav_"
 private const val WIDGET_KEY_PREFIX_SECTION = "widget_"
 
+/**
+ * Every key and content type below is built once in the constructor. `key` feeds
+ * `LazyList.key`, which the lazy layout calls on every measure and layout pass: a computed `get()`
+ * therefore rebuilt one string per visible row per scroll frame. All key inputs are constructor
+ * `val`s, so a precomputed key cannot go stale.
+ */
 @Immutable
 sealed interface LauncherListItem {
     val key: String
@@ -15,55 +21,60 @@ sealed interface LauncherListItem {
 
     @Immutable
     data class HeaderItem(val batteryState: BatteryState) : LauncherListItem {
-        override val key: String get() = "home_header"
-        override val contentType: String get() = "header"
+        override val key: String = "home_header"
+        override val contentType: String = "header"
     }
 
     @Immutable
     data object FavoritesLabelItem : LauncherListItem {
-        override val key: String get() = "home_favorites"
-        override val contentType: String get() = "favorites_section"
+        override val key: String = "home_favorites"
+        override val contentType: String = "favorites_section"
     }
 
     @Immutable
     data class AppRowItem(val app: AppModel) : LauncherListItem {
-        override val key: String get() = "app_${app.id}"
-        override val contentType: String get() = "app_item"
+        override val key: String = "app_${app.id}"
+        override val contentType: String = "app_item"
     }
 
     @Immutable
     data class SectionHeaderItem(val letter: String) : LauncherListItem {
-        override val key: String get() = "sec_header_$letter"
-        override val contentType: String get() = "section_header"
+        override val key: String = "sec_header_$letter"
+        override val contentType: String = "section_header"
     }
 
     @Immutable
     data class AppWidgetItem(val app: AppModel, val keyPrefix: String) : LauncherListItem {
-        override val key: String get() = "$keyPrefix${app.id}"
-        override val contentType: String get() = "app_widget"
+        override val key: String = "$keyPrefix${app.id}"
+        override val contentType: String = "app_widget"
     }
 
     @Immutable
     data object FavoritesSpacerItem : LauncherListItem {
-        override val key: String get() = "home_favorites_spacer"
-        override val contentType: String get() = "favorites_spacer"
+        override val key: String = "home_favorites_spacer"
+        override val contentType: String = "favorites_spacer"
     }
 
     @Immutable
     data object BottomShortcutsItem : LauncherListItem {
-        override val key: String get() = "bottom_shortcuts"
-        override val contentType: String get() = "bottom_shortcuts"
+        override val key: String = "bottom_shortcuts"
+        override val contentType: String = "bottom_shortcuts"
     }
 
     @Immutable
     data class AppInfoItem(val versionName: String) : LauncherListItem {
-        override val key: String get() = "bottom_app_info"
-        override val contentType: String get() = "bottom_info"
+        override val key: String = "bottom_app_info"
+        override val contentType: String = "bottom_info"
     }
 }
 
+/**
+ * Builds the item sequence for the launcher list. The header is emitted with a placeholder battery
+ * reading: it changes on every `ACTION_BATTERY_CHANGED` broadcast, so carrying the live value here
+ * would force a rebuild of every row in the list to update one badge. Callers render the badge from
+ * [LauncherState.batteryState] directly and this item only reserves the header's position.
+ */
 fun buildLauncherListItems(
-    batteryState: BatteryState,
     favoriteApps: List<AppModel>,
     alphabetSections: List<AppAlphabetSection>,
     activeEditingContainerKey: String?,
@@ -71,7 +82,8 @@ fun buildLauncherListItems(
 ): List<LauncherListItem> {
     val items = mutableListOf<LauncherListItem>()
 
-    items.add(LauncherListItem.HeaderItem(batteryState))
+    // Placeholder only: the caller supplies the live battery reading to NirantaraHeader.
+    items.add(LauncherListItem.HeaderItem(BatteryState()))
 
     if (favoriteApps.isNotEmpty()) {
         items.add(LauncherListItem.FavoritesLabelItem)

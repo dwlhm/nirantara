@@ -48,19 +48,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.core.graphics.drawable.toBitmap
 import com.velocity.launcher.data.AppModel
 import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
 import kotlin.math.ceil
@@ -69,10 +67,18 @@ import kotlin.math.roundToInt
 @Immutable
 data class WidgetPickerSize(val spanX: Int, val spanY: Int)
 
+/** Screen space taken by the dialog, card and preview chrome, excluded from the preview raster cap. */
+private const val PREVIEW_CHROME_DP = 68f
+
+/** Rendered size of the group header application icon. */
+private const val GROUP_ICON_SIZE_DP = 28
+
+/** Rendered size of the application icon shown as the preview placeholder. */
+private const val FALLBACK_ICON_SIZE_DP = 36
+
 private data class AppWidgetGroup(
     val packageName: String,
     val appLabel: String,
-    val appIcon: ImageBitmap?,
     val widgets: List<AppWidgetProviderInfo>
 )
 
@@ -112,8 +118,6 @@ fun WidgetPickerDialog(
 
     val allGroups: List<AppWidgetGroup> = remember(providers, context) {
         val pm = context.packageManager
-        val density = context.resources.displayMetrics.density
-        val iconSizePx = (32 * density).toInt().coerceAtLeast(1)
 
         providers
             .groupBy { it.provider.packageName }
@@ -125,17 +129,9 @@ fun WidgetPickerDialog(
                     widgetList.firstOrNull()?.loadLabel(pm)?.ifBlank { pkgName } ?: pkgName
                 }
 
-                val appIcon = try {
-                    val iconDrawable = pm.getApplicationIcon(pkgName)
-                    iconDrawable.toBitmap(iconSizePx, iconSizePx).asImageBitmap()
-                } catch (e: Exception) {
-                    null
-                }
-
                 AppWidgetGroup(
                     packageName = pkgName,
                     appLabel = appLabel,
-                    appIcon = appIcon,
                     widgets = widgetList
                 )
             }
@@ -344,7 +340,7 @@ fun WidgetPickerDialog(
                                 ) { providerInfo ->
                                     WidgetPreviewCard(
                                         providerInfo = providerInfo,
-                                        appIcon = group.appIcon,
+                                        providerPackageName = group.packageName,
                                         selectedSize = selectedSizes[providerInfo],
                                         onSizeSelected = { size -> selectedSizes[providerInfo] = size },
                                         onClick = { onWidgetSelected(providerInfo, selectedSizes[providerInfo]) }
@@ -370,6 +366,12 @@ private fun AppGroupHeader(
         label = "arrow_rotation"
     )
 
+    val density = LocalDensity.current.density
+    val appIcon = rememberPackageIconBitmap(
+        packageName = group.packageName,
+        sizePx = (GROUP_ICON_SIZE_DP * density).roundToInt().coerceAtLeast(1)
+    )
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -385,9 +387,9 @@ private fun AppGroupHeader(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (group.appIcon != null) {
+            if (appIcon != null) {
                 Image(
-                    bitmap = group.appIcon,
+                    bitmap = appIcon,
                     contentDescription = group.appLabel,
                     modifier = Modifier
                         .size(28.dp)
@@ -446,7 +448,7 @@ private fun AppGroupHeader(
 @Composable
 private fun WidgetPreviewCard(
     providerInfo: AppWidgetProviderInfo,
-    appIcon: ImageBitmap?,
+    providerPackageName: String,
     selectedSize: WidgetPickerSize?,
     onSizeSelected: (WidgetPickerSize) -> Unit,
     onClick: () -> Unit
@@ -456,20 +458,21 @@ private fun WidgetPreviewCard(
         providerInfo.loadLabel(context.packageManager).ifBlank { "Widget" }
     }
 
-    val previewBitmap: ImageBitmap? = remember(providerInfo) {
-        try {
-            val drawable = providerInfo.loadPreviewImage(context, 0) ?: providerInfo.loadIcon(context, 0)
-            drawable?.let { d ->
-                val w = if (d.intrinsicWidth > 0) d.intrinsicWidth else 200
-                val h = if (d.intrinsicHeight > 0) d.intrinsicHeight else 200
-                d.toBitmap(w, h).asImageBitmap()
-            }
-        } catch (e: Exception) {
-            null
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val density = LocalDensity.current
+    // Cap the raster at the size the card actually draws so a multi-hundred-pixel provider preview
+    // asset does not stay resident for the whole dialog session.
+    val previewMaxPx = remember(screenWidthDp, density) {
+        with(density) {
+            (screenWidthDp.dp - PREVIEW_CHROME_DP.dp).roundToPx().coerceAtLeast(1)
         }
     }
+    val previewBitmap = rememberWidgetPreviewBitmap(providerInfo, previewMaxPx)
 
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val appIcon = rememberPackageIconBitmap(
+        packageName = providerPackageName,
+        sizePx = (FALLBACK_ICON_SIZE_DP * density.density).roundToInt().coerceAtLeast(1)
+    )
     val isHorizontallyResizable = providerInfo.resizeMode == AppWidgetProviderInfo.RESIZE_BOTH ||
         providerInfo.resizeMode == AppWidgetProviderInfo.RESIZE_HORIZONTAL
     val ourCellWidth = (screenWidthDp - 32) / 8f

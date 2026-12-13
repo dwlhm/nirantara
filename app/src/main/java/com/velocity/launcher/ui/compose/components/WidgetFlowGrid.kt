@@ -124,7 +124,9 @@ object WidgetGridLayoutEngine {
                 val slot = findFirstAvailableSlot(item.spanX, placedByRow[row] ?: emptyList(), item.startCol)
                 if (slot != null) {
                     placedByRow.getOrPut(row) { mutableListOf() }.add(
-                        item.copy(startCol = slot, spanX = item.spanX.coerceIn(1, 8 - slot))
+                        // Overflow from an earlier row lands here too, so the row is rewritten: drag
+                        // and resize read it back as the row the item is rendered on.
+                        item.copy(row = row, startCol = slot, spanX = item.spanX.coerceIn(1, 8 - slot))
                     )
                 } else {
                     overflow.add(item)
@@ -167,35 +169,35 @@ object WidgetGridLayoutEngine {
         edge: Int,
         deltaCells: Int,
         minSpanX: Int,
-        minSpanY: Int,
-        maxRow: Int = 15
+        minSpanY: Int
     ): GridWidgetItem? {
-        var newRow = item.row
         var newCol = item.startCol
         var newSpanX = item.spanX
-        var newSpanY = item.spanY.takeIf { it > 0 } ?: 1
+        val currentSpanY = item.spanY.takeIf { it > 0 } ?: 1
+        var newSpanY = currentSpanY
+        // The dragged edge moves and the opposite edge stays put. A span never shrinks below its
+        // min, but one that is already below it (the min was raised after it was sized, by the
+        // below-min toggle or a new screen width) may still grow; clamping it up to the min instead
+        // would move the opposite edge, or leave an empty range when the grid edge is in the way.
+        val floorX = minOf(minSpanX.coerceAtLeast(1), item.spanX)
+        val floorY = minOf(minSpanY.coerceAtLeast(1), currentSpanY)
         when (edge) {
             0 -> {
                 val currentEnd = item.startCol + item.spanX - 1
-                newCol = (item.startCol - deltaCells).coerceAtLeast(0)
-                newSpanX = (currentEnd - newCol + 1).coerceIn(minSpanX, 8 - newCol)
-                if (newCol + newSpanX > 8) return null
-            }
-            1 -> {
-                newRow = (item.row - deltaCells).coerceAtLeast(0)
-                newSpanY = (newSpanY + deltaCells).coerceIn(minSpanY, 16)
-                if (newRow + newSpanY - 1 > maxRow) return null
+                newCol = (item.startCol - deltaCells).coerceIn(0, currentEnd - floorX + 1)
+                newSpanX = currentEnd - newCol + 1
             }
             2 -> {
-                newSpanX = (item.spanX + deltaCells).coerceIn(minSpanX, 8 - item.startCol)
-                if (item.startCol + newSpanX > 8) return null
+                newSpanX = (item.spanX + deltaCells).coerceIn(floorX, 8 - item.startCol)
             }
-            3 -> {
-                newSpanY = (newSpanY + deltaCells).coerceIn(minSpanY, 16)
-                if (item.row + newSpanY - 1 > maxRow) return null
+            // Rows are laid out one after another and spanY is only the widget's height, so both
+            // vertical handles resize in place: the row never changes and nothing reaches into the
+            // next row.
+            1, 3 -> {
+                newSpanY = (currentSpanY + deltaCells).coerceIn(floorY, 16)
             }
         }
-        val newItem = item.copy(row = newRow, startCol = newCol, spanX = newSpanX, spanY = newSpanY)
+        val newItem = item.copy(startCol = newCol, spanX = newSpanX, spanY = newSpanY)
         if (newItem.spanX == item.spanX && newItem.spanY == item.spanY && newItem.startCol == item.startCol) return null
         return newItem
     }
@@ -210,7 +212,6 @@ object WidgetGridLayoutEngine {
     ): List<GridWidgetItem> {
         val moving = allItems.first { it.widgetId == movingId }
         val movingSpanX = moving.spanX
-        val movingSpanY = moving.spanY.takeIf { it > 0 } ?: 1
         var layout = allItems.map { item ->
             if (item.widgetId == movingId) item.copy(row = targetRow, startCol = targetCol) else item
         }
@@ -265,7 +266,7 @@ object WidgetGridLayoutEngine {
                     else if (a.row <= b.row) a
                     else b
                     val lower = if (upper.widgetId == a.widgetId) b else a
-                    val newRow = upper.row + (upper.spanY.takeIf { it > 0 } ?: 1)
+                    val newRow = upper.row + 1
                     if (newRow > MAX_GRID_ROW) return allItems
                     layout = layout.map { if (it.widgetId == lower.widgetId) it.copy(row = newRow) else it }
                 }
@@ -275,14 +276,12 @@ object WidgetGridLayoutEngine {
         return allItems
     }
 
-    fun rowsOverlap(aRow: Int, aSpanY: Int, bRow: Int, bSpanY: Int): Boolean {
-        val aEnd = aRow + (aSpanY.takeIf { it > 0 } ?: 1) - 1
-        val bEnd = bRow + (bSpanY.takeIf { it > 0 } ?: 1) - 1
-        return maxOf(aRow, bRow) <= minOf(aEnd, bEnd)
-    }
-
+    /**
+     * Same model as [packWidgetsIntoRows] and the renderer: each row is its own line, so two items
+     * collide only on the same row. A tall widget makes its row taller, it does not occupy the next.
+     */
     fun itemOverlaps(a: GridWidgetItem, b: GridWidgetItem): Boolean =
-        rowsOverlap(a.row, a.spanY, b.row, b.spanY) && isOverlapping(a.startCol, a.spanX, b.startCol, b.spanX)
+        a.row == b.row && isOverlapping(a.startCol, a.spanX, b.startCol, b.spanX)
 }
 
 internal fun scaleStockCellsToGrid(stockCells: Int): Int =
@@ -345,6 +344,18 @@ fun WidgetFlowGrid(
     onAddWidgetClick: (() -> Unit)? = null,
     onFinishEditing: (() -> Unit)? = null
 ) {
+    // A widget that leaves this list has been detached from the launcher: tear its cached host view
+    // down instead of retaining the whole widget hierarchy for the rest of the session. Scrolling the
+    // grid off screen must not do this, because that path reuses the cached view on the way back.
+    // Declared before the early return so that removing every widget of a container still evicts.
+    val trackedWidgetIds = remember { HashSet<Int>() }
+    LaunchedEffect(widgetViewCache, widgetIds) {
+        val current = widgetIds.toSet()
+        trackedWidgetIds.filter { it !in current }.forEach { widgetViewCache.remove(it) }
+        trackedWidgetIds.clear()
+        trackedWidgetIds.addAll(current)
+    }
+
     if (widgetIds.isEmpty() && !((showAddWidgetButton || isContainerEditing) && (onAddWidgetClick != null || onFinishEditing != null))) return
 
     val cellWidthDp = (LocalConfiguration.current.screenWidthDp - 32) / 8f
@@ -681,7 +692,7 @@ fun WidgetFlowGrid(
                                         }
                                     }
 
-                                    val topResizeActive = currentItem.row > 0
+                                    val topResizeActive = true
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopCenter)

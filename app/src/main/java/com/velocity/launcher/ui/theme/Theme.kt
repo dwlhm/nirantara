@@ -3,15 +3,18 @@ package com.velocity.launcher.ui.theme
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -32,6 +35,17 @@ val ClockTextShadow = Shadow(
     offset = Offset(0f, 3f),
     blurRadius = 12f
 )
+
+/**
+ * Copies the ambient [LocalTextStyle] to attach one of the shadows above. Every text surface wants
+ * the same shadow on the ambient style, so the derived style is remembered on the ambient style
+ * instead of being rebuilt on each execution of the caller.
+ */
+@Composable
+fun shadowedTextStyle(shadow: Shadow): TextStyle {
+    val baseStyle = LocalTextStyle.current
+    return remember(baseStyle, shadow) { baseStyle.copy(shadow = shadow) }
+}
 
 fun calculateLuminance(color: Color): Float {
     return (0.299f * color.red + 0.587f * color.green + 0.114f * color.blue)
@@ -166,6 +180,15 @@ fun buildSolidColorScheme(solidBackgroundColor: Int, solidAccentColor: Int): Col
     }
 }
 
+/**
+ * Last [isDark] value written to the window's insets controller. Deliberately plain state rather
+ * than snapshot state: recording the write must not itself invalidate the composition that produced
+ * it. One instance per window view, so a recreated view replays the appearance once.
+ */
+private class AppliedUiAppearance {
+    var isDark: Boolean? = null
+}
+
 @Composable
 fun NirantaraTheme(
     backgroundType: BackgroundType = BackgroundType.WALLPAPER,
@@ -185,34 +208,50 @@ fun NirantaraTheme(
     isSystemInDarkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when (backgroundType) {
-        BackgroundType.SOLID -> {
-            when (colorTone) {
-                ColorTone.ADAPTIVE -> buildSolidColorScheme(solidBackgroundColor, adaptiveAccentColor ?: solidAccentColor)
-                ColorTone.DARK -> buildSolidColorScheme(solidBackgroundColor, solidAccentColor)
-                ColorTone.LIGHT -> buildSolidColorScheme(solidBackgroundColor, solidAccentColor)
-                ColorTone.SYSTEM -> if (isSystemInDarkTheme) buildSolidColorScheme(solidBackgroundColor, solidAccentColor) else buildSolidColorScheme(solidBackgroundColor, solidAccentColor)
+    // A fresh ColorScheme changes LocalColorScheme, which invalidates every consumer of
+    // MaterialTheme.colorScheme, so the scheme is memoized on the inputs that actually build it.
+    val colorScheme = remember(
+        backgroundType,
+        colorTone,
+        adaptiveAccentColor,
+        solidBackgroundColor,
+        solidAccentColor,
+        isSystemInDarkTheme
+    ) {
+        when (backgroundType) {
+            BackgroundType.SOLID -> {
+                when (colorTone) {
+                    ColorTone.ADAPTIVE -> buildSolidColorScheme(solidBackgroundColor, adaptiveAccentColor ?: solidAccentColor)
+                    ColorTone.DARK -> buildSolidColorScheme(solidBackgroundColor, solidAccentColor)
+                    ColorTone.LIGHT -> buildSolidColorScheme(solidBackgroundColor, solidAccentColor)
+                    ColorTone.SYSTEM -> if (isSystemInDarkTheme) buildSolidColorScheme(solidBackgroundColor, solidAccentColor) else buildSolidColorScheme(solidBackgroundColor, solidAccentColor)
+                }
             }
-        }
-        BackgroundType.WALLPAPER -> {
-            when (colorTone) {
-                ColorTone.ADAPTIVE -> buildAdaptiveColorScheme(adaptiveAccentColor)
-                ColorTone.DARK -> DefaultDarkColorScheme
-                ColorTone.LIGHT -> DefaultLightColorScheme
-                ColorTone.SYSTEM -> if (isSystemInDarkTheme) DefaultDarkColorScheme else DefaultLightColorScheme
+            BackgroundType.WALLPAPER -> {
+                when (colorTone) {
+                    ColorTone.ADAPTIVE -> buildAdaptiveColorScheme(adaptiveAccentColor)
+                    ColorTone.DARK -> DefaultDarkColorScheme
+                    ColorTone.LIGHT -> DefaultLightColorScheme
+                    ColorTone.SYSTEM -> if (isSystemInDarkTheme) DefaultDarkColorScheme else DefaultLightColorScheme
+                }
             }
         }
     }
 
-    val isDark = isDarkUi(
-        backgroundType = backgroundType,
-        colorTone = colorTone,
-        isSystemInDarkTheme = isSystemInDarkTheme,
-        solidBackgroundColor = solidBackgroundColor
-    )
+    val isDark = remember(backgroundType, colorTone, isSystemInDarkTheme, solidBackgroundColor) {
+        isDarkUi(
+            backgroundType = backgroundType,
+            colorTone = colorTone,
+            isSystemInDarkTheme = isSystemInDarkTheme,
+            solidBackgroundColor = solidBackgroundColor
+        )
+    }
 
     val view = LocalView.current
-    if (!view.isInEditMode) {
+    val appliedUiAppearance = remember(view) { AppliedUiAppearance() }
+    if (!view.isInEditMode && appliedUiAppearance.isDark != isDark) {
+        // Only isDark is written here, so the window round trip runs when that value changes rather
+        // than after every successful recomposition.
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
@@ -222,6 +261,7 @@ fun NirantaraTheme(
                 insetsController.isAppearanceLightStatusBars = !isDark
                 insetsController.isAppearanceLightNavigationBars = !isDark
             }
+            appliedUiAppearance.isDark = isDark
         }
     }
 

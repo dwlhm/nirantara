@@ -19,10 +19,7 @@ import android.util.DisplayMetrics
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.Settings
-import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URLEncoder
@@ -31,12 +28,38 @@ class AppRepository(
     private val context: Context,
     private val preferencesManager: PreferencesManager = PreferencesManager(context)
 ) {
-    private val iconCache = LruCache<String, Drawable>(ICON_CACHE_CAPACITY)
-    private val bitmapCache = LruCache<String, ImageBitmap>(BITMAP_CACHE_CAPACITY)
+    /**
+     * Icon rasters are owned by the process-wide [AppIconLoader]; this repository only forwards the
+     * accessors so existing call sites keep working.
+     */
+    private val iconLoader: AppIconLoader
+        get() = AppIconLoader.get(context)
+
     private var cachedApps: List<AppModel> = emptyList()
 
     val currentApps: List<AppModel>
         get() = cachedApps
+
+    companion object {
+        /**
+         * Separates the words of an app label. Compiled once instead of once per app per
+         * [loadApps], which used to run `Pattern.compile` on every resume.
+         */
+        private val NON_ALPHANUMERIC = Regex("[^a-zA-Z0-9]+")
+
+        /** Search terms that must resolve to the launcher settings screen. */
+        private val LAUNCHER_KEYWORDS = listOf(
+            "settings", "setting", "pengaturan",
+            "preferences", "preference", "launcher",
+            "nirantara"
+        )
+
+        /** Score added per recorded launch from search, so frequently used apps rank higher. */
+        private const val LAUNCH_COUNT_BOOST_SCORE = 40
+    }
+
+    /** One match with its ranking score, so ranking needs no temporary `Pair` per app. */
+    private class ScoredApp(val app: AppModel, val score: Int)
 
     suspend fun loadApps(): List<AppModel> = withContext(Dispatchers.IO) {
         val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
@@ -53,6 +76,7 @@ class AppRepository(
         val favoriteAppsSet = preferencesManager.getFavoriteApps()
         val hiddenAppsSet = preferencesManager.getHiddenApps()
         val popupWidgetsMap = preferencesManager.getPopupWidgets()
+        val inlineExposure = preferencesManager.inlineExposureSnapshot()
 
         val appList = mutableListOf<AppModel>()
 
@@ -72,35 +96,10 @@ class AppRepository(
                 val isFavorite = favoriteAppsSet.contains(packageName)
                 val isHidden = hiddenAppsSet.contains(packageName)
                 val popupWidgetIds = popupWidgetsMap[packageName] ?: emptyList()
-                val isWidgetExposedInline = preferencesManager.isWidgetExposedInline(packageName, isFavorite)
-
-                val cacheKey = "$packageName#${handle.hashCode()}"
-                var cachedIcon = iconCache.get(cacheKey)
-                if (cachedIcon == null) {
-                    try {
-                        cachedIcon = info.getIcon(0)
-                        if (cachedIcon != null) {
-                            iconCache.put(cacheKey, cachedIcon)
-                        }
-                    } catch (e: Exception) {
-                        // Icon load failed; retry on getIcon()
-                    }
-                }
-
-                // Pre-warm ImageBitmap cache
-                if (cachedIcon != null) {
-                    val bitmapKey = "$packageName#${handle.hashCode()}#128"
-                    if (bitmapCache.get(bitmapKey) == null) {
-                        try {
-                            bitmapCache.put(bitmapKey, cachedIcon.toBitmap(128, 128).asImageBitmap())
-                        } catch (e: Exception) {
-                            // Ignore
-                        }
-                    }
-                }
+                val isWidgetExposedInline = inlineExposure.isExposed(packageName, isFavorite)
 
                 val normalizedLabel = label.lowercase()
-                val wordPrefixes = computeWordPrefixes(label)
+                val wordPrefixes = computeWordPrefixes(normalizedLabel)
                 val initialisms = computeInitialisms(label, wordPrefixes)
 
                 val app = AppModel(
@@ -126,9 +125,10 @@ class AppRepository(
         sorted
     }
 
-    private fun computeWordPrefixes(label: String): List<String> {
-        return label.lowercase()
-            .split(Regex("[^a-zA-Z0-9]+"))
+    /** Splits an already lowercased label into its searchable words. */
+    private fun computeWordPrefixes(normalizedLabel: String): List<String> {
+        return normalizedLabel
+            .split(NON_ALPHANUMERIC)
             .filter { it.isNotEmpty() }
     }
 
@@ -136,8 +136,13 @@ class AppRepository(
         val result = mutableListOf<String>()
 
         if (words.size > 1) {
-            val wordInitials = words.map { it.first() }.joinToString("")
-            result.add(wordInitials)
+            val wordInitials = StringBuilder()
+            for (word in words) {
+                if (word.isNotEmpty()) {
+                    wordInitials.append(word[0])
+                }
+            }
+            result.add(wordInitials.toString())
         }
 
         val camelInitials = StringBuilder()
@@ -176,88 +181,64 @@ class AppRepository(
         return handle != myUserHandle
     }
 
-    fun getIcon(app: AppModel): Drawable? {
-        val cacheKey = "${app.packageName}#${app.userHandle.hashCode()}"
-        val cached = iconCache.get(cacheKey)
-        if (cached != null) return cached
+    /**
+     * Resolves the launcher icon drawable for [app]. Performs a LauncherApps Binder call, so callers
+     * must not invoke it on the main thread.
+     */
+    fun getIcon(app: AppModel): Drawable? = iconLoader.getAppIconDrawable(app)
 
-        val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
-            ?: return null
-        val infoList = try {
-            launcherApps.getActivityList(app.packageName, app.userHandle)
-        } catch (e: Exception) {
-            null
-        }
-        val info = infoList?.firstOrNull { it.name == app.className } ?: infoList?.firstOrNull()
-        val icon = try {
-            info?.getIcon(0)
-        } catch (e: Exception) {
-            null
-        }
-        if (icon != null) {
-            iconCache.put(cacheKey, icon)
-        }
-        return icon
-    }
-
-    fun getIconBitmap(app: AppModel, sizePx: Int = 128): ImageBitmap? {
-        val cacheKey = "${app.packageName}#${app.userHandle.hashCode()}#$sizePx"
-        val cached = bitmapCache.get(cacheKey)
-        if (cached != null) return cached
-
-        val drawable = getIcon(app) ?: return null
-        val bitmap = try {
-            drawable.toBitmap(sizePx, sizePx).asImageBitmap()
-        } catch (e: Exception) {
-            null
-        }
-        if (bitmap != null) {
-            bitmapCache.put(cacheKey, bitmap)
-        }
-        return bitmap
-    }
+    /**
+     * Returns the cached icon raster for [app], or null when it has not been rasterized yet.
+     *
+     * This accessor is deliberately cache-only: it never performs IPC or rasterization, which makes
+     * it safe to call during composition as the initial value of an async load. Use
+     * [AppIconLoader.loadAppIcon] to actually load.
+     */
+    fun getIconBitmap(app: AppModel, sizePx: Int = AppIconLoader.APP_ICON_SIZE_PX): ImageBitmap? =
+        iconLoader.peekAppIcon(app, sizePx)
 
     fun filterAndRankApps(
         apps: List<AppModel>,
         query: String,
         launchCounts: Map<String, Int>
     ): List<AppModel> {
-        val nonHidden = apps.filter { !it.isHidden }
         if (query.isBlank()) {
             // When query is empty, sort by search launch frequency
-            return nonHidden
+            return apps.filter { !it.isHidden }
                 .sortedByDescending { launchCounts[it.packageName] ?: 0 }
         }
 
         val q = query.trim().lowercase()
 
-        return nonHidden
-            .mapNotNull { app ->
-                val score = calculateMatchScore(app, q)
-                if (score > 0) {
-                    val boost = (launchCounts[app.packageName] ?: 0) * 40
-                    app to (score + boost)
-                } else {
-                    null
-                }
+        // Hoisted out of the scoring loop: the launcher's own package name is constant for the
+        // whole pass, and the keyword list is a constant.
+        val launcherPackage = try { context?.packageName } catch (e: Exception) { null }
+
+        val scored = ArrayList<ScoredApp>(apps.size)
+        for (app in apps) {
+            if (app.isHidden) continue
+            val score = calculateMatchScore(app, q, launcherPackage)
+            if (score > 0) {
+                val boost = (launchCounts[app.packageName] ?: 0) * LAUNCH_COUNT_BOOST_SCORE
+                scored.add(ScoredApp(app, score + boost))
             }
-            .sortedByDescending { it.second }
-            .map { it.first }
+        }
+        // Stable sort on an unchanged input order, so ties keep their previous ranking.
+        scored.sortByDescending { it.score }
+        return scored.map { it.app }
     }
 
-    private fun calculateMatchScore(app: AppModel, query: String): Int {
+    private fun calculateMatchScore(
+        app: AppModel,
+        query: String,
+        launcherPackage: String?
+    ): Int {
         val labelLower = app.normalizedLabel
-        val pkgLower = app.packageName.lowercase()
+        val pkgLower = app.normalizedPackageName
 
         // Launcher settings search keywords support
-        val myPkg = try { context?.packageName } catch (e: Exception) { null }
-        if (myPkg != null && app.packageName == myPkg) {
-            val launcherKeywords = listOf(
-                "settings", "setting", "pengaturan",
-                "preferences", "preference", "launcher",
-                "nirantara"
-            )
-            for (keyword in launcherKeywords) {
+        if (launcherPackage != null && app.packageName == launcherPackage) {
+            for (keyword in LAUNCHER_KEYWORDS) {
                 if (keyword == query) {
                     return 2000
                 }
@@ -379,44 +360,20 @@ class AppRepository(
         }
     }
 
-    fun getShortcutIcon(shortcut: ShortcutInfo): Drawable? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return null
-        val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return null
-        val density = context.resources.displayMetrics.densityDpi
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                try {
-                    launcherApps.getShortcutBadgedIconDrawable(shortcut, density)
-                } catch (e: Exception) {
-                    launcherApps.getShortcutIconDrawable(shortcut, density)
-                }
-            } else {
-                launcherApps.getShortcutIconDrawable(shortcut, density)
-            }
-        } catch (e: SecurityException) {
-            null
-        } catch (e: Exception) {
-            null
-        }
-    }
+    /**
+     * Resolves the badged shortcut icon drawable. Performs a LauncherApps Binder call, so callers
+     * must not invoke it on the main thread.
+     */
+    fun getShortcutIcon(shortcut: ShortcutInfo): Drawable? = iconLoader.getShortcutIconDrawable(shortcut)
 
-    fun getShortcutIconBitmap(shortcut: ShortcutInfo, sizePx: Int = 96): ImageBitmap? {
-        val userHash = shortcut.userHandle?.hashCode() ?: 0
-        val cacheKey = "shortcut#${shortcut.`package`}#${shortcut.id}#${userHash}#$sizePx"
-        val cached = bitmapCache.get(cacheKey)
-        if (cached != null) return cached
-
-        val drawable = getShortcutIcon(shortcut) ?: return null
-        val bitmap = try {
-            drawable.toBitmap(sizePx, sizePx).asImageBitmap()
-        } catch (e: Exception) {
-            null
-        }
-        if (bitmap != null) {
-            bitmapCache.put(cacheKey, bitmap)
-        }
-        return bitmap
-    }
+    /**
+     * Returns the cached shortcut icon raster, or null when it has not been rasterized yet. Like
+     * [getIconBitmap] this accessor is cache-only.
+     */
+    fun getShortcutIconBitmap(
+        shortcut: ShortcutInfo,
+        sizePx: Int = AppIconLoader.SHORTCUT_ICON_SIZE_PX
+    ): ImageBitmap? = iconLoader.peekShortcutIcon(shortcut, sizePx)
 
     fun launchShortcut(shortcut: ShortcutInfo) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return
@@ -518,11 +475,6 @@ class AppRepository(
                 // Fallback
             }
         }
-    }
-
-    companion object {
-        private const val ICON_CACHE_CAPACITY = 500
-        private const val BITMAP_CACHE_CAPACITY = 500
     }
 }
 

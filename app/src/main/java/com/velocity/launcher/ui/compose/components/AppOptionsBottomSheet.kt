@@ -33,7 +33,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,7 +65,7 @@ fun AppOptionsBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val iconBitmap = remember(app.id) { getIconBitmap(app) }
+    val iconBitmap = rememberAppIconBitmap(app, getIconBitmap(app))
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -128,7 +127,7 @@ fun AppOptionsBottomSheet(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 shortcuts.forEach { shortcut ->
-                    val sIconBitmap = remember(shortcut.id) { getShortcutIconBitmap(shortcut) }
+                    val sIconBitmap = rememberShortcutIconBitmap(shortcut, getShortcutIconBitmap(shortcut))
                     val title = shortcut.shortLabel?.toString() ?: shortcut.longLabel?.toString() ?: "Shortcut"
 
                     Row(

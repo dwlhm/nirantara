@@ -2,6 +2,7 @@ package com.velocity.launcher.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.util.concurrent.atomic.AtomicLong
 
 enum class ScrollbarPosition {
     RIGHT,
@@ -54,6 +55,89 @@ enum class TopSpacingMode {
 
 const val WIDGET_ROW_HEIGHT_DP = 70
 
+/**
+ * One widget's measured cost, persisted so the expensive probe runs at most once per widget.
+ *
+ * The metrics are kept alongside the verdict because a widget that was judged affordable when it was
+ * first hosted is not guaranteed to stay that way, and the idle upgrade monitor needs a record to
+ * amend rather than a bare flag.
+ */
+data class WidgetPerfRecord(
+    val appWidgetId: Int,
+    val providerPackage: String,
+    val isHog: Boolean,
+    val redrawRateHz: Float,
+    val avgCostMs: Float,
+    val overBudgetRatio: Float,
+    val sampleCount: Int,
+    val refreshPeriodMs: Float,
+    val probedAtMs: Long
+)
+
+/**
+ * Reads and writes the persisted form of a [WidgetPerfRecord].
+ *
+ * The cost a record carries is a measurement, not a property of the widget, and the way it is
+ * measured has changed at least once: a record written before the cost was measured inside the host
+ * view reports a cost near zero for widgets that were, in truth, dropping every frame. Trusting one
+ * of those records would freeze the wrong verdict for as long as the widget stayed hosted, and the
+ * probe would never run again to correct it.
+ *
+ * So the schema version is part of the blob rather than a property of the record, and a record that
+ * does not carry the current version is read back as if it were absent. "Absent" is already a state
+ * the rest of the app understands: the widget is re-probed instead of trusted. The version lives in
+ * the encoding only, which is why it is not a field of [WidgetPerfRecord] - an in-memory record
+ * either came from this codec or from a live probe, and both are current by definition.
+ */
+object WidgetPerfRecordCodec {
+
+    /**
+     * Bumped whenever the meaning of the stored numbers changes.
+     *
+     * 1 is the unversioned layout: seven numeric fields followed by the provider package.
+     */
+    const val SCHEMA_VERSION = 2
+
+    /** Separator for the record blob, shared with the key layout below. */
+    private const val SEPARATOR = '|'
+
+    /** version, hog, rate, cost, ratio, samples, refresh period, timestamp, provider package. */
+    private const val FIELD_COUNT = 9
+
+    /** The provider package is last, so a package name cannot shift the numbers around. */
+    private const val PROVIDER_PACKAGE_INDEX = FIELD_COUNT - 1
+
+    fun encode(record: WidgetPerfRecord): String = listOf(
+        SCHEMA_VERSION.toString(),
+        if (record.isHog) "1" else "0",
+        record.redrawRateHz.toString(),
+        record.avgCostMs.toString(),
+        record.overBudgetRatio.toString(),
+        record.sampleCount.toString(),
+        record.refreshPeriodMs.toString(),
+        record.probedAtMs.toString(),
+        record.providerPackage
+    ).joinToString(SEPARATOR.toString())
+
+    /** Returns null for anything this codec cannot vouch for, including an older schema. */
+    fun decode(widgetId: Int, raw: String): WidgetPerfRecord? {
+        val parts = raw.split(SEPARATOR)
+        if (parts.size < FIELD_COUNT) return null
+        if (parts[0].trim().toIntOrNull() != SCHEMA_VERSION) return null
+        return WidgetPerfRecord(
+            appWidgetId = widgetId,
+            providerPackage = parts.drop(PROVIDER_PACKAGE_INDEX).joinToString(SEPARATOR.toString()),
+            isHog = parts[1].trim() == "1",
+            redrawRateHz = parts[2].toFloatOrNull() ?: 0f,
+            avgCostMs = parts[3].toFloatOrNull() ?: 0f,
+            overBudgetRatio = parts[4].toFloatOrNull() ?: 0f,
+            sampleCount = parts[5].toIntOrNull() ?: 0,
+            refreshPeriodMs = parts[6].toFloatOrNull() ?: 0f,
+            probedAtMs = parts[7].toLongOrNull() ?: 0L
+        )
+    }
+}
+
 data class WidgetGridPlacement(
     val row: Int = 0,
     val startCol: Int = 0,
@@ -64,6 +148,38 @@ data class WidgetGridPlacement(
 class PreferencesManager(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    // ---------------------------------------------------------------------------
+    // Parsed views of the composite blobs.
+    //
+    // Every lookup below used to re-parse a whole blob just to read one key, and those lookups run
+    // on the main thread from UI callbacks. Each blob is therefore parsed once and kept until a
+    // writer bumps the generation.
+    //
+    // The caches are per instance because each instance may wrap a different SharedPreferences
+    // (tests do exactly that), while the generation is process wide: this app runs in a single
+    // process and every write goes through this class, so a write from one instance must not be
+    // served from another instance's cache. `apply()` updates the in-memory map before it returns,
+    // so bumping the generation right after it is enough.
+    // ---------------------------------------------------------------------------
+    @Volatile
+    private var cachedPopupWidgets: Pair<Long, Map<String, List<Int>>>? = null
+
+    @Volatile
+    private var cachedSearchHistory: Pair<Long, List<String>>? = null
+
+    @Volatile
+    private var cachedSearchLaunchCounts: Pair<Long, Map<String, Int>>? = null
+
+    @Volatile
+    private var cachedCustomRadialPins: Pair<Long, Map<String, List<String>>>? = null
+
+    /**
+     * `SharedPreferences.getAll()` copies the entire preferences map, so the set of stored widget
+     * ids is memoized for the same reason as the blobs above.
+     */
+    @Volatile
+    private var cachedStoredWidgetIds: Pair<Long, Set<Int>>? = null
 
     companion object {
         private const val PREFS_NAME = "nirantara_launcher_prefs"
@@ -94,8 +210,37 @@ class PreferencesManager(context: Context) {
         private const val KEY_WALLPAPER_FILTER_COLOR = "wallpaper_filter_color"
         private const val KEY_WIDGET_CUSTOM_HEIGHT_PREFIX = "widget_height_"
         private const val KEY_WIDGET_GRID_PREFIX = "widget_grid_"
+
+        /**
+         * A verdict is one key per widget id rather than one key per field, so a sweep can drop a
+         * stale widget with a single remove. The value is a [WidgetPerfRecordCodec] blob.
+         */
+        private const val KEY_WIDGET_PERF_PREFIX = "widget_perf_"
+
         private const val KEY_ALLOW_WIDGET_RESIZE_BELOW_MIN = "allow_widget_resize_below_min"
+
+        /** How many recent queries are retained in the search history blob. */
+        private const val SEARCH_HISTORY_LIMIT = 15
+
+        /** Bumped by every writer that can change one of the composite blobs above. */
+        private val blobWriteGeneration = AtomicLong(0L)
     }
+
+    /** Marks every memoized blob as stale. Must be called after any write that changes one. */
+    private fun onBlobWrite() {
+        blobWriteGeneration.incrementAndGet()
+    }
+
+    /** Returns [cached] when it was parsed after the most recent write, otherwise null. */
+    private fun <T> ifCurrent(cached: Pair<Long, T>?): T? =
+        cached?.takeIf { it.first == blobWriteGeneration.get() }?.second
+
+    /**
+     * Memoizes [value] against [generation], which the caller must read before it reads storage.
+     * Reading it afterwards would let a write that lands in between stamp the old value as current.
+     */
+    private fun <T> rememberBlob(generation: Long, value: T): Pair<Long, T> =
+        generation to value
 
     // Scrollbar Position
     var scrollbarPosition: ScrollbarPosition
@@ -381,6 +526,7 @@ class PreferencesManager(context: Context) {
         get() = prefs.getInt(KEY_TOP_WIDGET_ID, -1)
         set(value) {
             prefs.edit().putInt(KEY_TOP_WIDGET_ID, value).apply()
+            onBlobWrite()
         }
 
     fun getTopWidgetIds(): List<Int> {
@@ -401,6 +547,7 @@ class PreferencesManager(context: Context) {
             prefs.edit().putString(KEY_TOP_WIDGET_IDS, ids.joinToString(",")).apply()
             topWidgetId = ids.first()
         }
+        onBlobWrite()
     }
 
     fun addTopWidgetId(id: Int) {
@@ -418,13 +565,28 @@ class PreferencesManager(context: Context) {
     }
 
     // Per-App Inline Widget Exposure
-    fun isWidgetExposedInline(packageName: String, isFavorite: Boolean): Boolean {
-        val nonExposed = prefs.getStringSet(KEY_INLINE_NON_EXPOSED_APPS, emptySet()) ?: emptySet()
-        if (nonExposed.contains(packageName)) return false
-        val exposed = prefs.getStringSet(KEY_INLINE_EXPOSED_APPS, emptySet()) ?: emptySet()
-        if (exposed.contains(packageName)) return true
-        return isFavorite
+    /**
+     * Both override sets for a batch of apps, so a caller that walks every installed app resolves
+     * exposure with two set lookups per app instead of two SharedPreferences reads per app.
+     */
+    internal class InlineExposureSnapshot(
+        private val exposedApps: Set<String>,
+        private val nonExposedApps: Set<String>
+    ) {
+        fun isExposed(packageName: String, isFavorite: Boolean): Boolean = when {
+            packageName in nonExposedApps -> false
+            packageName in exposedApps -> true
+            else -> isFavorite
+        }
     }
+
+    internal fun inlineExposureSnapshot(): InlineExposureSnapshot = InlineExposureSnapshot(
+        prefs.getStringSet(KEY_INLINE_EXPOSED_APPS, emptySet()) ?: emptySet(),
+        prefs.getStringSet(KEY_INLINE_NON_EXPOSED_APPS, emptySet()) ?: emptySet()
+    )
+
+    fun isWidgetExposedInline(packageName: String, isFavorite: Boolean): Boolean =
+        inlineExposureSnapshot().isExposed(packageName, isFavorite)
 
     fun setWidgetExposedInline(packageName: String, exposed: Boolean) {
         val exposedSet = (prefs.getStringSet(KEY_INLINE_EXPOSED_APPS, emptySet()) ?: emptySet()).toMutableSet()
@@ -451,6 +613,8 @@ class PreferencesManager(context: Context) {
 
     // Pop-up Widgets (stored as packageName=id1,id2,id3 entries)
     fun getPopupWidgets(): Map<String, List<Int>> {
+        ifCurrent(cachedPopupWidgets)?.let { return it }
+        val generation = blobWriteGeneration.get()
         val raw = prefs.getStringSet(KEY_POPUP_WIDGETS, emptySet()) ?: emptySet()
         val result = mutableMapOf<String, List<Int>>()
         for (item in raw) {
@@ -463,6 +627,7 @@ class PreferencesManager(context: Context) {
                 }
             }
         }
+        cachedPopupWidgets = rememberBlob(generation, result)
         return result
     }
 
@@ -474,6 +639,13 @@ class PreferencesManager(context: Context) {
         return getPopupWidgetsForApp(packageName).firstOrNull()
     }
 
+    /** Single writer for the pop-up widget blob: serializes, persists, then invalidates the cache. */
+    private fun writePopupWidgets(map: Map<String, List<Int>>) {
+        val rawSet = map.map { "${it.key}=${it.value.joinToString(",")}" }.toSet()
+        prefs.edit().putStringSet(KEY_POPUP_WIDGETS, rawSet).apply()
+        onBlobWrite()
+    }
+
     fun addPopupWidgetForApp(packageName: String, widgetId: Int) {
         val map = getPopupWidgets().toMutableMap()
         val list = (map[packageName] ?: emptyList()).toMutableList()
@@ -481,8 +653,7 @@ class PreferencesManager(context: Context) {
             list.add(widgetId)
         }
         map[packageName] = list
-        val rawSet = map.map { "${it.key}=${it.value.joinToString(",")}" }.toSet()
-        prefs.edit().putStringSet(KEY_POPUP_WIDGETS, rawSet).apply()
+        writePopupWidgets(map)
     }
 
     fun removePopupWidgetForApp(packageName: String, widgetId: Int) {
@@ -494,15 +665,13 @@ class PreferencesManager(context: Context) {
         } else {
             map[packageName] = list
         }
-        val rawSet = map.map { "${it.key}=${it.value.joinToString(",")}" }.toSet()
-        prefs.edit().putStringSet(KEY_POPUP_WIDGETS, rawSet).apply()
+        writePopupWidgets(map)
     }
 
     fun clearPopupWidgetsForApp(packageName: String) {
         val map = getPopupWidgets().toMutableMap()
         map.remove(packageName)
-        val rawSet = map.map { "${it.key}=${it.value.joinToString(",")}" }.toSet()
-        prefs.edit().putStringSet(KEY_POPUP_WIDGETS, rawSet).apply()
+        writePopupWidgets(map)
     }
 
     fun setPopupWidgetForApp(packageName: String, widgetId: Int?) {
@@ -516,9 +685,18 @@ class PreferencesManager(context: Context) {
 
     // Search History Queries
     fun getSearchHistory(): List<String> {
+        ifCurrent(cachedSearchHistory)?.let { return it }
+        val generation = blobWriteGeneration.get()
         val raw = prefs.getString(KEY_SEARCH_HISTORY, "") ?: ""
-        if (raw.isBlank()) return emptyList()
-        return raw.split("\n").filter { it.isNotBlank() }
+        val result = if (raw.isBlank()) emptyList() else raw.split("\n").filter { it.isNotBlank() }
+        cachedSearchHistory = rememberBlob(generation, result)
+        return result
+    }
+
+    /** Single writer for the search history blob: persists, then invalidates the cache. */
+    private fun writeSearchHistory(entries: List<String>) {
+        prefs.edit().putString(KEY_SEARCH_HISTORY, entries.joinToString("\n")).apply()
+        onBlobWrite()
     }
 
     fun addSearchQuery(query: String) {
@@ -526,21 +704,22 @@ class PreferencesManager(context: Context) {
         if (trimmed.isBlank()) return
         val current = getSearchHistory().filter { it.lowercase() != trimmed.lowercase() }.toMutableList()
         current.add(0, trimmed)
-        val limited = current.take(15)
-        prefs.edit().putString(KEY_SEARCH_HISTORY, limited.joinToString("\n")).apply()
+        writeSearchHistory(current.take(SEARCH_HISTORY_LIMIT))
     }
 
     fun removeSearchQuery(query: String) {
-        val current = getSearchHistory().filter { it != query }
-        prefs.edit().putString(KEY_SEARCH_HISTORY, current.joinToString("\n")).apply()
+        writeSearchHistory(getSearchHistory().filter { it != query })
     }
 
     fun clearSearchHistory() {
         prefs.edit().remove(KEY_SEARCH_HISTORY).apply()
+        onBlobWrite()
     }
 
     // Search Launch Counts (for learning frequency boost)
     fun getSearchLaunchCounts(): Map<String, Int> {
+        ifCurrent(cachedSearchLaunchCounts)?.let { return it }
+        val generation = blobWriteGeneration.get()
         val raw = prefs.getStringSet(KEY_SEARCH_LAUNCH_COUNTS, emptySet()) ?: emptySet()
         val result = mutableMapOf<String, Int>()
         for (item in raw) {
@@ -551,15 +730,16 @@ class PreferencesManager(context: Context) {
                 }
             }
         }
+        cachedSearchLaunchCounts = rememberBlob(generation, result)
         return result
     }
 
     fun recordAppLaunchFromSearch(packageName: String) {
         val map = getSearchLaunchCounts().toMutableMap()
-        val currentCount = map[packageName] ?: 0
-        map[packageName] = currentCount + 1
+        map[packageName] = (map[packageName] ?: 0) + 1
         val rawSet = map.map { "${it.key}=${it.value}" }.toSet()
         prefs.edit().putStringSet(KEY_SEARCH_LAUNCH_COUNTS, rawSet).apply()
+        onBlobWrite()
     }
 
     fun getLaunchCount(packageName: String): Int {
@@ -568,6 +748,8 @@ class PreferencesManager(context: Context) {
 
     // Custom Radial Pins per Letter (Stored as "letter=pkg1,pkg2,pkg3" entries)
     fun getCustomRadialPins(): Map<String, List<String>> {
+        ifCurrent(cachedCustomRadialPins)?.let { return it }
+        val generation = blobWriteGeneration.get()
         val raw = prefs.getStringSet(KEY_CUSTOM_RADIAL_PINS, emptySet()) ?: emptySet()
         val result = mutableMapOf<String, List<String>>()
         for (item in raw) {
@@ -578,6 +760,7 @@ class PreferencesManager(context: Context) {
                 result[letter] = pkgs
             }
         }
+        cachedCustomRadialPins = rememberBlob(generation, result)
         return result
     }
 
@@ -594,6 +777,7 @@ class PreferencesManager(context: Context) {
         }
         val rawSet = map.map { "${it.key}=${it.value.joinToString(",")}" }.toSet()
         prefs.edit().putStringSet(KEY_CUSTOM_RADIAL_PINS, rawSet).apply()
+        onBlobWrite()
     }
 
     fun clearCustomRadialPinsForLetter(letter: String) {
@@ -613,6 +797,7 @@ class PreferencesManager(context: Context) {
         } else {
             prefs.edit().remove(key).apply()
         }
+        onBlobWrite()
     }
 
     // Widget Custom Column Span (1..8)
@@ -628,6 +813,7 @@ class PreferencesManager(context: Context) {
         } else {
             prefs.edit().remove(key).apply()
         }
+        onBlobWrite()
     }
 
     // Freeform 8-Column Grid Placement: row (0..), startCol (0..7), spanX (1..8), spanY (0..16)
@@ -684,14 +870,37 @@ class PreferencesManager(context: Context) {
         val validSpanX = spanX.coerceIn(1, 8 - validStart)
         val validSpanY = spanY.coerceIn(0, 16)
         prefs.edit().putString(key, "${validRow}_${validStart}_${validSpanX}_${validSpanY}").apply()
+        onBlobWrite()
     }
 
     fun removeWidgetGridPlacement(widgetId: Int) {
         val key = "${KEY_WIDGET_GRID_PREFIX}$widgetId"
         prefs.edit().remove(key).apply()
+        onBlobWrite()
+    }
+
+    // Widget runtime performance verdict
+    fun getWidgetPerfRecord(widgetId: Int): WidgetPerfRecord? {
+        val raw = prefs.getString("${KEY_WIDGET_PERF_PREFIX}$widgetId", null) ?: return null
+        return WidgetPerfRecordCodec.decode(widgetId, raw)
+    }
+
+    fun saveWidgetPerfRecord(record: WidgetPerfRecord) {
+        val encoded = WidgetPerfRecordCodec.encode(record)
+        prefs.edit().putString("${KEY_WIDGET_PERF_PREFIX}${record.appWidgetId}", encoded).apply()
+        // Perf keys count towards allStoredWidgetIds, so the sweep can drop a verdict whose widget
+        // is gone even when no other key still names that id.
+        onBlobWrite()
+    }
+
+    fun clearWidgetPerfRecord(widgetId: Int) {
+        prefs.edit().remove("${KEY_WIDGET_PERF_PREFIX}$widgetId").apply()
+        onBlobWrite()
     }
 
     fun allStoredWidgetIds(): Set<Int> {
+        ifCurrent(cachedStoredWidgetIds)?.let { return it }
+        val generation = blobWriteGeneration.get()
         val ids = mutableSetOf<Int>()
         getTopWidgetIds().forEach { ids += it }
         getPopupWidgets().values.flatten().forEach { ids += it }
@@ -699,7 +908,9 @@ class PreferencesManager(context: Context) {
             key.removePrefix(KEY_WIDGET_GRID_PREFIX).toIntOrNull()?.let { ids += it }
             key.removePrefix(KEY_WIDGET_CUSTOM_SPAN_PREFIX).toIntOrNull()?.let { ids += it }
             key.removePrefix(KEY_WIDGET_CUSTOM_HEIGHT_PREFIX).toIntOrNull()?.let { ids += it }
+            key.removePrefix(KEY_WIDGET_PERF_PREFIX).toIntOrNull()?.let { ids += it }
         }
+        cachedStoredWidgetIds = rememberBlob(generation, ids)
         return ids
     }
 
@@ -707,17 +918,23 @@ class PreferencesManager(context: Context) {
         val stale = allStoredWidgetIds() - validIds
         if (stale.isEmpty()) return
         setTopWidgetIds(getTopWidgetIds().filterNot { it in stale })
-        val newPopup = getPopupWidgets()
+        val popupWidgets = getPopupWidgets()
+        val newPopup = popupWidgets
             .mapValues { (_, ids) -> ids.filterNot { it in stale } }
             .filterValues { it.isNotEmpty() }
-        val rawSet = newPopup.map { "${it.key}=${it.value.joinToString(",")}" }.toSet()
-        prefs.edit().putStringSet(KEY_POPUP_WIDGETS, rawSet).apply()
+        // Only rewrite the blob when a pop-up entry actually referenced a stale id; rewriting it
+        // unconditionally churns every app's popup state on each sweep.
+        if (newPopup != popupWidgets) {
+            writePopupWidgets(newPopup)
+        }
         val editor = prefs.edit()
         stale.forEach { id ->
             editor.remove("$KEY_WIDGET_GRID_PREFIX$id")
             editor.remove("$KEY_WIDGET_CUSTOM_SPAN_PREFIX$id")
             editor.remove("$KEY_WIDGET_CUSTOM_HEIGHT_PREFIX$id")
+            editor.remove("$KEY_WIDGET_PERF_PREFIX$id")
         }
         editor.apply()
+        onBlobWrite()
     }
 }

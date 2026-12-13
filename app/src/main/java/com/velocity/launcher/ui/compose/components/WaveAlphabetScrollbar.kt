@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +47,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -73,11 +73,30 @@ import com.velocity.launcher.ui.theme.AppLabelFontSize
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.collect
 
-val DEFAULT_ANCHOR_LETTERS: Set<String> = setOf("★", "A", "E", "I", "M", "Q", "U", "Z", "#", "🔍", "⚙")
-val ACTION_LETTERS: Set<String> = setOf("🔍", "⚙")
+private const val RAIL_FAVORITES_LETTER = "★"
+private const val RAIL_SEARCH_LETTER = "🔍"
+private const val RAIL_SETTINGS_LETTER = "⚙"
 
-const val STABLE_RAIL_SCALE = 1.0f
+val DEFAULT_ANCHOR_LETTERS: Set<String> = setOf(
+    RAIL_FAVORITES_LETTER, "A", "E", "I", "M", "Q", "U", "Z", "#",
+    RAIL_SEARCH_LETTER, RAIL_SETTINGS_LETTER
+)
+val ACTION_LETTERS: Set<String> = setOf(RAIL_SEARCH_LETTER, RAIL_SETTINGS_LETTER)
+
+/**
+ * Shown when the host list reports no letters at all. Hoisted so an empty alphabet does not rebuild
+ * the list on every recomposition.
+ */
+private val FALLBACK_RAIL_ALPHABET: List<String> = listOf(RAIL_FAVORITES_LETTER)
+
+/**
+ * Constant tint for the shadow pass of the search glyph. [ColorFilter] is a plain class, so building
+ * one inside the draw lambda allocated a wrapper plus a native filter on every redraw.
+ */
+private val SEARCH_ICON_SHADOW_FILTER = ColorFilter.tint(Color.Black)
+
 const val DEFAULT_VERTICAL_SPREAD_FACTOR = 0.20f
 val MIN_WAVE_DISPLACEMENT_DP: Dp = 64.dp
 const val MAX_WAVE_DISPLACEMENT_SCREEN_FRACTION = 0.5f
@@ -89,6 +108,15 @@ val FLOATING_BUBBLE_ICON_SIZE_DP: Dp = 18.dp
 
 const val DRAG_SPRING_ANGULAR_FREQUENCY = 75f
 const val DISPLACEMENT_SPRING_ANGULAR_FREQUENCY = 50f
+
+/**
+ * Rest thresholds for the drag springs. Below these the rail is sub-pixel displaced and moving
+ * slower than 4px per second, which is below what a 44dp rail can render, so the frame loop parks
+ * instead of writing two [Animatable]s per frame for a finger that has stopped moving.
+ */
+const val SPRING_REST_POSITION_EPSILON = 0.25f
+const val SPRING_REST_VELOCITY_EPSILON = 4f
+
 val SCROLLBAR_TOUCH_WIDTH_DP: Dp = 56.dp
 
 /**
@@ -98,9 +126,7 @@ val SCROLLBAR_TOUCH_WIDTH_DP: Dp = 56.dp
 class WaveRenderBuffer(val capacity: Int) {
     val centroids: FloatArray = FloatArray(capacity)
     val displacements: FloatArray = FloatArray(capacity)
-    val scales: FloatArray = FloatArray(capacity)
     val alphas: FloatArray = FloatArray(capacity)
-    val isBold: BooleanArray = BooleanArray(capacity)
     val isDot: BooleanArray = BooleanArray(capacity)
     val isActive: BooleanArray = BooleanArray(capacity)
 }
@@ -108,7 +134,18 @@ class WaveRenderBuffer(val capacity: Int) {
 class CriticalDampedSpringState(
     var position: Float = 0f,
     var velocity: Float = 0f
-)
+) {
+    /**
+     * True once the spring is within [SPRING_REST_POSITION_EPSILON] of [target] and its velocity is
+     * within [SPRING_REST_VELOCITY_EPSILON], i.e. stepping it again cannot move the rail by a
+     * visible amount. Query only: stepping is never short-circuited by this.
+     */
+    fun isAtRest(
+        target: Float,
+        positionEpsilon: Float = SPRING_REST_POSITION_EPSILON,
+        velocityEpsilon: Float = SPRING_REST_VELOCITY_EPSILON
+    ): Boolean = abs(position - target) <= positionEpsilon && abs(velocity) <= velocityEpsilon
+}
 
 /**
  * Layout and text measurement cache (OOP) to pre-measure glyphs and anchor flags.
@@ -130,54 +167,37 @@ class WaveAlphabetLayoutCache(
         letter in anchorLetters || index == 0 || index == alphabet.lastIndex
     }
 
-    val normalStyle: TextStyle
-    val anchorStyle: TextStyle
-    val boldStyle: TextStyle
+    /**
+     * Rail entries drawn as an icon instead of text. Precomputed so the per-glyph draw loop reads a
+     * flag instead of comparing every letter against a multi-byte glyph on each redraw.
+     */
+    val isSearchGlyph: BooleanArray = BooleanArray(size) { index ->
+        alphabet[index] == RAIL_SEARCH_LETTER
+    }
 
-    private val normalLayouts: Array<TextLayoutResult>
-    private val boldLayouts: Array<TextLayoutResult>
-    val dotLayout: TextLayoutResult
-
-    init {
-        val letterShadow = Shadow(
+    /**
+     * One shared style for every letter. [NORMAL_FONT_WEIGHT] and [ANCHOR_FONT_WEIGHT] are the same
+     * weight, so the previous normal, anchor and "bold" styles were byte-identical and the second
+     * ("bold") layout array re-measured every letter to produce a copy of the first one.
+     */
+    val letterStyle: TextStyle = TextStyle(
+        fontSize = baseFontSize,
+        fontWeight = NORMAL_FONT_WEIGHT,
+        textAlign = TextAlign.Center,
+        shadow = Shadow(
             color = Color.Black.copy(alpha = 0.65f),
             offset = Offset(0f, 2f),
             blurRadius = 4f
         )
-        normalStyle = TextStyle(
-            fontSize = baseFontSize,
-            fontWeight = NORMAL_FONT_WEIGHT,
-            textAlign = TextAlign.Center,
-            shadow = letterShadow
-        )
-        anchorStyle = TextStyle(
-            fontSize = baseFontSize,
-            fontWeight = ANCHOR_FONT_WEIGHT,
-            textAlign = TextAlign.Center,
-            shadow = letterShadow
-        )
-        boldStyle = TextStyle(
-            fontSize = baseFontSize,
-            fontWeight = NORMAL_FONT_WEIGHT,
-            textAlign = TextAlign.Center,
-            shadow = letterShadow
-        )
+    )
 
-        normalLayouts = Array(size) { i ->
-            val style = if (isAnchor[i]) anchorStyle else normalStyle
-            textMeasurer.measure(alphabet[i], style = style)
-        }
-
-        boldLayouts = Array(size) { i ->
-            textMeasurer.measure(alphabet[i], style = boldStyle)
-        }
-
-        dotLayout = textMeasurer.measure("•", style = normalStyle)
+    private val letterLayouts: Array<TextLayoutResult> = Array(size) { i ->
+        textMeasurer.measure(alphabet[i], style = letterStyle)
     }
 
-    fun getLayoutResult(index: Int, isBold: Boolean): TextLayoutResult {
-        return if (isBold) boldLayouts[index] else normalLayouts[index]
-    }
+    val dotLayout: TextLayoutResult = textMeasurer.measure("•", style = letterStyle)
+
+    fun getLayoutResult(index: Int): TextLayoutResult = letterLayouts[index]
 }
 
 /**
@@ -199,24 +219,6 @@ class HapticFeedbackManager(context: Context) {
         VibrationEffect.createOneShot(10, (255 * 0.20f).toInt().coerceIn(1, 255))
     } else null
 
-    private val clickEffect: VibrationEffect? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        VibrationEffect.createOneShot(15, (255 * 0.40f).toInt().coerceIn(1, 255))
-    } else null
-
-    private val heavyClickEffect: VibrationEffect? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        VibrationEffect.createOneShot(25, 255)
-    } else null
-
-    private val doubleClickEffect: VibrationEffect? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK)
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        VibrationEffect.createWaveform(longArrayOf(0, 12, 35, 12), intArrayOf(0, 115, 0, 115), -1)
-    } else null
-
     fun performHaptic(enabled: Boolean = true, effect: VibrationEffect?, fallbackDurationMs: Long = 10) {
         if (!enabled || vibrator == null || !vibrator.hasVibrator()) return
         try {
@@ -230,11 +232,6 @@ class HapticFeedbackManager(context: Context) {
     }
 
     fun performScrollTick(enabled: Boolean = true) = performHaptic(enabled, tickEffect, 10)
-    fun performSpringPop(enabled: Boolean = true) = performHaptic(enabled, clickEffect, 15)
-    fun performSnapTick(enabled: Boolean = true) = performHaptic(enabled, tickEffect, 8)
-    fun performLaunchHeavyBuzz(enabled: Boolean = true) = performHaptic(enabled, heavyClickEffect, 30)
-
-    fun performHapticFeedback(enabled: Boolean = true) = performScrollTick(enabled)
 }
 
 /**
@@ -270,10 +267,6 @@ object WavePhysicsEngine {
     fun calculateDisplacement(waveFactor: Float, maxDisplacementPx: Float, isRightSide: Boolean): Float {
         val sign = if (isRightSide) -1f else 1f
         return sign * maxDisplacementPx * waveFactor
-    }
-
-    fun calculateScale(waveFactor: Float = 0f, isActive: Boolean = false): Float {
-        return STABLE_RAIL_SCALE
     }
 
     fun calculateVerticalDisplacement(
@@ -480,9 +473,7 @@ object WavePhysicsEngine {
             buffer.isDot[i] = isDot
 
             buffer.alphas[i] = calculateAlpha(waveFactor, waveProgress, isActive, isDot)
-            buffer.scales[i] = calculateScale(waveFactor, isActive)
             buffer.displacements[i] = calculateDisplacement(waveFactor, maxDisplacementPx, isRightSide)
-            buffer.isBold[i] = isActive
         }
     }
 }
@@ -496,10 +487,11 @@ fun WaveAlphabetScrollbar(
     verticalAlignment: ScrollbarVerticalAlignment = ScrollbarVerticalAlignment.BOTTOM,
     hapticEnabled: Boolean,
     touchEnabled: Boolean = true,
+    onDraggingChange: (Boolean) -> Unit = {},
     onLetterSelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val effectiveAlphabet = if (alphabet.isNotEmpty()) alphabet else listOf("★")
+    val effectiveAlphabet = if (alphabet.isNotEmpty()) alphabet else FALLBACK_RAIL_ALPHABET
 
     val context = LocalContext.current
     val hapticManager = remember(context) { HapticFeedbackManager(context) }
@@ -517,17 +509,26 @@ fun WaveAlphabetScrollbar(
         }
         val targetScrollbarHeight = (22.dp * effectiveAlphabet.size).coerceIn(100.dp, maxScrollbarHeight)
 
+        // The rails used to nest a second BoxWithConstraints to read the viewport back. Both fill
+        // the same parent, so the outer constraints already carry it and the rail no longer runs
+        // inside a nested subcomposition.
+        val totalViewportWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
+        val totalViewportHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
+
         if (isLeft) {
             SingleSideWaveScrollbar(
                 alphabet = effectiveAlphabet,
                 currentLetters = currentLetters,
                 focusedLetter = focusedLetter,
                 targetScrollbarHeight = targetScrollbarHeight,
+                totalViewportWidthPx = totalViewportWidthPx,
+                totalViewportHeightPx = totalViewportHeightPx,
                 isRightSide = false,
                 verticalAlignment = verticalAlignment,
                 hapticEnabled = hapticEnabled,
                 touchEnabled = touchEnabled,
                 hapticManager = hapticManager,
+                onDraggingChange = onDraggingChange,
                 onLetterSelected = onLetterSelected,
                 modifier = Modifier.fillMaxSize()
             )
@@ -539,11 +540,14 @@ fun WaveAlphabetScrollbar(
                 currentLetters = currentLetters,
                 focusedLetter = focusedLetter,
                 targetScrollbarHeight = targetScrollbarHeight,
+                totalViewportWidthPx = totalViewportWidthPx,
+                totalViewportHeightPx = totalViewportHeightPx,
                 isRightSide = true,
                 verticalAlignment = verticalAlignment,
                 hapticEnabled = hapticEnabled,
                 touchEnabled = touchEnabled,
                 hapticManager = hapticManager,
+                onDraggingChange = onDraggingChange,
                 onLetterSelected = onLetterSelected,
                 modifier = Modifier.fillMaxSize()
             )
@@ -560,6 +564,7 @@ fun WaveAlphabetScrollbar(
     verticalAlignment: ScrollbarVerticalAlignment = ScrollbarVerticalAlignment.BOTTOM,
     hapticEnabled: Boolean,
     touchEnabled: Boolean = true,
+    onDraggingChange: (Boolean) -> Unit = {},
     onLetterSelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -571,6 +576,7 @@ fun WaveAlphabetScrollbar(
         verticalAlignment = verticalAlignment,
         hapticEnabled = hapticEnabled,
         touchEnabled = touchEnabled,
+        onDraggingChange = onDraggingChange,
         onLetterSelected = onLetterSelected,
         modifier = modifier
     )
@@ -582,11 +588,14 @@ private fun SingleSideWaveScrollbar(
     currentLetters: () -> Set<String>,
     focusedLetter: () -> String? = { null },
     targetScrollbarHeight: Dp,
+    totalViewportWidthPx: Float,
+    totalViewportHeightPx: Float,
     isRightSide: Boolean,
     verticalAlignment: ScrollbarVerticalAlignment,
     hapticEnabled: Boolean,
     touchEnabled: Boolean = true,
     hapticManager: HapticFeedbackManager,
+    onDraggingChange: (Boolean) -> Unit = {},
     onLetterSelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -597,34 +606,31 @@ private fun SingleSideWaveScrollbar(
     val density = LocalDensity.current
 
     val currentOnLetterSelected by rememberUpdatedState(onLetterSelected)
+    val currentOnDraggingChange by rememberUpdatedState(onDraggingChange)
     val currentHapticEnabled by rememberUpdatedState(hapticEnabled)
 
-    val focusedIndex = remember(alphabet) {
-        derivedStateOf {
-            val focused = focusedLetter()
-            val current = currentLetters()
-            if (focused != null) {
-                val idx = alphabet.indexOf(focused)
-                if (idx >= 0) idx else alphabet.indexOfFirst { it in current }
-            } else {
-                alphabet.indexOfFirst { it in current }
-            }
-        }
+    // Two independent derivations instead of one that read both. The fallback index walks the whole
+    // alphabet through the visible-letter set, and that set is rebuilt on every scroll frame, so the
+    // scan is only reached when no focused letter resolves and stays unobserved otherwise.
+    val focusedLetterIndex = remember(alphabet) {
+        derivedStateOf { focusedLetter()?.let { alphabet.indexOf(it) } ?: -1 }
+    }
+    val firstCurrentLetterIndex = remember(alphabet) {
+        derivedStateOf { alphabet.indexOfFirst { it in currentLetters() } }
+    }
+    val focusedIndex = if (focusedLetterIndex.value >= 0) {
+        focusedLetterIndex.value
+    } else {
+        firstCurrentLetterIndex.value
     }
 
     val activeLetter = if (isDragging && activeIndex in alphabet.indices) alphabet[activeIndex] else null
     var lastActiveLetter by remember { mutableStateOf("") }
     val letterToShow = activeLetter ?: lastActiveLetter
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier.fillMaxSize()
     ) {
-        val totalViewportWidthPx = with(density) { maxWidth.toPx() }
-        val totalViewportHeightPx = with(density) { maxHeight.toPx() }
-        val rootViewportSize = remember(totalViewportWidthPx, totalViewportHeightPx) {
-            Size(totalViewportWidthPx, totalViewportHeightPx)
-        }
-
         val targetScrollbarHeightPx = with(density) { targetScrollbarHeight.toPx() }
         val railWidthDp = 44.dp
         val railWidthPxInitial = with(density) { railWidthDp.toPx() }
@@ -667,7 +673,15 @@ private fun SingleSideWaveScrollbar(
         val animatedDisplacementPx = remember { Animatable(defaultDisplacementPx) }
         val animatedTouchY = remember { Animatable(0f) }
 
+        // The loop steps both springs only while they are outside their rest basin. It parks as soon as
+        // both settle and is woken by the pointer handler moving either target, so holding the rail
+        // still no longer writes two Animatables and invalidates the canvas, the bubble layer and
+        // three animateFloatAsState targets on every frame.
         LaunchedEffect(isDragging) {
+            // Reported from the effect rather than at the assignment sites: the drag flag is flipped
+            // from several branches of the pointer handler, and a launcher's idle gate needs to know
+            // the gesture is over, not when the release handler happens to run.
+            currentOnDraggingChange(isDragging)
             if (!isDragging) {
                 animatedDisplacementPx.animateTo(
                     targetValue = defaultDisplacementPx,
@@ -690,31 +704,44 @@ private fun SingleSideWaveScrollbar(
                 velocity = 0f
             )
             var previousFrameNanos = 0L
-            while (isActive) {
-                val frameNanos = withFrameNanos { it }
-                if (previousFrameNanos != 0L) {
-                    val dtSeconds = (frameNanos - previousFrameNanos) / 1_000_000_000f
-                    WavePhysicsEngine.stepCriticallyDampedSpring(
-                        state = springStateY,
-                        target = touchY,
-                        dtSeconds = dtSeconds,
-                        angularFrequency = DRAG_SPRING_ANGULAR_FREQUENCY
-                    )
-                    WavePhysicsEngine.stepCriticallyDampedSpring(
-                        state = springStateDisp,
-                        target = targetDisplacementPx,
-                        dtSeconds = dtSeconds,
-                        angularFrequency = DISPLACEMENT_SPRING_ANGULAR_FREQUENCY
-                    )
-                    animatedTouchY.snapTo(springStateY.position)
-                    animatedDisplacementPx.snapTo(springStateDisp.position)
+            var settledTouch = false
+            var settledDisplacement = false
+
+            snapshotFlow { touchY to targetDisplacementPx }
+                .collect { (targetTouchY, targetDisplacement) ->
+                    // A newly reported target invalidates the rest decision and the frame clock:
+                    // resuming from a long park must not be charged the elapsed wall time.
+                    settledTouch = false
+                    settledDisplacement = false
+                    previousFrameNanos = 0L
+                    while (isActive && !(settledTouch && settledDisplacement)) {
+                        val frameNanos = withFrameNanos { it }
+                        if (previousFrameNanos != 0L) {
+                            val dtSeconds = (frameNanos - previousFrameNanos) / 1_000_000_000f
+                            WavePhysicsEngine.stepCriticallyDampedSpring(
+                                state = springStateY,
+                                target = targetTouchY,
+                                dtSeconds = dtSeconds,
+                                angularFrequency = DRAG_SPRING_ANGULAR_FREQUENCY
+                            )
+                            WavePhysicsEngine.stepCriticallyDampedSpring(
+                                state = springStateDisp,
+                                target = targetDisplacement,
+                                dtSeconds = dtSeconds,
+                                angularFrequency = DISPLACEMENT_SPRING_ANGULAR_FREQUENCY
+                            )
+                            animatedTouchY.snapTo(springStateY.position)
+                            animatedDisplacementPx.snapTo(springStateDisp.position)
+                            settledTouch = springStateY.isAtRest(targetTouchY)
+                            settledDisplacement = springStateDisp.isAtRest(targetDisplacement)
+                        }
+                        previousFrameNanos = frameNanos
+                    }
                 }
-                previousFrameNanos = frameNanos
-            }
         }
 
-        LaunchedEffect(focusedIndex.value, isDragging, itemHeightPx) {
-            val targetIdx = focusedIndex.value
+        LaunchedEffect(focusedIndex, isDragging, itemHeightPx) {
+            val targetIdx = focusedIndex
             if (!isDragging && targetIdx >= 0 && itemHeightPx > 0f) {
                 animatedTouchY.snapTo((targetIdx + 0.5f) * itemHeightPx)
             }
@@ -729,7 +756,9 @@ private fun SingleSideWaveScrollbar(
             label = "waveProgress"
         )
 
-        val textMeasurer = rememberTextMeasurer()
+        // One cache entry per rail glyph plus the compact dot: the default internal cache holds far fewer
+        // slots than the back-to-back burst this cache measures, so it thrashed and reused nothing.
+        val textMeasurer = rememberTextMeasurer(cacheSize = alphabet.size + 1)
         val layoutCache = remember(alphabet, baseFontSize, textMeasurer) {
             WaveAlphabetLayoutCache(
                 alphabet = alphabet,
@@ -746,6 +775,8 @@ private fun SingleSideWaveScrollbar(
         val primaryColor = MaterialTheme.colorScheme.primary
         val defaultTextColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.95f)
         val searchPainter = rememberVectorPainter(Icons.Default.Search)
+        val activeGlyphFilter = remember(primaryColor) { ColorFilter.tint(primaryColor) }
+        val inactiveGlyphFilter = remember(defaultTextColor) { ColorFilter.tint(defaultTextColor) }
 
         val bubbleSizeDp = FLOATING_BUBBLE_SIZE_DP
         val bubbleSizePx = with(density) { bubbleSizeDp.toPx() }
@@ -814,63 +845,59 @@ private fun SingleSideWaveScrollbar(
                     for (i in 0 until alphabet.size) {
                         val centerY = renderBuffer.centroids[i]
                         val displacement = renderBuffer.displacements[i]
-                        val scale = renderBuffer.scales[i]
                         val alpha = renderBuffer.alphas[i]
                         val isDot = renderBuffer.isDot[i]
-                        val isBold = renderBuffer.isBold[i]
                         val isActive = renderBuffer.isActive[i]
 
                         val color = if (isActive) primaryColor else defaultTextColor
                         val letterCenterX = defaultCenterX + displacement
                         val letterCenterY = centerY
 
-                        scale(
-                            scale = scale,
-                            pivot = Offset(letterCenterX, letterCenterY)
-                        ) {
-                            if (alphabet[i] == "🔍") {
-                                val iconSize = baseFontSize.toPx() * 1.15f
-                                val topLeftX = letterCenterX - iconSize / 2f
-                                val topLeftY = letterCenterY - iconSize / 2f
-                                // Shadow pass
-                                translate(left = topLeftX, top = topLeftY + 2f) {
-                                    with(searchPainter) {
-                                        draw(
-                                            size = Size(iconSize, iconSize),
-                                            alpha = alpha * 0.65f,
-                                            colorFilter = ColorFilter.tint(Color.Black)
-                                        )
-                                    }
+                        // No per-glyph transform: the rail scale is fixed at one, so a save, two
+                        // translates, a scale and a restore per glyph only produced an identity
+                        // matrix and broke paragraph batching.
+                        if (layoutCache.isSearchGlyph[i]) {
+                            val iconSize = baseFontSize.toPx() * 1.15f
+                            val topLeftX = letterCenterX - iconSize / 2f
+                            val topLeftY = letterCenterY - iconSize / 2f
+                            // Shadow pass
+                            translate(left = topLeftX, top = topLeftY + 2f) {
+                                with(searchPainter) {
+                                    draw(
+                                        size = Size(iconSize, iconSize),
+                                        alpha = alpha * 0.65f,
+                                        colorFilter = SEARCH_ICON_SHADOW_FILTER
+                                    )
                                 }
-                                // Main icon pass
-                                translate(left = topLeftX, top = topLeftY) {
-                                    with(searchPainter) {
-                                        draw(
-                                            size = Size(iconSize, iconSize),
-                                            alpha = alpha,
-                                            colorFilter = ColorFilter.tint(color)
-                                        )
-                                    }
-                                }
-                            } else {
-                                val layoutResult = if (isDot) {
-                                    layoutCache.dotLayout
-                                } else {
-                                    layoutCache.getLayoutResult(i, isBold)
-                                }
-
-                                val textWidth = layoutResult.size.width
-                                val textHeight = layoutResult.size.height
-                                val topLeftX = letterCenterX - textWidth / 2f
-                                val topLeftY = letterCenterY - textHeight / 2f
-
-                                drawText(
-                                    textLayoutResult = layoutResult,
-                                    topLeft = Offset(topLeftX, topLeftY),
-                                    color = color,
-                                    alpha = alpha
-                                )
                             }
+                            // Main icon pass
+                            translate(left = topLeftX, top = topLeftY) {
+                                with(searchPainter) {
+                                    draw(
+                                        size = Size(iconSize, iconSize),
+                                        alpha = alpha,
+                                        colorFilter = if (isActive) activeGlyphFilter else inactiveGlyphFilter
+                                    )
+                                }
+                            }
+                        } else {
+                            val layoutResult = if (isDot) {
+                                layoutCache.dotLayout
+                            } else {
+                                layoutCache.getLayoutResult(i)
+                            }
+
+                            val textWidth = layoutResult.size.width
+                            val textHeight = layoutResult.size.height
+                            val topLeftX = letterCenterX - textWidth / 2f
+                            val topLeftY = letterCenterY - textHeight / 2f
+
+                            drawText(
+                                textLayoutResult = layoutResult,
+                                topLeft = Offset(topLeftX, topLeftY),
+                                color = color,
+                                alpha = alpha
+                            )
                         }
                     }
                 }
@@ -1032,14 +1059,14 @@ private fun SingleSideWaveScrollbar(
                     tonalElevation = 6.dp
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        if (letterToShow == "⚙") {
+                        if (letterToShow == RAIL_SETTINGS_LETTER) {
                             Icon(
                                 imageVector = Icons.Default.Settings,
                                 contentDescription = "Settings",
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(bubbleIconSizeDp)
                             )
-                        } else if (letterToShow == "🔍") {
+                        } else if (letterToShow == RAIL_SEARCH_LETTER) {
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = "Search",

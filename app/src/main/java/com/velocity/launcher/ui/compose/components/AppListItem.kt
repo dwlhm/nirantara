@@ -3,7 +3,7 @@ package com.velocity.launcher.ui.compose.components
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,13 +24,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,10 +52,16 @@ import com.velocity.launcher.data.AppModel
 import com.velocity.launcher.data.WidgetGridPlacement
 import com.velocity.launcher.ui.theme.AppLabelFontSize
 import com.velocity.launcher.ui.theme.SoftTextShadow
-import kotlinx.coroutines.coroutineScope
+import com.velocity.launcher.ui.theme.shadowedTextStyle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+
+private val FAVORITE_STAR_TINT = Color(0xFFFFD700).copy(alpha = 0.7f)
+private val SWIPE_HIGHLIGHT_CORNER_RADIUS_DP = 12.dp
 
 @Composable
 fun AppListItem(
@@ -80,16 +87,24 @@ fun AppListItem(
     appWidgetManager: AppWidgetManager? = null,
     hasNotification: Boolean = false
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    val offsetX = remember { Animatable(0f) }
+    // A plain float state rather than an Animatable: the gesture body runs inside
+    // AwaitPointerEventScope, which is @RestrictsSuspension and only permits awaiting pointer events,
+    // so an Animatable.snapTo had to be escaped with a coroutine per pointer move (up to 120/s while
+    // swiping). Writing a float state is not a suspension point, so the moves are direct writes.
+    var offsetX by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { 72.dp.toPx() }
+    // drawBehind re-runs on every pointer move, so the corner radius and its density conversion are
+    // resolved once instead of per drawBehind frame.
+    val swipeHighlightCornerRadius = remember(density) {
+        with(density) { CornerRadius(SWIPE_HIGHLIGHT_CORNER_RADIUS_DP.toPx(), SWIPE_HIGHLIGHT_CORNER_RADIUS_DP.toPx()) }
+    }
 
     val currentOnClick = rememberUpdatedState(onClick)
     val currentOnSwipeRight = rememberUpdatedState(onSwipeRight)
     val currentOnSwipeLeftOrLongPress = rememberUpdatedState(onSwipeLeftOrLongPress)
 
-    val iconBitmap = remember(app.id) { getIconBitmap(app) }
+    val iconBitmap = rememberAppIconBitmap(app, getIconBitmap(app))
     val primaryContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
     val errorContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
 
@@ -100,9 +115,19 @@ fun AppListItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 2.dp)
+                // PointerInputScope deliberately does not expose CoroutineScope, so the gesture's
+                // child jobs are launched from a scope derived from this block's own job. That job is
+                // cancelled when the pointerInput node resets or the row recycles out of the
+                // LazyColumn, whereas rememberCoroutineScope only dies when the row leaves
+                // composition, which let a long press or a settle outlive its gesture.
                 .pointerInput(app.id) {
-                    coroutineScope {
+                    val gestureScope = CoroutineScope(currentCoroutineContext())
+                    var settleJob: Job? = null
+                    try {
                         awaitEachGesture {
+                            // A new gesture supersedes any settle still running on this row.
+                            settleJob?.cancel()
+                            settleJob = null
                             val down = awaitFirstDown(requireUnconsumed = false)
                             val downId = down.id
                             var isDrag = false
@@ -112,7 +137,7 @@ fun AppListItem(
                             var totalDeltaY = 0f
                             var longPressFired = false
 
-                            val longPressJob = launch {
+                            val longPressJob = gestureScope.launch {
                                 delay(viewConfiguration.longPressTimeoutMillis)
                                 if (!isDrag && !isCancelled) {
                                     longPressFired = true
@@ -163,23 +188,28 @@ fun AppListItem(
 
                                     if (isDrag) {
                                         current.consume()
-                                        val newOffset = (offsetX.value + dragAmountX).coerceIn(
+                                        val newOffset = (offsetX + dragAmountX).coerceIn(
                                             -swipeThresholdPx * 1.5f,
                                             swipeThresholdPx * 1.5f
                                         )
-                                        coroutineScope.launch {
-                                            offsetX.snapTo(newOffset)
-                                        }
+                                        offsetX = newOffset
                                     }
                                 }
                             } finally {
                                 longPressJob.cancel()
                             }
 
-                            val finalOffset = offsetX.value
+                            val finalOffset = offsetX
                             if (isDrag) {
-                                coroutineScope.launch {
-                                    offsetX.animateTo(0f, spring())
+                                // One launch per gesture, owned by this gesture's job so the settle cannot
+                                // outlive it, and started before the callback so the swipe action still
+                                // fires without waiting on the animation.
+                                settleJob = gestureScope.launch {
+                                    animate(
+                                        initialValue = finalOffset,
+                                        targetValue = 0f,
+                                        animationSpec = spring()
+                                    ) { value, _ -> offsetX = value }
                                 }
                                 if (finalOffset > swipeThresholdPx) {
                                     currentOnSwipeRight.value()
@@ -197,17 +227,22 @@ fun AppListItem(
                                 }
                             }
                         }
+                    } finally {
+                        // Cancellation lands here when the node is torn down mid-swipe; release the
+                        // translation so a reused row does not inherit a stranded offset.
+                        settleJob?.cancel()
+                        offsetX = 0f
                     }
                 }
         ) {
             Row(
                 modifier = Modifier
                     .graphicsLayer {
-                        translationX = offsetX.value
+                        translationX = offsetX
                     }
                     .fillMaxWidth()
                     .drawBehind {
-                        val currentOffset = offsetX.value
+                        val currentOffset = offsetX
                         val color = when {
                             currentOffset > 10f -> primaryContainerColor
                             currentOffset < -10f -> errorContainerColor
@@ -216,7 +251,7 @@ fun AppListItem(
                         if (color != Color.Transparent) {
                             drawRoundRect(
                                 color = color,
-                                cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+                                cornerRadius = swipeHighlightCornerRadius
                             )
                         }
                     }
@@ -260,7 +295,7 @@ fun AppListItem(
                 // App Label
                 Text(
                     text = app.label,
-                    style = LocalTextStyle.current.copy(shadow = SoftTextShadow),
+                    style = shadowedTextStyle(SoftTextShadow),
                     color = MaterialTheme.colorScheme.onBackground,
                     fontSize = AppLabelFontSize,
                     fontWeight = if (isFavoriteItem) FontWeight.SemiBold else FontWeight.Normal,
@@ -296,7 +331,7 @@ fun AppListItem(
                     Icon(
                         imageVector = Icons.Default.Star,
                         contentDescription = "Favorite",
-                        tint = Color(0xFFFFD700).copy(alpha = 0.7f),
+                        tint = FAVORITE_STAR_TINT,
                         modifier = Modifier.size(14.dp)
                     )
                 }

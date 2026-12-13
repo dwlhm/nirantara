@@ -9,14 +9,40 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModelProvider
+import com.velocity.launcher.data.BackgroundType
+import com.velocity.launcher.data.ColorTone
+import com.velocity.launcher.data.ThemeMode
 import com.velocity.launcher.ui.compose.LauncherScreen
+import com.velocity.launcher.ui.compose.LauncherState
 import com.velocity.launcher.ui.compose.LauncherViewModel
 import com.velocity.launcher.ui.theme.NirantaraTheme
 import com.velocity.launcher.ui.widget.ScrollAwareAppWidgetHost
+import com.velocity.launcher.ui.widget.WidgetIdlePausers
+
+/**
+ * The slice of [LauncherState] that [NirantaraTheme] consumes. Reading the whole state here made
+ * every emission reach the theme call, so unrelated changes (battery level, scroll position, search
+ * results) rebuilt the color scheme and invalidated every `MaterialTheme.colorScheme` consumer.
+ * Projecting these fields into an immutable holder lets [derivedStateOf] skip emissions that leave
+ * them untouched. The argb conversions live in the same projection, so they only run when a theme
+ * field actually changes.
+ */
+@Immutable
+private data class LauncherThemeState(
+    val backgroundType: BackgroundType,
+    val colorTone: ColorTone,
+    val themeMode: ThemeMode,
+    val adaptiveAccentColor: Int?,
+    val solidBackgroundColor: Int,
+    val solidAccentColor: Int
+)
 
 class MainActivity : ComponentActivity() {
 
@@ -66,13 +92,25 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val state by viewModel.state.collectAsState()
+            val themeState by remember {
+                derivedStateOf {
+                    LauncherThemeState(
+                        backgroundType = state.backgroundType,
+                        colorTone = state.colorTone,
+                        themeMode = state.themeMode,
+                        adaptiveAccentColor = state.adaptiveAccentColor?.toArgb(),
+                        solidBackgroundColor = state.solidBackgroundColor.toArgb(),
+                        solidAccentColor = state.solidAccentColor.toArgb()
+                    )
+                }
+            }
             NirantaraTheme(
-                backgroundType = state.backgroundType,
-                colorTone = state.colorTone,
-                themeMode = state.themeMode,
-                adaptiveAccentColor = state.adaptiveAccentColor?.toArgb(),
-                solidBackgroundColor = state.solidBackgroundColor.toArgb(),
-                solidAccentColor = state.solidAccentColor.toArgb()
+                backgroundType = themeState.backgroundType,
+                colorTone = themeState.colorTone,
+                themeMode = themeState.themeMode,
+                adaptiveAccentColor = themeState.adaptiveAccentColor,
+                solidBackgroundColor = themeState.solidBackgroundColor,
+                solidAccentColor = themeState.solidAccentColor
             ) {
                 LauncherScreen(
                     viewModel = viewModel,
@@ -117,11 +155,21 @@ class MainActivity : ComponentActivity() {
         viewModel.loadApps()
         viewModel.cleanupOrphanedWidgets()
         viewModel.refreshNotificationAccess()
+        // Coming back from another app, the widgets this Activity hid while it was idle have to be
+        // back on screen before the user can tap one, and the launcher needs a moment of quiet
+        // before it is allowed to hide them again.
+        WidgetIdlePausers.current()?.onResumedFromBackground()
     }
 
     override fun onStop() {
         super.onStop()
         appWidgetHost.stopListening()
+    }
+
+    override fun onDestroy() {
+        // Also drops the touch listener installed on the decor view and restores every paused widget.
+        WidgetIdlePausers.current()?.release()
+        super.onDestroy()
     }
 }
 

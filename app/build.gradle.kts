@@ -17,6 +17,12 @@ android {
     }
 
     buildTypes {
+        // Explicitly declared so the debug variant ships the same applicationId as
+        // release, letting a debug APK replace a release install in place. Note
+        // that an upgrade still fails if the two were signed with different keys.
+        debug {
+            applicationIdSuffix = null
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -38,6 +44,9 @@ android {
     buildFeatures {
         compose = true
         viewBinding = true
+        // Generates BuildConfig so the debug source set can assert BuildConfig.DEBUG
+        // from its auto-initialization provider.
+        buildConfig = true
     }
 
     testOptions {

@@ -2,7 +2,6 @@ package com.velocity.launcher
 
 import android.os.UserHandle
 import com.velocity.launcher.data.AppModel
-import com.velocity.launcher.data.BatteryState
 import com.velocity.launcher.ui.compose.AppAlphabetSection
 import com.velocity.launcher.ui.compose.LauncherListItem
 import com.velocity.launcher.ui.compose.buildLauncherListItems
@@ -39,7 +38,6 @@ class LauncherListItemsTest {
         sections: List<AppAlphabetSection> = emptyList(),
         activeEditingContainerKey: String? = null
     ): List<LauncherListItem> = buildLauncherListItems(
-        batteryState = BatteryState(),
         favoriteApps = favorites,
         alphabetSections = sections,
         activeEditingContainerKey = activeEditingContainerKey,

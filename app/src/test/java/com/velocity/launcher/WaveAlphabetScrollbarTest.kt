@@ -1,6 +1,8 @@
 package com.velocity.launcher
 
 import com.velocity.launcher.ui.compose.components.WaveAlphabetLayoutCache
+import com.velocity.launcher.ui.compose.components.SPRING_REST_POSITION_EPSILON
+import com.velocity.launcher.ui.compose.components.SPRING_REST_VELOCITY_EPSILON
 import com.velocity.launcher.ui.compose.components.WavePhysicsEngine
 import com.velocity.launcher.ui.compose.components.WaveRenderBuffer
 import com.velocity.launcher.ui.compose.components.CriticalDampedSpringState
@@ -89,6 +91,41 @@ class WaveAlphabetScrollbarTest {
     }
 
     @Test
+    fun testCriticalDampedSpring_isAtRestOnlyInsideTheDocumentedEpsilon() {
+        val target = 100f
+        val atRest = CriticalDampedSpringState(position = target, velocity = 0f)
+        assertTrue("A spring already on its target is at rest", atRest.isAtRest(target))
+
+        val drifted = CriticalDampedSpringState(
+            position = target + SPRING_REST_POSITION_EPSILON * 2f,
+            velocity = 0f
+        )
+        assertFalse("Past the position epsilon the spring must keep stepping", drifted.isAtRest(target))
+
+        val moving = CriticalDampedSpringState(
+            position = target,
+            velocity = SPRING_REST_VELOCITY_EPSILON * 2f
+        )
+        assertFalse("Past the velocity epsilon the spring must keep stepping", moving.isAtRest(target))
+
+        // Stepping with the drag frequency until the documented thresholds are crossed must park the
+        // rail instead of spinning: this is the condition the frame loop waits on.
+        val state = CriticalDampedSpringState(position = 0f, velocity = 0f)
+        var framesToRest = 0
+        while (!state.isAtRest(target) && framesToRest < 600) {
+            WavePhysicsEngine.stepCriticallyDampedSpring(
+                state = state,
+                target = target,
+                dtSeconds = 1f / 60f,
+                angularFrequency = DRAG_SPRING_ANGULAR_FREQUENCY
+            )
+            framesToRest++
+        }
+        assertTrue("The drag spring must reach rest, took $framesToRest frames", framesToRest < 600)
+        assertTrue("The drag spring should park quickly, took $framesToRest frames", framesToRest <= 30)
+    }
+
+    @Test
     fun testGaussianFactor_atCenter_returnsOne() {
         val factor = WavePhysicsEngine.calculateGaussianFactor(distance = 0f, sigma = 130f)
         assertEquals(1.0f, factor, delta)
@@ -154,23 +191,6 @@ class WaveAlphabetScrollbarTest {
         )
         // Left side moves inwards to the right (positive X)
         assertEquals(52f, displacementLeft, delta)
-    }
-
-    @Test
-    fun testScaleCalculation_alwaysStableScale() {
-        // Stable 1.0f scale across all states so letters on rail do not balloon or expand
-        val scaleRestInactive = WavePhysicsEngine.calculateScale(waveFactor = 0f, isActive = false)
-        assertEquals(1.0f, scaleRestInactive, delta)
-
-        val scaleRestActive = WavePhysicsEngine.calculateScale(waveFactor = 0f, isActive = true)
-        assertEquals(1.0f, scaleRestActive, delta)
-
-        // At peak wave
-        val scalePeakInactive = WavePhysicsEngine.calculateScale(waveFactor = 1.0f, isActive = false)
-        assertEquals(1.0f, scalePeakInactive, delta)
-
-        val scalePeakActive = WavePhysicsEngine.calculateScale(waveFactor = 1.0f, isActive = true)
-        assertEquals(1.0f, scalePeakActive, delta)
     }
 
     @Test
@@ -356,12 +376,11 @@ class WaveAlphabetScrollbarTest {
             activeIndex = 0
         )
 
-        // Index 0: active and at peak (scale remains stable 1.0f, isBold true because active)
+        // Index 0: active and at peak (isActive true because it is the touched index)
         assertEquals(10f, buffer.centroids[0], delta)
         assertEquals(-30f, buffer.displacements[0], delta) // Right side: negative displacement
-        assertEquals(1.0f, buffer.scales[0], delta)
         assertEquals(1.0f, buffer.alphas[0], delta)
-        assertTrue(buffer.isBold[0])
+        assertTrue(buffer.isActive[0])
         assertFalse(buffer.isDot[0]) // Active is never dot
 
         // Centroids for remaining items: gentle vertical spreading pushes items away from touchY
@@ -369,15 +388,13 @@ class WaveAlphabetScrollbarTest {
         val expectedSpread1 = WavePhysicsEngine.calculateVerticalDisplacement(20f, waveFactor1, itemHeightPx * 0.20f)
         assertEquals(30f + expectedSpread1, buffer.centroids[1], delta)
         assertTrue("Neighboring item should be repelled downwards away from touched index 0", buffer.centroids[1] > 30f)
-        assertEquals(1.0f, buffer.scales[1], delta)
-        assertFalse("waveFactor alone should not force bold on inactive items", buffer.isBold[1])
+        assertFalse("waveFactor alone should not activate inactive items", buffer.isActive[1])
 
         // Far index 4 (dist = 80px = 2 sigma)
         val expectedWaveFactor4 = exp(-2.0f)
         assertEquals(-30f * expectedWaveFactor4, buffer.displacements[4], delta)
-        assertEquals(1.0f, buffer.scales[4], delta)
         assertFalse(buffer.isDot[4]) // Anchor is never dot
-        assertFalse(buffer.isBold[4])
+        assertFalse(buffer.isActive[4])
     }
 
     @Test
@@ -543,12 +560,7 @@ class WaveAlphabetScrollbarTest {
         assertTrue(buffer.isActive[2]) // "B"
         assertFalse(buffer.isActive[3]) // "C"
 
-        // Active items have stable scale 1.0f and alpha 1.0f at rest
-        assertEquals(1.0f, buffer.scales[0], delta)
-        assertEquals(1.0f, buffer.scales[1], delta)
-        assertEquals(1.0f, buffer.scales[2], delta)
-        assertEquals(1.0f, buffer.scales[3], delta)
-
+        // Active items keep full alpha at rest, inactive ones sit at the resting alpha
         assertEquals(1.0f, buffer.alphas[0], delta)
         assertEquals(0.90f, buffer.alphas[1], delta)
         assertEquals(1.0f, buffer.alphas[2], delta)
@@ -980,7 +992,7 @@ class WaveAlphabetScrollbarTest {
     }
 
     @Test
-    fun testComputeTransforms_waveFactorDoesNotForceBold() {
+    fun testComputeTransforms_waveFactorDoesNotForceActive() {
         val alphabetSize = 3
         val buffer = WaveRenderBuffer(alphabetSize)
         val isAnchor = booleanArrayOf(true, true, true)
@@ -999,9 +1011,9 @@ class WaveAlphabetScrollbarTest {
             activeIndex = -1 // No item active
         )
 
-        // Index 0 has waveFactor = 1.0f (> 0.25f), but isBold must be FALSE because it's not active
-        assertFalse("waveFactor >= 0.25f must NOT force isBold", buffer.isBold[0])
-        assertFalse("waveFactor on item 1 must NOT force isBold", buffer.isBold[1])
+        // Index 0 has waveFactor = 1.0f (> 0.25f), but isActive must be FALSE because nothing is targeted
+        assertFalse("waveFactor >= 0.25f must NOT force isActive", buffer.isActive[0])
+        assertFalse("waveFactor on item 1 must NOT force isActive", buffer.isActive[1])
     }
 
     @Test

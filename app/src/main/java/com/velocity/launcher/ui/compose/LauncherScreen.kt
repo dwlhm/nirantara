@@ -34,13 +34,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +52,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -60,6 +63,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -72,6 +77,7 @@ import com.velocity.launcher.R
 import com.velocity.launcher.data.AppModel
 import com.velocity.launcher.data.BackgroundType
 import com.velocity.launcher.data.ColorTone
+import com.velocity.launcher.data.PreferencesManager
 import com.velocity.launcher.data.ScrollbarPosition
 import com.velocity.launcher.data.ThemeMode
 import com.velocity.launcher.data.TopSpacingMode
@@ -87,8 +93,17 @@ import com.velocity.launcher.ui.compose.components.WavePhysicsEngine
 import com.velocity.launcher.ui.compose.components.WidgetFlowGrid
 import com.velocity.launcher.ui.compose.components.WidgetPickerDialog
 import com.velocity.launcher.ui.compose.components.WidgetPickerSize
+import com.velocity.launcher.ui.theme.ClockTextShadow
+import com.velocity.launcher.ui.theme.shadowedTextStyle
 import com.velocity.launcher.ui.theme.SoftTextShadow
+import com.velocity.launcher.ui.widget.WidgetIdleGate
+import com.velocity.launcher.ui.widget.WidgetIdlePauser
+import com.velocity.launcher.ui.widget.WidgetIdlePausers
 import com.velocity.launcher.ui.widget.WidgetViewCache
+import com.velocity.launcher.ui.widget.obtainWidgetIdlePauser
+import com.velocity.launcher.util.PerfOverlayDelegate
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 private data class PendingWidgetConfig(
@@ -98,6 +113,22 @@ private data class PendingWidgetConfig(
     val isNew: Boolean = true,
     val size: WidgetPickerSize? = null
 )
+
+/** Container key used by the in-situ widget editor for one app's pop-up widget row. */
+private const val ACTIVE_EDITING_APP_PREFIX = "app_"
+
+private val APP_LIST_BASE_PADDING = 4.dp
+private val APP_LIST_SCROLLBAR_GUTTER = 40.dp
+private val APP_LIST_TOP_PADDING = 8.dp
+private val APP_LIST_BOTTOM_PADDING = 16.dp
+
+// Scrim tints are fixed per color tone, so building them here keeps a Color allocation out of every
+// recomposition of the root.
+private val DarkToneScrim = Color.Black.copy(alpha = 0.45f)
+private val LightToneScrim = Color.White.copy(alpha = 0.60f)
+private val AdaptiveToneScrim = Color.Black.copy(alpha = 0.35f)
+private val AdaptiveToneScrimWithoutWallpaper = Color.Black.copy(alpha = 0.20f)
+private val FavoriteStarTint = Color(0xFFFFD700).copy(alpha = 0.85f)
 
 @Composable
 fun LauncherScreen(
@@ -120,9 +151,11 @@ fun LauncherScreen(
         }
     }
 
-    val listItems = remember(state.batteryState, state.favoriteApps, state.alphabetSections, state.activeEditingContainerKey, versionName) {
+    // batteryState is deliberately absent from this key: it changes on every battery broadcast, and
+    // rebuilding the list for it would allocate one item per app and re-run every visible row. The
+    // header item below is a placeholder, and the header is given the live battery state directly.
+    val listItems = remember(state.favoriteApps, state.alphabetSections, state.activeEditingContainerKey, versionName) {
         buildLauncherListItems(
-            batteryState = state.batteryState,
             favoriteApps = state.favoriteApps,
             alphabetSections = state.alphabetSections,
             activeEditingContainerKey = state.activeEditingContainerKey,
@@ -131,6 +164,57 @@ fun LauncherScreen(
     }
 
     val widgetViewCache = remember { WidgetViewCache() }
+
+    // Widget idle pausing. The pauser is owned by the Activity (the host views it pauses are cached
+    // with that Activity's Context and its resume listener hangs off that Activity's window), and it
+    // is also published in WidgetIdlePausers so the widget host and the view cache can reach it
+    // without threading it through every widget call site.
+    val widgetPerfPreferences = remember(context) { PreferencesManager(context) }
+    remember(context, widgetPerfPreferences) {
+        obtainWidgetIdlePauser(context, widgetPerfPreferences)
+    }
+    val onWaveDraggingChange: (Boolean) -> Unit = remember {
+        { dragging -> WidgetIdlePausers.current()?.setWaveDragging(dragging) }
+    }
+
+    // Anything modal hides the list anyway, so there is nothing to gain by pausing widgets behind
+    // it - and a sheet that is animating in is exactly when a hidden row would be noticed.
+    val blockingUi = state.isSearchOpen ||
+        state.isSettingsOpen ||
+        state.isHiddenAppsOpen ||
+        state.isWidgetPickerOpen ||
+        state.activeBottomSheetApp != null ||
+        state.activePopupApp != null ||
+        state.activeEditingContainerKey != null
+    LaunchedEffect(blockingUi) {
+        WidgetIdlePausers.current()?.setBlockingUi(blockingUi)
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }
+            .collect { scrolling ->
+                val pauser = WidgetIdlePausers.current() ?: return@collect
+                pauser.setScrollActive(scrolling)
+                if (!scrolling) return@collect
+                // The fling outlives the finger, so the countdown must not start until the list
+                // itself reports that it has stopped moving.
+                while (listState.isScrollInProgress) {
+                    pauser.notePointerActivity()
+                    delay(WidgetIdleGate.RECHECK_INTERVAL_MS)
+                }
+                pauser.setScrollActive(false)
+            }
+    }
+
+    ViewportTracker(listState, listItems, state.topWidgetIds)
+
+    // Debug-only performance overlay. The delegate is consulted once for the whole
+    // composition and is null in release builds, so both uses below collapse to a
+    // single null check and an unmodified root modifier.
+    val perfOverlay = remember { PerfOverlayDelegate.api }
+    val perfOverlayToggleModifier = remember(perfOverlay) {
+        perfOverlay?.toggleGestureModifier() ?: Modifier
+    }
 
     val screenHeight = configuration.screenHeightDp.dp
     val focalOffsetDp = (screenHeight * 0.35f).coerceIn(160.dp, 320.dp)
@@ -152,12 +236,31 @@ fun LauncherScreen(
         viewModel.setActiveEditingContainer(null)
     }
 
-    val topSpacerHeight = when (state.topSpacingMode) {
-        TopSpacingMode.NORMAL -> (screenHeight * 0.22f).coerceIn(120.dp, 200.dp)
-        TopSpacingMode.LARGE -> (screenHeight * 0.32f).coerceIn(180.dp, 300.dp)
-        TopSpacingMode.COMPACT -> (screenHeight * 0.10f).coerceIn(50.dp, 100.dp)
-        TopSpacingMode.NONE -> 0.dp
+    // Derived once per configuration and spacing mode instead of on every recomposition: the modal
+    // sheet and the search sheet are composed above the list and would otherwise be rebuilt too.
+    val topSpacerHeight = remember(screenHeight, state.topSpacingMode) {
+        when (state.topSpacingMode) {
+            TopSpacingMode.NORMAL -> (screenHeight * 0.22f).coerceIn(120.dp, 200.dp)
+            TopSpacingMode.LARGE -> (screenHeight * 0.32f).coerceIn(180.dp, 300.dp)
+            TopSpacingMode.COMPACT -> (screenHeight * 0.10f).coerceIn(50.dp, 100.dp)
+            TopSpacingMode.NONE -> 0.dp
+        }
     }
+
+    val listContentPadding = remember(state.scrollbarPosition) {
+        PaddingValues(
+            start = if (state.scrollbarPosition == ScrollbarPosition.LEFT ||
+                state.scrollbarPosition == ScrollbarPosition.BOTH
+            ) APP_LIST_SCROLLBAR_GUTTER else APP_LIST_BASE_PADDING,
+            end = if (state.scrollbarPosition == ScrollbarPosition.RIGHT ||
+                state.scrollbarPosition == ScrollbarPosition.BOTH
+            ) APP_LIST_SCROLLBAR_GUTTER else APP_LIST_BASE_PADDING,
+            top = APP_LIST_TOP_PADDING,
+            bottom = APP_LIST_BOTTOM_PADDING
+        )
+    }
+
+    val listTextStyle = shadowedTextStyle(SoftTextShadow)
 
     val scrollLookup = remember(listItems) {
         val indices = mutableListOf<Int>()
@@ -172,6 +275,7 @@ fun LauncherScreen(
     }
 
     val currentLettersState = remember(scrollLookup, state.availableAlphabet) {
+        val visibleLetters = VisibleLettersCache()
         derivedStateOf {
             val (indices, letters) = scrollLookup
             val fallback = setOfNotNull(state.availableAlphabet.firstOrNull())
@@ -182,13 +286,7 @@ fun LauncherScreen(
                 val firstVisible = visibleItems.firstOrNull()?.index ?: listState.firstVisibleItemIndex
                 val lastVisible = visibleItems.lastOrNull()?.index ?: firstVisible
 
-                WavePhysicsEngine.resolveVisibleLetters(
-                    indices = indices,
-                    letters = letters,
-                    firstVisibleItemIndex = firstVisible,
-                    lastVisibleItemIndex = lastVisible,
-                    fallback = fallback
-                )
+                visibleLetters.resolve(indices, letters, firstVisible, lastVisible, fallback)
             }
         }
     }
@@ -284,55 +382,63 @@ fun LauncherScreen(
         }
     }
 
-    val handleWidgetSelected: (AppModel?, AppWidgetProviderInfo, WidgetPickerSize?) -> Unit = { targetApp, providerInfo, size ->
-        val appWidgetId = appWidgetHost.allocateAppWidgetId()
-        val userHandle = targetApp?.userHandle ?: android.os.Process.myUserHandle()
-        val bindAllowed = appWidgetManager.bindAppWidgetIdIfAllowed(
-            appWidgetId,
-            userHandle,
-            providerInfo.provider,
-            null
-        )
+    // Hoisted so the widget picker dialog and the per-row configure buttons share one instance instead
+    // of each of those call sites allocating a fresh lambda whenever the root recomposes.
+    val handleWidgetSelected: (AppModel?, AppWidgetProviderInfo, WidgetPickerSize?) -> Unit =
+        remember(viewModel, appWidgetHost, appWidgetManager, configureWidgetLauncher, bindWidgetLauncher) {
+            { targetApp, providerInfo, size ->
+                val appWidgetId = appWidgetHost.allocateAppWidgetId()
+                val userHandle = targetApp?.userHandle ?: android.os.Process.myUserHandle()
+                val bindAllowed = appWidgetManager.bindAppWidgetIdIfAllowed(
+                    appWidgetId,
+                    userHandle,
+                    providerInfo.provider,
+                    null
+                )
 
-        if (bindAllowed) {
-            if (providerInfo.configure != null) {
-                pendingWidgetConfig = PendingWidgetConfig(targetApp?.packageName, appWidgetId, providerInfo, isNew = true, size = size)
-                val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
-                    component = providerInfo.configure
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                }
-                configureWidgetLauncher.launch(intent)
-            } else {
-                if (targetApp != null) {
-                    viewModel.addAppPopupWidget(targetApp.packageName, appWidgetId)
+                if (bindAllowed) {
+                    if (providerInfo.configure != null) {
+                        pendingWidgetConfig = PendingWidgetConfig(targetApp?.packageName, appWidgetId, providerInfo, isNew = true, size = size)
+                        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+                            component = providerInfo.configure
+                            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                        }
+                        configureWidgetLauncher.launch(intent)
+                    } else {
+                        if (targetApp != null) {
+                            viewModel.addAppPopupWidget(targetApp.packageName, appWidgetId)
+                        } else {
+                            viewModel.addTopWidget(appWidgetId)
+                        }
+                        if (size != null) {
+                            viewModel.saveWidgetGridPlacement(appWidgetId, 0, 0, size.spanX, size.spanY)
+                        }
+                    }
                 } else {
-                    viewModel.addTopWidget(appWidgetId)
-                }
-                if (size != null) {
-                    viewModel.saveWidgetGridPlacement(appWidgetId, 0, 0, size.spanX, size.spanY)
+                    pendingWidgetConfig = PendingWidgetConfig(targetApp?.packageName, appWidgetId, providerInfo, isNew = true, size = size)
+                    val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, providerInfo.provider)
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, userHandle)
+                    }
+                    bindWidgetLauncher.launch(intent)
                 }
             }
-        } else {
-            pendingWidgetConfig = PendingWidgetConfig(targetApp?.packageName, appWidgetId, providerInfo, isNew = true, size = size)
-            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, providerInfo.provider)
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, userHandle)
-            }
-            bindWidgetLauncher.launch(intent)
         }
-    }
 
-    val handleConfigureExistingWidget: (Int, AppWidgetProviderInfo) -> Unit = { widgetId, providerInfo ->
-        if (providerInfo.configure != null) {
-            pendingWidgetConfig = PendingWidgetConfig(null, widgetId, providerInfo, isNew = false)
-            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
-                component = providerInfo.configure
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+    val handleConfigureExistingWidget: (Int, AppWidgetProviderInfo) -> Unit =
+        remember(viewModel, configureWidgetLauncher) {
+            { widgetId, providerInfo ->
+                if (providerInfo.configure != null) {
+                    pendingWidgetConfig = PendingWidgetConfig(null, widgetId, providerInfo, isNew = false)
+                    val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+                        component = providerInfo.configure
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                    }
+                    configureWidgetLauncher.launch(intent)
+                }
             }
-            configureWidgetLauncher.launch(intent)
         }
-    }
 
     if (state.isLoading) {
         Box(
@@ -347,7 +453,21 @@ fun LauncherScreen(
     val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
     val wallpaper = state.customWallpaperBitmap
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            // Initial pass, so the gate hears a gesture in the same frame it starts rather than
+            // after Compose has already resolved which node it belongs to.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                        WidgetIdlePausers.current()?.notePointerActivity()
+                    }
+                }
+            }
+            .then(perfOverlayToggleModifier)
+    ) {
         // 1. Wallpaper / Background Base Layer
         when (state.backgroundType) {
             BackgroundType.SOLID -> {
@@ -376,18 +496,18 @@ fun LauncherScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.45f))
+                                .background(DarkToneScrim)
                         )
                     }
                     ColorTone.LIGHT -> {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color.White.copy(alpha = 0.60f))
+                                .background(LightToneScrim)
                         )
                     }
                     ColorTone.SYSTEM -> {
-                        val scrimColor = if (isSystemDark) Color.Black.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.60f)
+                        val scrimColor = if (isSystemDark) DarkToneScrim else LightToneScrim
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -399,13 +519,13 @@ fun LauncherScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.35f))
+                                    .background(AdaptiveToneScrim)
                             )
                         } else {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.20f))
+                                    .background(AdaptiveToneScrimWithoutWallpaper)
                             )
                         }
                     }
@@ -422,12 +542,7 @@ fun LauncherScreen(
                 .nestedScroll(bottomOverscrollConnection)
                 .statusBarsPadding()
                 .navigationBarsPadding(),
-            contentPadding = PaddingValues(
-                start = if (state.scrollbarPosition == ScrollbarPosition.LEFT || state.scrollbarPosition == ScrollbarPosition.BOTH) 40.dp else 4.dp,
-                end = if (state.scrollbarPosition == ScrollbarPosition.RIGHT || state.scrollbarPosition == ScrollbarPosition.BOTH) 40.dp else 4.dp,
-                top = 8.dp,
-                bottom = 16.dp
-            )
+            contentPadding = listContentPadding
         ) {
             items(
                 items = listItems,
@@ -440,8 +555,26 @@ fun LauncherScreen(
                             if (topSpacerHeight > 0.dp) {
                                 Spacer(modifier = Modifier.height(topSpacerHeight))
                             }
+                            val headerTextStyle = shadowedTextStyle(SoftTextShadow)
+                            val headerClockTextStyle = shadowedTextStyle(ClockTextShadow)
+                            val onClockClick = remember(viewModel) { { viewModel.openClock() } }
+                            val onCalendarClick = remember(viewModel) { { viewModel.openCalendar() } }
+                            val onAddTopWidgetClick = remember(viewModel) {
+                                { viewModel.openWidgetPicker(null) }
+                            }
+                            val onRemoveTopWidgetClick = remember(viewModel, appWidgetHost) {
+                                { widgetId: Int -> viewModel.removeTopWidget(widgetId, appWidgetHost) }
+                            }
+                            val onSetActiveEditingContainer = remember(viewModel) {
+                                { key: String? -> viewModel.setActiveEditingContainer(key) }
+                            }
+                            val onConfigureWidgetClick = remember(handleConfigureExistingWidget) {
+                                { widgetId: Int, providerInfo: AppWidgetProviderInfo ->
+                                    handleConfigureExistingWidget(widgetId, providerInfo)
+                                }
+                            }
                             NirantaraHeader(
-                                batteryState = listItem.batteryState,
+                                batteryState = state.batteryState,
                                 topWidgetIds = state.topWidgetIds,
                                 topWidgetId = state.topWidgetId,
                                 activeEditingContainerKey = state.activeEditingContainerKey,
@@ -450,12 +583,12 @@ fun LauncherScreen(
                                 appWidgetHost = appWidgetHost,
                                 appWidgetManager = appWidgetManager,
                                 widgetViewCache = widgetViewCache,
-                                onClockClick = { viewModel.openClock() },
-                                onCalendarClick = { viewModel.openCalendar() },
-                                onAddTopWidgetClick = { viewModel.openWidgetPicker(null) },
-                                onRemoveTopWidgetClick = { widgetId -> viewModel.removeTopWidget(widgetId, appWidgetHost) },
-                                onSetActiveEditingContainer = { key -> viewModel.setActiveEditingContainer(key) },
-                                onConfigureWidgetClick = { widgetId, providerInfo -> handleConfigureExistingWidget(widgetId, providerInfo) },
+                                onClockClick = onClockClick,
+                                onCalendarClick = onCalendarClick,
+                                onAddTopWidgetClick = onAddTopWidgetClick,
+                                onRemoveTopWidgetClick = onRemoveTopWidgetClick,
+                                onSetActiveEditingContainer = onSetActiveEditingContainer,
+                                onConfigureWidgetClick = onConfigureWidgetClick,
                                 getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
                                 onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
                                 onSaveWidgetPlacements = viewModel::saveWidgetPlacements,
@@ -475,13 +608,13 @@ fun LauncherScreen(
                             Icon(
                                 imageVector = Icons.Default.Star,
                                 contentDescription = null,
-                                tint = Color(0xFFFFD700).copy(alpha = 0.85f),
+                                tint = FavoriteStarTint,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Favorites",
-                                style = LocalTextStyle.current.copy(shadow = SoftTextShadow),
+                                style = listTextStyle,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
@@ -490,6 +623,22 @@ fun LauncherScreen(
                     }
 
                     is LauncherListItem.AppRowItem -> {
+                        val onSetActiveEditingContainer = remember(viewModel) {
+                            { key: String? -> viewModel.setActiveEditingContainer(key) }
+                        }
+                        val onConfigureWidgetClick = remember(handleConfigureExistingWidget) {
+                            { widgetId: Int, providerInfo: AppWidgetProviderInfo ->
+                                handleConfigureExistingWidget(widgetId, providerInfo)
+                            }
+                        }
+                        val onRemoveWidgetClick = remember(viewModel, appWidgetHost) {
+                            { packageName: String, widgetId: Int ->
+                                viewModel.removeAppPopupWidget(packageName, widgetId, appWidgetHost)
+                            }
+                        }
+                        val onAddWidgetClick = remember(viewModel) {
+                            { targetApp: AppModel -> viewModel.openWidgetPicker(targetApp) }
+                        }
                         AppListItem(
                             app = listItem.app,
                             isFavoriteItem = listItem.app.isFavorite,
@@ -500,15 +649,15 @@ fun LauncherScreen(
                             onSwipeLeftOrLongPress = remember(listItem.app) { { viewModel.openBottomSheet(listItem.app) } },
                             activeEditingContainerKey = state.activeEditingContainerKey,
                             widgetsRevision = state.widgetsRevision,
-                            onSetActiveEditingContainer = { key -> viewModel.setActiveEditingContainer(key) },
+                            onSetActiveEditingContainer = onSetActiveEditingContainer,
                             getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
                             onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
                             onResetWidgetGridPlacement = viewModel::resetWidgetGridPlacement,
                             getWidgetCustomHeight = viewModel::getWidgetCustomHeight,
                             onSaveWidgetCustomHeight = viewModel::saveWidgetCustomHeight,
-                            onConfigureWidgetClick = { widgetId, providerInfo -> handleConfigureExistingWidget(widgetId, providerInfo) },
-                            onRemoveWidgetClick = { pkg, widgetId -> viewModel.removeAppPopupWidget(pkg, widgetId, appWidgetHost) },
-                            onAddWidgetClick = { targetApp -> viewModel.openWidgetPicker(targetApp) },
+                            onConfigureWidgetClick = onConfigureWidgetClick,
+                            onRemoveWidgetClick = onRemoveWidgetClick,
+                            onAddWidgetClick = onAddWidgetClick,
                             appWidgetHost = appWidgetHost,
                             appWidgetManager = appWidgetManager
                         )
@@ -517,7 +666,7 @@ fun LauncherScreen(
                     is LauncherListItem.SectionHeaderItem -> {
                         Text(
                             text = listItem.letter,
-                            style = LocalTextStyle.current.copy(shadow = SoftTextShadow),
+                            style = listTextStyle,
                             color = MaterialTheme.colorScheme.primary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
@@ -527,6 +676,29 @@ fun LauncherScreen(
                     }
 
                     is LauncherListItem.AppWidgetItem -> {
+                        val editingKey = remember(listItem.app) {
+                            "$ACTIVE_EDITING_APP_PREFIX${listItem.app.packageName}"
+                        }
+                        val isEditing = state.activeEditingContainerKey == editingKey
+                        val onTriggerContainerEdit = remember(viewModel, editingKey) {
+                            { viewModel.setActiveEditingContainer(editingKey) }
+                        }
+                        val onFinishEditing = remember(viewModel) {
+                            { viewModel.setActiveEditingContainer(null) }
+                        }
+                        val onRemoveWidgetClick = remember(viewModel, appWidgetHost, listItem.app) {
+                            { widgetId: Int ->
+                                viewModel.removeAppPopupWidget(listItem.app.packageName, widgetId, appWidgetHost)
+                            }
+                        }
+                        val onAddWidgetClick = remember(listItem.app) {
+                            { viewModel.openWidgetPicker(listItem.app) }
+                        }
+                        val onConfigureWidgetClick = remember(handleConfigureExistingWidget) {
+                            { widgetId: Int, providerInfo: AppWidgetProviderInfo ->
+                                handleConfigureExistingWidget(widgetId, providerInfo)
+                            }
+                        }
                         Box(modifier = Modifier
                             .fillMaxWidth()
                             .wrapContentHeight()
@@ -534,22 +706,22 @@ fun LauncherScreen(
                         ) {
                             WidgetFlowGrid(
                                 widgetIds = listItem.app.popupWidgetIds,
-                                isContainerEditing = state.activeEditingContainerKey == "app_${listItem.app.packageName}",
+                                isContainerEditing = isEditing,
                                 widgetsRevision = state.widgetsRevision,
                                 allowResizeBelowMin = state.allowWidgetResizeBelowMin,
-                                onTriggerContainerEdit = { viewModel.setActiveEditingContainer("app_${listItem.app.packageName}") },
+                                onTriggerContainerEdit = onTriggerContainerEdit,
                                 getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
                                 onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
                                 onResetWidgetGridPlacement = viewModel::resetWidgetGridPlacement,
                                 onSaveWidgetPlacements = viewModel::saveWidgetPlacements,
-                                onConfigureWidgetClick = { widgetId, providerInfo -> handleConfigureExistingWidget(widgetId, providerInfo) },
-                                onRemoveWidgetClick = { widgetId -> viewModel.removeAppPopupWidget(listItem.app.packageName, widgetId, appWidgetHost) },
+                                onConfigureWidgetClick = onConfigureWidgetClick,
+                                onRemoveWidgetClick = onRemoveWidgetClick,
                                 appWidgetHost = appWidgetHost,
                                 appWidgetManager = appWidgetManager,
                                 widgetViewCache = widgetViewCache,
-                                showAddWidgetButton = state.activeEditingContainerKey == "app_${listItem.app.packageName}",
-                                onAddWidgetClick = { viewModel.openWidgetPicker(listItem.app) },
-                                onFinishEditing = { viewModel.setActiveEditingContainer(null) }
+                                showAddWidgetButton = isEditing,
+                                onAddWidgetClick = onAddWidgetClick,
+                                onFinishEditing = onFinishEditing
                             )
                         }
                     }
@@ -587,7 +759,7 @@ fun LauncherScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "Search",
-                                    style = LocalTextStyle.current.copy(shadow = SoftTextShadow),
+                                    style = listTextStyle,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium
@@ -615,7 +787,7 @@ fun LauncherScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "Settings",
-                                    style = LocalTextStyle.current.copy(shadow = SoftTextShadow),
+                                    style = listTextStyle,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium
@@ -658,6 +830,7 @@ fun LauncherScreen(
             verticalAlignment = state.scrollbarVerticalAlignment,
             hapticEnabled = state.hapticFeedbackEnabled,
             touchEnabled = state.activeEditingContainerKey == null,
+            onDraggingChange = onWaveDraggingChange,
             onLetterSelected = { letter ->
                 when (letter) {
                     "🔍" -> viewModel.openSearch()
@@ -716,9 +889,7 @@ fun LauncherScreen(
                     viewModel.openWidgetPicker(app)
                 },
                 onRemoveWidget = {
-                    app.popupWidgetIds.forEach { widgetId ->
-                        viewModel.removeAppPopupWidget(app.packageName, widgetId, appWidgetHost)
-                    }
+                    viewModel.removeAllAppPopupWidgets(app.packageName, appWidgetHost)
                     viewModel.closeBottomSheet()
                 },
                 onAppInfoClick = { viewModel.openAppInfo(app) },
@@ -830,6 +1001,89 @@ fun LauncherScreen(
                 }
             )
         }
+
+        // 10. Debug-Only Performance Overlay (no-op in release builds)
+        perfOverlay?.Render()
+    }
+}
+
+/**
+ * [WavePhysicsEngine.resolveVisibleLetters] allocates a fresh set on every call, and this call site
+ * re-runs on every scroll frame because it depends on [LazyListState.layoutInfo]. The result only
+ * depends on the visible section bounds, so it is reused while those bounds are unchanged, which
+ * also keeps the set identity stable for the rail's per-letter lookup.
+ */
+private class VisibleLettersCache {
+    private var cachedLetters: Array<String>? = null
+    private var cachedIndices: IntArray? = null
+    private var cachedFallback: Set<String> = emptySet()
+    private var cachedFirst: Int = 0
+    private var cachedLast: Int = 0
+    private var cachedResult: Set<String> = emptySet()
+
+    fun resolve(
+        indices: IntArray,
+        letters: Array<String>,
+        firstVisibleItemIndex: Int,
+        lastVisibleItemIndex: Int,
+        fallback: Set<String>
+    ): Set<String> {
+        if (letters === cachedLetters &&
+            indices === cachedIndices &&
+            fallback == cachedFallback &&
+            firstVisibleItemIndex == cachedFirst &&
+            lastVisibleItemIndex == cachedLast
+        ) {
+            return cachedResult
+        }
+        val result = WavePhysicsEngine.resolveVisibleLetters(
+            indices = indices,
+            letters = letters,
+            firstVisibleItemIndex = firstVisibleItemIndex,
+            lastVisibleItemIndex = lastVisibleItemIndex,
+            fallback = fallback
+        )
+        cachedLetters = letters
+        cachedIndices = indices
+        cachedFallback = fallback
+        cachedFirst = firstVisibleItemIndex
+        cachedLast = lastVisibleItemIndex
+        cachedResult = result
+        return result
+    }
+}
+
+private fun extractViewportWidgetIds(
+    visibleItems: List<LazyListItemInfo>,
+    listItems: List<LauncherListItem>,
+    topWidgetIds: List<Int>
+): Set<Int> {
+    val result = mutableSetOf<Int>()
+    for (item in visibleItems) {
+        val listItem = listItems.getOrNull(item.index) ?: continue
+        when (listItem) {
+            is LauncherListItem.AppWidgetItem -> result.addAll(listItem.app.popupWidgetIds)
+            is LauncherListItem.HeaderItem -> result.addAll(topWidgetIds)
+            else -> {}
+        }
+    }
+    return result
+}
+
+@Composable
+private fun ViewportTracker(
+    listState: LazyListState,
+    listItems: List<LauncherListItem>,
+    topWidgetIds: List<Int>
+) {
+    val pauser = remember { WidgetIdlePausers.current() }
+    if (pauser == null) return
+    LaunchedEffect(listState, listItems, topWidgetIds) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo }
+            .collect { visibleItems ->
+                val widgetIds = extractViewportWidgetIds(visibleItems, listItems, topWidgetIds)
+                pauser.setViewportWidgets(widgetIds)
+            }
     }
 }
 

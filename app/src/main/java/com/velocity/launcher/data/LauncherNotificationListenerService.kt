@@ -10,41 +10,68 @@ import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import java.lang.ref.WeakReference
 
 class LauncherNotificationListenerService : NotificationListenerService() {
 
+    /**
+     * Materialized models keyed by notification key. Reading a notification's extras means
+     * unparcelling its bundle, so only the notification an event actually reports is rebuilt; every
+     * other active notification is reused from here.
+     */
+    private val modelCache = mutableMapOf<String, AppNotificationModel>()
+
     override fun onListenerConnected() {
         super.onListenerConnected()
-        instance = this
-        updateAllActiveNotifications()
+        serviceRef = WeakReference(this)
+        updateAllActiveNotifications(null)
     }
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        if (instance === this) {
-            instance = null
+        if (serviceRef?.get() === this) {
+            serviceRef = null
         }
+        modelCache.clear()
         _activeNotifications.value = emptyMap()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
         if (sbn == null) return
-        updateAllActiveNotifications()
+        updateAllActiveNotifications(sbn.key)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         super.onNotificationRemoved(sbn)
         if (sbn == null) return
-        updateAllActiveNotifications()
+        updateAllActiveNotifications(sbn.key)
     }
 
-    private fun updateAllActiveNotifications() {
+    /**
+     * Republishes the grouped notification state, rebuilding only [changedKey] when the event came
+     * from a single notification. When the resulting state equals the published one nothing is
+     * emitted at all, so an event that changes nothing costs no recomposition.
+     */
+    private fun updateAllActiveNotifications(changedKey: String?) {
         try {
             val sbns = activeNotifications ?: emptyArray()
-            val models = sbns.mapNotNull { sbnToModel(it) }
-            _activeNotifications.value = models.groupBy { it.packageName }
+            val liveKeys = HashSet<String>(sbns.size)
+            val models = ArrayList<AppNotificationModel>(sbns.size)
+            for (sbn in sbns) {
+                liveKeys.add(sbn.key)
+                val cached = if (sbn.key == changedKey) null else modelCache[sbn.key]
+                val model = cached ?: sbnToModel(sbn)?.also { modelCache[sbn.key] = it }
+                if (model != null) {
+                    models.add(model)
+                }
+            }
+            modelCache.keys.retainAll(liveKeys)
+
+            val grouped = models.groupBy { it.packageName }
+            if (grouped != _activeNotifications.value) {
+                _activeNotifications.value = grouped
+            }
         } catch (e: Exception) {
             // Ignore
         }
@@ -71,7 +98,6 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                 title = title,
                 text = text,
                 postTime = sbn.postTime,
-                contentIntent = notification.contentIntent,
                 isClearable = sbn.isClearable
             )
         } catch (e: Exception) {
@@ -83,7 +109,11 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         private val _activeNotifications = MutableStateFlow<Map<String, List<AppNotificationModel>>>(emptyMap())
         val activeNotifications: StateFlow<Map<String, List<AppNotificationModel>>> = _activeNotifications.asStateFlow()
 
-        private var instance: LauncherNotificationListenerService? = null
+        /**
+         * Weak because the framework does not guarantee [onListenerDisconnected] on process
+         * teardown; a strong static reference would pin the Service past its own lifetime.
+         */
+        private var serviceRef: WeakReference<LauncherNotificationListenerService>? = null
 
         fun isNotificationAccessGranted(context: Context): Boolean {
             val enabledPackages = NotificationManagerCompat.getEnabledListenerPackages(context)
@@ -96,19 +126,6 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(intent)
-            } catch (e: Exception) {
-                // Ignore
-            }
-        }
-
-        fun dismissNotification(key: String) {
-            try {
-                instance?.cancelNotification(key)
-                _activeNotifications.update { map ->
-                    map.mapValues { (_, list) ->
-                        list.filterNot { it.key == key }
-                    }.filterValues { it.isNotEmpty() }
-                }
             } catch (e: Exception) {
                 // Ignore
             }

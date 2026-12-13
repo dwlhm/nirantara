@@ -1,0 +1,342 @@
+package com.velocity.launcher.data
+
+import android.content.Context
+import android.content.pm.LauncherApps
+import android.content.pm.ShortcutInfo
+import android.graphics.Bitmap
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.util.Log
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Process-wide owner of every rasterized launcher icon.
+ *
+ * Responsibilities:
+ * - performs the LauncherApps / PackageManager Binder lookups and the drawable rasterization on
+ *   [Dispatchers.IO], never on the caller's thread;
+ * - collapses concurrent requests for the same cache key into a single decode, so a screen full of
+ *   rows costs at most one decode per distinct key;
+ * - bounds every cache by *bytes* rather than by entry count, so a device with 300 apps cannot grow
+ *   the icon footprint past the configured budget;
+ * - never returns a recycled bitmap to Compose.
+ *
+ * Drawables are deliberately not cached: an [android.graphics.drawable.AdaptiveIconDrawable] keeps
+ * two layer bitmaps alive at full device density, which costs an order of magnitude more than the
+ * small raster that is actually drawn. Caching only the raster means a row never re-decodes as long
+ * as its raster survives eviction pressure.
+ */
+class AppIconLoader private constructor(context: Context) {
+
+    private val context: Context = context.applicationContext ?: context
+
+    /**
+     * Guards every cache read/write. [LruCache] is not thread-safe and is touched both from the
+     * main thread (cache-only peeks during composition) and from [Dispatchers.IO] (decode results).
+     */
+    private val lock = Any()
+
+    private val appIconCache = byteBudgetedCache(APP_ICON_CACHE_BUDGET_BYTES)
+    private val shortcutIconCache = byteBudgetedCache(SHORTCUT_ICON_CACHE_BUDGET_BYTES)
+
+    private val inFlight = HashMap<String, Deferred<ImageBitmap?>>()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Cache-only read of an already rasterized app icon. Never performs IPC or rasterization, so it
+     * is safe to call during composition as the initial value of an async load.
+     */
+    fun peekAppIcon(app: AppModel, sizePx: Int = APP_ICON_SIZE_PX): ImageBitmap? =
+        peek(appIconKey(app, sizePx), IconScope.APP)
+
+    /** See [peekAppIcon]. */
+    suspend fun loadAppIcon(app: AppModel, sizePx: Int = APP_ICON_SIZE_PX): ImageBitmap? =
+        loadDrawable(appIconKey(app, sizePx), sizePx, sizePx, IconScope.APP) {
+            getAppIconDrawable(app)
+        }
+
+    /** Cache-only read of an already rasterized shortcut icon. See [peekAppIcon]. */
+    fun peekShortcutIcon(shortcut: ShortcutInfo, sizePx: Int = SHORTCUT_ICON_SIZE_PX): ImageBitmap? =
+        peek(shortcutIconKey(shortcut, sizePx), IconScope.SHORTCUT)
+
+    /** See [peekAppIcon]. */
+    suspend fun loadShortcutIcon(shortcut: ShortcutInfo, sizePx: Int = SHORTCUT_ICON_SIZE_PX): ImageBitmap? =
+        loadDrawable(shortcutIconKey(shortcut, sizePx), sizePx, sizePx, IconScope.SHORTCUT) {
+            getShortcutIconDrawable(shortcut)
+        }
+
+    /** See [peekAppIcon]. */
+    suspend fun loadPackageIcon(packageName: String, sizePx: Int): ImageBitmap? =
+        loadDrawable(packageIconKey(packageName, sizePx), sizePx, sizePx, IconScope.APP) {
+            try {
+                context.packageManager.getApplicationIcon(packageName)
+            } catch (e: Exception) {
+                Log.w(TAG, "Application icon unavailable for $packageName", e)
+                null
+            }
+        }
+
+    /**
+     * Rasterizes [drawableProvider] on [Dispatchers.IO], deduplicated by [key] and bounded by the
+     * byte budget of [iconScope]'s cache.
+     *
+     * [widthPx] and [heightPx] are the exact raster dimensions unless [fitWithinCap] is true, in
+     * which case they act as an upper bound and the drawable's intrinsic aspect ratio is preserved.
+     * The provider runs on the loader's IO dispatcher, so the Binder lookup and the decode both stay
+     * off the caller's thread.
+     *
+     * Returns null when the drawable cannot be produced or rasterized; callers render their
+     * placeholder in that case.
+     */
+    suspend fun loadDrawable(
+        key: String,
+        widthPx: Int,
+        heightPx: Int,
+        iconScope: IconScope,
+        fitWithinCap: Boolean = false,
+        drawableProvider: () -> Drawable?
+    ): ImageBitmap? {
+        if (widthPx <= 0 || heightPx <= 0) {
+            Log.w(TAG, "Rejecting icon decode '$key' with non-positive size ${widthPx}x$heightPx")
+            return null
+        }
+        peek(key, iconScope)?.let { return it }
+
+        val cache = cacheFor(iconScope)
+        val deferred = synchronized(lock) {
+            inFlight[key] ?: scope.async(start = CoroutineStart.LAZY) {
+                val rasterized = rasterize(key, widthPx, heightPx, fitWithinCap, drawableProvider)
+                if (rasterized != null) {
+                    synchronized(lock) { cache.put(key, rasterized) }
+                }
+                rasterized
+            }.also { inFlight[key] = it }
+        }
+
+        return try {
+            deferred.await()
+        } finally {
+            synchronized(lock) {
+                if (inFlight[key] === deferred) {
+                    inFlight.remove(key)
+                }
+            }
+        }
+    }
+
+    /**
+     * Fetches the launcher icon drawable for [app]. Performs a LauncherApps Binder call, so it must
+     * only be invoked from a background dispatcher.
+     */
+    fun getAppIconDrawable(app: AppModel): Drawable? {
+        val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+            ?: return null
+        val infoList = try {
+            launcherApps.getActivityList(app.packageName, app.userHandle)
+        } catch (e: Exception) {
+            Log.w(TAG, "Activity list unavailable for ${app.packageName}", e)
+            null
+        }
+        val info = infoList?.firstOrNull { it.name == app.className } ?: infoList?.firstOrNull()
+        return try {
+            info?.getIcon(0)
+        } catch (e: Exception) {
+            Log.w(TAG, "Icon unavailable for ${app.packageName}", e)
+            null
+        }
+    }
+
+    /**
+     * Fetches the badged shortcut icon drawable for [shortcut]. Performs a LauncherApps Binder call,
+     * so it must only be invoked from a background dispatcher.
+     */
+    fun getShortcutIconDrawable(shortcut: ShortcutInfo): Drawable? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return null
+        val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return null
+        val density = context.resources.displayMetrics.densityDpi
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                try {
+                    launcherApps.getShortcutBadgedIconDrawable(shortcut, density)
+                } catch (e: Exception) {
+                    launcherApps.getShortcutIconDrawable(shortcut, density)
+                }
+            } else {
+                launcherApps.getShortcutIconDrawable(shortcut, density)
+            }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Shortcut host permission missing for ${shortcut.id}", e)
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "Shortcut icon unavailable for ${shortcut.id}", e)
+            null
+        }
+    }
+
+    private fun cacheFor(iconScope: IconScope): LruCache<String, ImageBitmap> = when (iconScope) {
+        IconScope.APP -> appIconCache
+        IconScope.SHORTCUT -> shortcutIconCache
+    }
+
+    private fun peek(key: String, iconScope: IconScope): ImageBitmap? = synchronized(lock) {
+        val cache = cacheFor(iconScope)
+        val cached = cache.get(key) ?: return null
+        if (isRenderable(cached)) {
+            cached
+        } else {
+            // Never hand a recycled raster to Compose; drop it so the next load re-decodes.
+            cache.remove(key)
+            null
+        }
+    }
+
+    private fun rasterize(
+        key: String,
+        widthPx: Int,
+        heightPx: Int,
+        fitWithinCap: Boolean,
+        drawableProvider: () -> Drawable?
+    ): ImageBitmap? {
+        val drawable = try {
+            drawableProvider()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Drawable lookup failed for '$key'", e)
+            null
+        } ?: return null
+
+        val targetWidth: Int
+        val targetHeight: Int
+        if (fitWithinCap) {
+            val intrinsicWidth = drawable.intrinsicWidth.takeIf { it > 0 } ?: widthPx
+            val intrinsicHeight = drawable.intrinsicHeight.takeIf { it > 0 } ?: heightPx
+            val scale = minOf(1f, minOf(widthPx, heightPx).toFloat() / max(intrinsicWidth, intrinsicHeight).toFloat())
+            targetWidth = (intrinsicWidth * scale).roundToInt().coerceAtLeast(1)
+            targetHeight = (intrinsicHeight * scale).roundToInt().coerceAtLeast(1)
+        } else {
+            targetWidth = widthPx
+            targetHeight = heightPx
+        }
+
+        return try {
+            drawable.toBitmap(targetWidth, targetHeight).asImageBitmap().takeIf { isRenderable(it) }
+        } catch (e: Exception) {
+            Log.w(TAG, "Rasterization failed for '$key' at ${targetWidth}x$targetHeight", e)
+            null
+        }
+    }
+
+    enum class IconScope {
+        APP,
+        SHORTCUT
+    }
+
+    companion object {
+        private const val TAG = "AppIconLoader"
+
+        /** Raster size used for launcher app icons. */
+        const val APP_ICON_SIZE_PX = 128
+
+        /** Raster size used for shortcut icons. */
+        const val SHORTCUT_ICON_SIZE_PX = 96
+
+        /**
+         * Byte budget for app, package and widget-preview rasters. A 128 px ARGB_8888 raster costs
+         * 64 KiB, so this holds the 192 most recently used icons: more than the number of apps a
+         * typical device has, while staying near one eighth of a 128 MiB heap.
+         */
+        private const val APP_ICON_CACHE_BUDGET_BYTES = 12L * 1024L * 1024L
+
+        /**
+         * Byte budget for shortcut rasters, deliberately separate from the app budget so opening a
+         * shortcut sheet can never evict app icons. A 96 px ARGB_8888 raster costs 36 KiB, so this
+         * holds ~113 shortcuts, far more than any app exposes.
+         */
+        private const val SHORTCUT_ICON_CACHE_BUDGET_BYTES = 4L * 1024L * 1024L
+
+        @Volatile
+        private var instance: AppIconLoader? = null
+
+        /**
+         * Returns the process-wide loader for [context]. The icon caches must be shared across
+         * Activities and across every screen of the launcher, so they cannot be scoped to a
+         * composition or to a single repository instance.
+         */
+        fun get(context: Context): AppIconLoader {
+            instance?.let { return it }
+            return synchronized(this) {
+                instance ?: AppIconLoader(context).also { instance = it }
+            }
+        }
+
+        private fun appIconKey(app: AppModel, sizePx: Int): String =
+            "${app.packageName}#${app.userHandle.hashCode()}#$sizePx"
+
+        private fun shortcutIconKey(shortcut: ShortcutInfo, sizePx: Int): String {
+            val userHash = shortcut.userHandle?.hashCode() ?: 0
+            return "shortcut#${shortcut.`package`}#${shortcut.id}#${userHash}#$sizePx"
+        }
+
+        private fun packageIconKey(packageName: String, sizePx: Int): String =
+            "package#$packageName#$sizePx"
+    }
+}
+
+/** Fallback byte count per pixel for an ARGB_8888 raster. */
+private const val BYTES_PER_PIXEL = 4
+
+/**
+ * Allocates a cache bounded by bytes rather than by entry count.
+ *
+ * [android.util.LruCache]'s own `SizeOf` constructor is hidden API, so the size function is supplied
+ * by overriding [LruCache.sizeOf].
+ */
+private fun byteBudgetedCache(budgetBytes: Long): LruCache<String, ImageBitmap> =
+    object : LruCache<String, ImageBitmap>(budgetBytes.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int = byteSizeOf(value)
+    }
+
+/**
+ * Reports the real heap footprint of a raster. [Bitmap.allocationByteCount] includes row padding and
+ * any density bucket overhead; the width x height x 4 fallback covers rasters that are not backed by
+ * an Android bitmap and configs whose allocation size is unavailable.
+ */
+private fun byteSizeOf(image: ImageBitmap): Int {
+    val androidBitmap = androidBitmapOrNull(image)
+    if (androidBitmap != null && !androidBitmap.isRecycled) {
+        val allocation = runCatching { androidBitmap.allocationByteCount }.getOrNull() ?: 0
+        if (allocation > 0) return allocation
+        return estimatedByteSize(androidBitmap.width, androidBitmap.height)
+    }
+    return estimatedByteSize(image.width, image.height)
+}
+
+private fun estimatedByteSize(width: Int, height: Int): Int =
+    (width.toLong() * height.toLong() * BYTES_PER_PIXEL)
+        .coerceIn(1L, Int.MAX_VALUE.toLong())
+        .toInt()
+
+/** Unwraps the backing bitmap, returning null for rasters that are not [Bitmap] backed. */
+private fun androidBitmapOrNull(image: ImageBitmap): Bitmap? =
+    runCatching { image.asAndroidBitmap() }.getOrNull()
+
+/** A raster is only safe to hand to Compose while its backing bitmap is still alive. */
+private fun isRenderable(image: ImageBitmap): Boolean {
+    val androidBitmap = androidBitmapOrNull(image) ?: return true
+    return !androidBitmap.isRecycled
+}
