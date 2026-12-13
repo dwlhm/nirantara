@@ -4,69 +4,70 @@ import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.os.Build
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
-import com.velocity.launcher.data.WidgetGridPlacement
+import com.velocity.launcher.ui.theme.ArusTokens
+import com.velocity.launcher.ui.widget.CellRect
+import com.velocity.launcher.ui.widget.DragPreview
+import com.velocity.launcher.ui.widget.GridCell
+import com.velocity.launcher.ui.widget.WidgetGrid2D
 import com.velocity.launcher.ui.widget.WidgetViewCache
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
-import kotlin.math.sign
 
 private const val GRID_COLUMNS = 8
 private const val STOCK_REFERENCE_COLUMNS = 4
@@ -322,24 +323,84 @@ internal fun largeSpanX(): Int = GRID_COLUMNS
 internal fun smallSpanY(info: AppWidgetProviderInfo): Int =
     spanYFromMinHeight(info.minResizeHeight)
 
+/** Gap between grid cells, `space-2` in docs/design/tokens.json. */
+const val WIDGET_GRID_GAP_DP = 8f
+
+/** Cells of a [cellDp]-sized grid needed to show [lengthDp] with [gapDp] gutters between cells. */
+internal fun cellsFor(lengthDp: Int, cellDp: Float, gapDp: Float = WIDGET_GRID_GAP_DP): Int =
+    ceil((lengthDp + gapDp) / (cellDp + gapDp)).toInt().coerceAtLeast(1)
+
+/**
+ * A provider's default size in cells: its Android 12 target cells when it declares them, otherwise
+ * enough cells for its minimum size (the host guide's rule).
+ */
+fun defaultWidgetCells(info: AppWidgetProviderInfo, cellDp: Float, gapDp: Float = WIDGET_GRID_GAP_DP): Pair<Int, Int> {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0 && info.targetCellHeight > 0) {
+        return info.targetCellWidth.coerceIn(1, WidgetGrid2D.DEFAULT_COLUMNS) to info.targetCellHeight.coerceAtLeast(1)
+    }
+    return cellsFor(info.minWidth, cellDp, gapDp).coerceAtMost(WidgetGrid2D.DEFAULT_COLUMNS) to cellsFor(info.minHeight, cellDp, gapDp)
+}
+
+/** Smallest and largest cells a provider allows, per axis, honouring its resize mode. */
+private data class ResizeBounds(val minX: Int, val maxX: Int, val minY: Int, val maxY: Int, val horizontal: Boolean, val vertical: Boolean)
+
+private fun resizeBounds(info: AppWidgetProviderInfo, cellDp: Float, belowMin: Boolean): ResizeBounds {
+    val horizontal = info.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0
+    val vertical = info.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0
+    // minResize* is ignored when larger than min* (provider docs).
+    val minW = info.minResizeWidth.takeIf { it in 1..info.minWidth } ?: info.minWidth
+    val minH = info.minResizeHeight.takeIf { it in 1..info.minHeight } ?: info.minHeight
+    var maxX = WidgetGrid2D.DEFAULT_COLUMNS
+    var maxY = MAX_WIDGET_ROWS
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (info.maxResizeWidth >= info.minWidth && info.maxResizeWidth > 0) maxX = cellsFor(info.maxResizeWidth, cellDp).coerceIn(1, maxX)
+        if (info.maxResizeHeight >= info.minHeight && info.maxResizeHeight > 0) maxY = cellsFor(info.maxResizeHeight, cellDp).coerceIn(1, maxY)
+    }
+    val minX = if (belowMin) 1 else cellsFor(minW, cellDp).coerceAtMost(maxX)
+    val minY = if (belowMin) 1 else cellsFor(minH, cellDp).coerceAtMost(maxY)
+    return ResizeBounds(minX, maxX, minY, maxY, horizontal, vertical)
+}
+
+private const val MAX_WIDGET_ROWS = 8
+
+/** Which edge a resize handle moves. */
+private enum class Edge { LEFT, TOP, RIGHT, BOTTOM }
+
+private fun resized(rect: CellRect, edge: Edge, delta: Int, b: ResizeBounds): CellRect = when (edge) {
+    Edge.LEFT -> {
+        val spanX = (rect.spanX - delta).coerceIn(b.minX, b.maxX).coerceAtMost(rect.right)
+        rect.copy(x = rect.right - spanX, spanX = spanX)
+    }
+    Edge.RIGHT -> rect.copy(spanX = (rect.spanX + delta).coerceIn(b.minX, b.maxX))
+    Edge.TOP -> {
+        val spanY = (rect.spanY - delta).coerceIn(b.minY, b.maxY).coerceAtMost(rect.bottom)
+        rect.copy(y = rect.bottom - spanY, spanY = spanY)
+    }
+    Edge.BOTTOM -> rect.copy(spanY = (rect.spanY + delta).coerceIn(b.minY, b.maxY))
+}
+
+/**
+ * Widgets on the 4-column 2D grid (docs/design/components/WidgetFrame.md). At rest a widget is its
+ * content in a `radius-lg` frame. Holding a widget opens the container's edit mode: occupancy dots
+ * at cell corners, drag with a ghost on the nearest valid slot and the other widgets already at
+ * their final cells ([WidgetGrid2D.preview], spec/widget_grid), and resize handles only on the
+ * widget selected after a drop or tap.
+ */
 @Composable
 fun WidgetFlowGrid(
     widgetIds: List<Int>,
     isContainerEditing: Boolean,
     onTriggerContainerEdit: () -> Unit,
-    getWidgetGridPlacement: (Int) -> WidgetGridPlacement?,
-    onSaveWidgetGridPlacement: (widgetId: Int, row: Int, startCol: Int, spanX: Int, spanY: Int) -> Unit,
-    onResetWidgetGridPlacement: (Int) -> Unit,
-    getWidgetCustomHeight: (Int) -> Int? = { null },
-    onSaveWidgetPlacements: (Map<Int, WidgetGridPlacement>) -> Unit = { _ -> },
+    resolveCells: (ids: List<Int>, cellDp: Float, gapDp: Float) -> Map<Int, CellRect>,
+    onSaveCells: (Map<Int, CellRect>) -> Unit,
     onConfigureWidgetClick: (Int, AppWidgetProviderInfo) -> Unit,
     onRemoveWidgetClick: (Int) -> Unit,
     appWidgetHost: AppWidgetHost,
     appWidgetManager: AppWidgetManager,
     widgetViewCache: WidgetViewCache,
+    modifier: Modifier = Modifier,
     widgetsRevision: Long = 0L,
     allowResizeBelowMin: Boolean = false,
-    modifier: Modifier = Modifier,
     showAddWidgetButton: Boolean = false,
     onAddWidgetClick: (() -> Unit)? = null,
     onFinishEditing: (() -> Unit)? = null
@@ -358,647 +419,310 @@ fun WidgetFlowGrid(
 
     if (widgetIds.isEmpty() && !((showAddWidgetButton || isContainerEditing) && (onAddWidgetClick != null || onFinishEditing != null))) return
 
-    val cellWidthDp = (LocalConfiguration.current.screenWidthDp - 32) / 8f
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val validItems = remember(widgetIds, widgetsRevision) {
-        data class Quadruple(val row: Int, val startCol: Int, val spanX: Int, val spanY: Int)
-        widgetIds.mapNotNull { id ->
-            val info = appWidgetManager.getAppWidgetInfo(id) ?: return@mapNotNull null
-            val gridPlacement = getWidgetGridPlacement(id)
-            val customHeight = getWidgetCustomHeight(id)
-            val (row, startCol, spanX, spanY) = if (gridPlacement != null) {
-                val validRow = gridPlacement.row.coerceAtLeast(0)
-                val validStart = gridPlacement.startCol.coerceIn(0, 7)
-                val validSpanX = gridPlacement.spanX.coerceIn(1, 8 - validStart)
-                Quadruple(validRow, validStart, validSpanX, gridPlacement.spanY.coerceIn(0, 16))
-            } else {
-                Quadruple(0, 0, defaultSpanX(info, screenWidthDp), defaultSpanY(info))
-            }
-            GridWidgetItem(
-                widgetId = id,
-                providerInfo = info,
-                row = row,
-                startCol = startCol,
-                spanX = spanX,
-                spanY = spanY,
-                customHeightDp = customHeight
-            )
+    val colors = ArusTokens.colors
+    val density = LocalDensity.current
+    val grid = remember { WidgetGrid2D() }
+    val currentOnSaveCells by rememberUpdatedState(onSaveCells)
+
+    var selectedId by remember { mutableStateOf<Int?>(null) }
+    var draggedId by remember { mutableStateOf<Int?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var preview by remember { mutableStateOf<DragPreview?>(null) }
+    // Measured cell size, read by the actions row below the grid ("Ukuran awal").
+    var measuredCellDp by remember { mutableFloatStateOf(0f) }
+    var cells by remember { mutableStateOf<Map<Int, CellRect>>(emptyMap()) }
+    LaunchedEffect(isContainerEditing) {
+        if (!isContainerEditing) {
+            selectedId = null; draggedId = null; preview = null; dragOffset = Offset.Zero
         }
     }
 
-    // 2D Row Grouping & Layout
-    val rows = remember(validItems) {
-        WidgetGridLayoutEngine.packWidgetsIntoRows(validItems)
-    }
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ArusTokens.space2)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val gapDp = WIDGET_GRID_GAP_DP
+            val widthDp = maxWidth.value
+            val cellDp = ((widthDp - gapDp * (grid.columns - 1)) / grid.columns).coerceAtLeast(1f)
+            val pitchPx = with(density) { (cellDp + gapDp).dp.toPx() }
+            SideEffect { measuredCellDp = cellDp }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .wrapContentHeight(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        for (row in rows) {
-            if (row.isEmpty()) {
-                Spacer(modifier = Modifier.height(WIDGET_ROW_HEIGHT_DP.dp))
-            } else {
-                val cellOutlineColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight()
-                        .then(
-                            if (isContainerEditing) Modifier.drawBehind {
-                                val colW = size.width / 8f
-                                for (i in 1 until 8) {
-                                    drawLine(
-                                        color = cellOutlineColor,
-                                        start = Offset(i * colW, 0f),
-                                        end = Offset(i * colW, size.height),
-                                        strokeWidth = 1f
-                                    )
-                                }
-                            } else Modifier
-                        ),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    var currentColumnIndex = 0
+            val infos = remember(widgetIds, widgetsRevision) {
+                widgetIds.mapNotNull { id -> appWidgetManager.getAppWidgetInfo(id)?.let { id to it } }.toMap()
+            }
+            val shownIds = remember(infos) { widgetIds.filter { it in infos } }
+            val resolved = remember(shownIds, widgetsRevision, cellDp) {
+                if (shownIds.isEmpty()) emptyMap() else resolveCells(shownIds, cellDp, gapDp)
+            }
+            SideEffect { cells = resolved }
+            @Suppress("NAME_SHADOWING") val cells = resolved
+            val layout = preview?.layout ?: cells
+            val rows = grid.height(layout).let { if (isContainerEditing && it == 0) 1 else it }
+            val heightDp = if (rows == 0) 0f else rows * (cellDp + gapDp) - gapDp
 
-                    for (item in row) {
-                        key(item.widgetId) {
-                            val widgetId = item.widgetId
-                            val providerInfo = item.providerInfo
-                            val itemRow = item.row
-                            val itemStartCol = item.startCol
-                            val itemSpan = item.spanX
-                            val isEditing = isContainerEditing
+            fun spanDp(span: Int) = span * cellDp + (span - 1) * gapDp
 
-                            val currentItem by rememberUpdatedState(item)
-                            val currentRows by rememberUpdatedState(rows)
-                            val currentOnSavePlacement by rememberUpdatedState(onSaveWidgetGridPlacement)
-                            val currentOnSavePlacements by rememberUpdatedState(onSaveWidgetPlacements)
-                            val currentOnResetPlacement by rememberUpdatedState(onResetWidgetGridPlacement)
-                            val currentOnConfigureClick by rememberUpdatedState(onConfigureWidgetClick)
-                            val currentOnRemoveClick by rememberUpdatedState(onRemoveWidgetClick)
-
-                            var currentHeightDp by remember(widgetId, item.customHeightDp) {
-                                mutableStateOf(item.customHeightDp)
-                            }
-                            var moveDragOffsetX by remember(widgetId) { mutableFloatStateOf(0f) }
-                            var moveDragOffsetY by remember(widgetId) { mutableFloatStateOf(0f) }
-                            var leftDragAccumulator by remember(widgetId) { mutableFloatStateOf(0f) }
-                            var rightDragAccumulator by remember(widgetId) { mutableFloatStateOf(0f) }
-                            var topDragAccumulator by remember(widgetId) { mutableFloatStateOf(0f) }
-                            var bottomDragAccumulator by remember(widgetId) { mutableFloatStateOf(0f) }
-                            var itemWidthPx by remember(widgetId) { mutableFloatStateOf(0f) }
-                            val density = LocalDensity.current.density
-
-                            LaunchedEffect(item.customHeightDp) {
-                                currentHeightDp = item.customHeightDp
-                            }
-
-                            // If item.startCol > currentColumnIndex, insert leading Spacer
-                            if (itemStartCol > currentColumnIndex) {
-                                val leadingSpacerWeight = itemStartCol - currentColumnIndex
-                                Spacer(modifier = Modifier.weight(leadingSpacerWeight.toFloat()))
-                                currentColumnIndex = itemStartCol
-                            }
-
-                            val colWidthPx = if (itemSpan > 0 && itemWidthPx > 0f) {
-                                itemWidthPx / itemSpan.toFloat()
-                            } else {
-                                density * 44f
-                            }
-                            val rowHeightPx = WIDGET_ROW_HEIGHT_DP * density
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(itemSpan.toFloat())
-                                    .wrapContentHeight()
-                                    .then(
-                                        if (isEditing) {
-                                            Modifier
-                                                .graphicsLayer {
-                                                    val maxLeftPx = -itemStartCol * colWidthPx
-                                                    val maxRightPx = (8 - (itemStartCol + itemSpan)) * colWidthPx
-                                                    val maxUpPx = -itemRow * rowHeightPx
-                                                    val maxDownPx = (15 - itemRow) * rowHeightPx
-                                                    translationX = moveDragOffsetX.coerceIn(maxLeftPx, maxRightPx)
-                                                    translationY = moveDragOffsetY.coerceIn(maxUpPx, maxDownPx)
-                                                }
-                                                .border(
-                                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                                                    RoundedCornerShape(16.dp)
-                                                )
-                                                .onGloballyPositioned { coordinates ->
-                                                    itemWidthPx = coordinates.size.width.toFloat()
-                                                }
-                                        } else {
-                                            Modifier
-                                                .pointerInput(widgetId) {
-                                                    detectTapGestures(
-                                                        onLongPress = {
-                                                            onTriggerContainerEdit()
-                                                        }
-                                                    )
-                                                }
-                                        }
-                                    )
-                            ) {
-                                // Widget Content Container
-                                WidgetHostContainer(
-                                    appWidgetId = widgetId,
-                                    appWidgetHost = appWidgetHost,
-                                    appWidgetManager = appWidgetManager,
-                                    widgetViewCache = widgetViewCache,
-                                    span = item.spanX,
-                                    spanY = item.spanY,
-                                    customHeightDp = currentHeightDp,
-                                    isEditing = isEditing,
-                                    onLongPress = onTriggerContainerEdit,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-
-                                val minSpanX = if (allowResizeBelowMin) 1 else spanXFromMinWidth(providerInfo.minResizeWidth, cellWidthDp)
-                                val minSpanY = if (allowResizeBelowMin) 1 else spanYFromMinHeight(providerInfo.minResizeHeight)
-
-                                if (isEditing) {
-                                    Box(
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .padding(start = 28.dp, end = 28.dp, bottom = 36.dp)
-                                            .pointerInput(widgetId) {
-                                                detectDragGestures(
-                                                    onDragStart = {
-                                                        moveDragOffsetX = 0f
-                                                        moveDragOffsetY = 0f
-                                                    },
-                                                    onDragEnd = {
-                                                        val colStep = colWidthPx.coerceAtLeast(20f)
-                                                        val rowStep = rowHeightPx.coerceAtLeast(20f)
-                                                        val colDelta = (moveDragOffsetX / colStep).roundToInt()
-                                                        val rowDelta = (moveDragOffsetY / rowStep).roundToInt()
-                                                        if (colDelta != 0 || rowDelta != 0) {
-                                                            val dirX = colDelta.sign
-                                                            val dirY = rowDelta.sign
-                                                            val target = WidgetGridLayoutEngine.pushAside(
-                                                                allItems = validItems,
-                                                                movingId = widgetId,
-                                                                targetRow = (currentItem.row + rowDelta).coerceAtLeast(0),
-                                                                targetCol = (currentItem.startCol + colDelta).coerceIn(0, 8 - currentItem.spanX),
-                                                                dragDirX = dirX,
-                                                                dragDirY = dirY
-                                                            )
-                                                            if (target.any { it.row != validItems.first { v -> v.widgetId == it.widgetId }.row || it.startCol != validItems.first { v -> v.widgetId == it.widgetId }.startCol }) {
-                                                                currentOnSavePlacements(target.associate { it.widgetId to WidgetGridPlacement(it.row, it.startCol, it.spanX, it.spanY) })
-                                                            }
-                                                        }
-                                                        moveDragOffsetX = 0f
-                                                        moveDragOffsetY = 0f
-                                                    },
-                                                    onDragCancel = {
-                                                        moveDragOffsetX = 0f
-                                                        moveDragOffsetY = 0f
-                                                    }
-                                                ) { change, dragAmount ->
-                                                    change.consume()
-                                                    moveDragOffsetX += dragAmount.x
-                                                    moveDragOffsetY += dragAmount.y
-                                                }
-                                            }
-                                    )
-
-                                    val leftResizeActive = currentItem.startCol > 0
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.CenterStart)
-                                            .size(width = 28.dp, height = 48.dp)
-                                            .then(
-                                                if (leftResizeActive) {
-                                                    Modifier.pointerInput(widgetId) {
-                                                        detectHorizontalDragGestures(
-                                                            onDragStart = { leftDragAccumulator = 0f },
-                                                            onDragEnd = { leftDragAccumulator = 0f },
-                                                            onDragCancel = { leftDragAccumulator = 0f }
-                                                        ) { change, dragAmount ->
-                                                            change.consume()
-                                                            leftDragAccumulator += -dragAmount
-                                                            val stepPx = colWidthPx * WidgetGridLayoutEngine.RESIZE_SNAP_THRESHOLD
-                                                            if (abs(leftDragAccumulator) > stepPx) {
-                                                                val delta = (leftDragAccumulator / colWidthPx).roundToInt()
-                                                                val proposed = WidgetGridLayoutEngine.resizePlacement(
-                                                                    item = currentItem,
-                                                                    edge = 0,
-                                                                    deltaCells = delta,
-                                                                    minSpanX = minSpanX,
-                                                                    minSpanY = minSpanY
-                                                                )
-                                                                if (proposed != null) {
-                                                                    val hasCollision = validItems.any { other ->
-                                                                        other.widgetId != widgetId && WidgetGridLayoutEngine.itemOverlaps(other, proposed)
-                                                                    }
-                                                                    if (!hasCollision) {
-                                                                        currentOnSavePlacement(widgetId, proposed.row, proposed.startCol, proposed.spanX, proposed.spanY)
-                                                                        leftDragAccumulator -= delta * colWidthPx
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                } else {
-                                                    Modifier
-                                                }
-                                            )
-                                            .then(if (leftResizeActive) Modifier else Modifier.alpha(0.3f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(width = 12.dp, height = 36.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.90f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(width = 2.dp, height = 16.dp)
-                                                    .clip(RoundedCornerShape(1.dp))
-                                                    .background(MaterialTheme.colorScheme.onPrimary)
-                                            )
-                                        }
-                                    }
-
-                                    val rightResizeActive = true
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.CenterEnd)
-                                            .size(width = 28.dp, height = 48.dp)
-                                            .then(
-                                                if (rightResizeActive) {
-                                                    Modifier.pointerInput(widgetId) {
-                                                        detectHorizontalDragGestures(
-                                                            onDragStart = {
-                                                                rightDragAccumulator = 0f
-                                                            },
-                                                            onDragEnd = {
-                                                                rightDragAccumulator = 0f
-                                                            },
-                                                            onDragCancel = { rightDragAccumulator = 0f }
-                                                        ) { change, dragAmount ->
-                                                            change.consume()
-                                                            rightDragAccumulator += dragAmount
-                                                            val stepPx = colWidthPx * WidgetGridLayoutEngine.RESIZE_SNAP_THRESHOLD
-                                                            if (abs(rightDragAccumulator) > stepPx) {
-                                                                val delta = (rightDragAccumulator / colWidthPx).roundToInt()
-                                                                val proposed = WidgetGridLayoutEngine.resizePlacement(
-                                                                    item = currentItem,
-                                                                    edge = 2,
-                                                                    deltaCells = delta,
-                                                                    minSpanX = minSpanX,
-                                                                    minSpanY = minSpanY
-                                                                )
-                                                                if (proposed != null) {
-                                                                    val hasCollision = validItems.any { other ->
-                                                                        other.widgetId != widgetId && WidgetGridLayoutEngine.itemOverlaps(other, proposed)
-                                                                    }
-                                                                    if (!hasCollision) {
-                                                                        currentOnSavePlacement(widgetId, proposed.row, proposed.startCol, proposed.spanX, proposed.spanY)
-                                                                        rightDragAccumulator -= delta * colWidthPx
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                } else {
-                                                    Modifier
-                                                }
-                                            )
-                                            .then(if (rightResizeActive) Modifier else Modifier.alpha(0.3f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(width = 12.dp, height = 36.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.90f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(width = 2.dp, height = 16.dp)
-                                                    .clip(RoundedCornerShape(1.dp))
-                                                    .background(MaterialTheme.colorScheme.onPrimary)
-                                            )
-                                        }
-                                    }
-
-                                    val topResizeActive = true
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopCenter)
-                                            .size(width = 48.dp, height = 28.dp)
-                                            .then(
-                                                if (topResizeActive) {
-                                                    Modifier.pointerInput(widgetId) {
-                                                        detectVerticalDragGestures(
-                                                            onDragStart = { topDragAccumulator = 0f },
-                                                            onDragEnd = { topDragAccumulator = 0f },
-                                                            onDragCancel = { topDragAccumulator = 0f }
-                                                        ) { change, dragAmount ->
-                                                            change.consume()
-                                                            topDragAccumulator += -dragAmount
-                                                            val stepPx = rowHeightPx * WidgetGridLayoutEngine.RESIZE_SNAP_THRESHOLD
-                                                            if (abs(topDragAccumulator) > stepPx) {
-                                                                val delta = (topDragAccumulator / rowHeightPx).roundToInt()
-                                                                val proposed = WidgetGridLayoutEngine.resizePlacement(
-                                                                    item = currentItem,
-                                                                    edge = 1,
-                                                                    deltaCells = delta,
-                                                                    minSpanX = minSpanX,
-                                                                    minSpanY = minSpanY
-                                                                )
-                                                                if (proposed != null) {
-                                                                    val hasCollision = validItems.any { other ->
-                                                                        other.widgetId != widgetId && WidgetGridLayoutEngine.itemOverlaps(other, proposed)
-                                                                    }
-                                                                    if (!hasCollision) {
-                                                                        currentOnSavePlacement(widgetId, proposed.row, proposed.startCol, proposed.spanX, proposed.spanY)
-                                                                        topDragAccumulator -= delta * rowHeightPx
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                } else {
-                                                    Modifier
-                                                }
-                                            )
-                                            .then(if (topResizeActive) Modifier else Modifier.alpha(0.3f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(width = 36.dp, height = 12.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.90f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(width = 16.dp, height = 2.dp)
-                                                    .clip(RoundedCornerShape(1.dp))
-                                                    .background(MaterialTheme.colorScheme.onPrimary)
-                                            )
-                                        }
-                                    }
-
-                                    val bottomResizeActive = true
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomStart)
-                                            .size(width = 48.dp, height = 28.dp)
-                                            .then(
-                                                if (bottomResizeActive) {
-                                                    Modifier.pointerInput(widgetId) {
-                                                        detectVerticalDragGestures(
-                                                            onDragStart = { bottomDragAccumulator = 0f },
-                                                            onDragEnd = { bottomDragAccumulator = 0f },
-                                                            onDragCancel = { bottomDragAccumulator = 0f }
-                                                        ) { change, dragAmount ->
-                                                            change.consume()
-                                                            bottomDragAccumulator += dragAmount
-                                                            val stepPx = rowHeightPx * WidgetGridLayoutEngine.RESIZE_SNAP_THRESHOLD
-                                                            if (abs(bottomDragAccumulator) > stepPx) {
-                                                                val delta = (bottomDragAccumulator / rowHeightPx).roundToInt()
-                                                                val proposed = WidgetGridLayoutEngine.resizePlacement(
-                                                                    item = currentItem,
-                                                                    edge = 3,
-                                                                    deltaCells = delta,
-                                                                    minSpanX = minSpanX,
-                                                                    minSpanY = minSpanY
-                                                                )
-                                                                if (proposed != null) {
-                                                                    val hasCollision = validItems.any { other ->
-                                                                        other.widgetId != widgetId && WidgetGridLayoutEngine.itemOverlaps(other, proposed)
-                                                                    }
-                                                                    if (!hasCollision) {
-                                                                        currentOnSavePlacement(widgetId, proposed.row, proposed.startCol, proposed.spanX, proposed.spanY)
-                                                                        bottomDragAccumulator -= delta * rowHeightPx
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                } else {
-                                                    Modifier
-                                                }
-                                            )
-                                            .then(if (bottomResizeActive) Modifier else Modifier.alpha(0.3f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(width = 36.dp, height = 12.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.90f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(width = 16.dp, height = 2.dp)
-                                                    .clip(RoundedCornerShape(1.dp))
-                                                    .background(MaterialTheme.colorScheme.onPrimary)
-                                            )
-                                        }
-                                    }
-
-                                    val displayHeight = currentHeightDp ?: (currentItem.spanY.takeIf { it > 0 }?.let { it * WIDGET_ROW_HEIGHT_DP } ?: providerInfo.minHeight.coerceAtLeast(80))
-                                    val hasCustomPlacement = getWidgetGridPlacement(widgetId) != null
-
-                                    Row(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .padding(top = 6.dp, end = 6.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(Color.Black.copy(alpha = 0.85f))
-                                            .padding(horizontal = 6.dp, vertical = 3.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "${displayHeight}dp",
-                                            fontSize = 9.sp,
-                                            color = Color.White.copy(alpha = 0.85f),
-                                            modifier = Modifier.padding(horizontal = 3.dp)
-                                        )
-
-                                        if (itemRow > 0) {
-                                            IconButton(
-                                                onClick = {
-                                                    val targetRow = itemRow - 1
-                                                    val targetRowItems = currentRows.getOrNull(targetRow) ?: emptyList()
-                                                    val bestSlot = WidgetGridLayoutEngine.findFirstAvailableSlot(
-                                                        span = itemSpan,
-                                                        existingItems = targetRowItems,
-                                                        preferredStartCol = itemStartCol.coerceIn(0, 8 - itemSpan)
-                                                    ) ?: itemStartCol.coerceIn(0, 8 - itemSpan)
-                                                    currentOnSavePlacement(widgetId, targetRow, bestSlot, itemSpan, currentItem.spanY)
-                                                },
-                                                modifier = Modifier.size(24.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.KeyboardArrowUp,
-                                                    contentDescription = "Move Up",
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(13.dp)
-                                                )
-                                            }
-                                        }
-
-                                        IconButton(
-                                            onClick = {
-                                                val targetRow = itemRow + 1
-                                                val targetRowItems = currentRows.getOrNull(targetRow) ?: emptyList()
-                                                val bestSlot = WidgetGridLayoutEngine.findFirstAvailableSlot(
-                                                    span = itemSpan,
-                                                    existingItems = targetRowItems,
-                                                    preferredStartCol = itemStartCol.coerceIn(0, 8 - itemSpan)
-                                                ) ?: itemStartCol.coerceIn(0, 8 - itemSpan)
-                                                currentOnSavePlacement(widgetId, targetRow, bestSlot, itemSpan, currentItem.spanY)
-                                            },
-                                            modifier = Modifier.size(24.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.KeyboardArrowDown,
-                                                contentDescription = "Move Down",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                        }
-
-                                        if (currentHeightDp != null || hasCustomPlacement) {
-                                            IconButton(
-                                                onClick = {
-                                                    currentHeightDp = null
-                                                    currentOnResetPlacement(widgetId)
-                                                },
-                                                modifier = Modifier.size(24.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.RestartAlt,
-                                                    contentDescription = "Reset Size",
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(13.dp)
-                                                )
-                                            }
-                                        }
-
-                                        if (providerInfo.configure != null) {
-                                            IconButton(
-                                                onClick = { currentOnConfigureClick(widgetId, providerInfo) },
-                                                modifier = Modifier.size(24.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Edit,
-                                                    contentDescription = "Configure Widget",
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(13.dp)
-                                                )
-                                            }
-                                        }
-
-                                        IconButton(
-                                            onClick = { currentOnRemoveClick(widgetId) },
-                                            modifier = Modifier.size(24.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.DeleteOutline,
-                                                contentDescription = "Remove Widget",
-                                                tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            currentColumnIndex = item.startCol + item.spanX
+            Box(modifier = Modifier.fillMaxWidth().height(heightDp.dp)) {
+                if (isContainerEditing) {
+                    // Occupancy dots at every cell corner, `outline` (3:1 on every surface).
+                    Canvas(modifier = Modifier.fillMaxWidth().height(heightDp.dp)) {
+                        val step = (cellDp + gapDp).dp.toPx()
+                        val half = (gapDp / 2f).dp.toPx()
+                        for (r in 0..rows) for (c in 0..grid.columns) {
+                            val x = (c * step - if (c > 0) half else 0f).coerceAtMost(size.width)
+                            val y = (r * step - if (r > 0) half else 0f).coerceAtMost(size.height)
+                            drawCircle(colors.outline, radius = 2.dp.toPx(), center = Offset(x, y))
                         }
                     }
+                }
 
-                // If row columns end < 8, insert trailing Spacer
-                    if (currentColumnIndex < 8) {
-                        val trailingSpacerWeight = 8 - currentColumnIndex
-                        Spacer(modifier = Modifier.weight(trailingSpacerWeight.toFloat()))
+                // Ghost on the slot the dragged widget will land on.
+                val ghost = preview?.ghost
+                val dragged = draggedId
+                if (ghost != null && dragged != null) {
+                    val rect = cells.getValue(dragged)
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset((ghost.x * pitchPx).roundToInt(), (ghost.y * pitchPx).roundToInt()) }
+                            .size(spanDp(rect.spanX).dp, spanDp(rect.spanY).dp)
+                            .clip(RoundedCornerShape(ArusTokens.radiusLg))
+                            .background(colors.arusTint)
+                            .border(2.dp, colors.arus, RoundedCornerShape(ArusTokens.radiusLg))
+                    )
+                }
+
+                // No early return inside key {}: a non-local return from an inline composable
+                // lambda produces bytecode D8 cannot dex.
+                for (id in shownIds.filter { layout[it] != null || cells[it] != null }) {
+                    key(id) {
+                        val info = infos.getValue(id)
+                        val rect = layout[id] ?: cells.getValue(id)
+                        val isDragged = id == draggedId
+                        val isSelected = id == selectedId && draggedId == null
+                        val target = IntOffset((rect.x * pitchPx).roundToInt(), (rect.y * pitchPx).roundToInt())
+                        // spring-settle (docs/design): widgets reflowing around the drag glide into place.
+                        val animated by animateIntOffsetAsState(
+                            targetValue = target,
+                            animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
+                            label = "widget-cell"
+                        )
+                        val home = cells[id] ?: rect
+                        val position = if (isDragged) {
+                            IntOffset((home.x * pitchPx + dragOffset.x).roundToInt(), (home.y * pitchPx + dragOffset.y).roundToInt())
+                        } else animated
+                        val sizeRect = if (isDragged) home else rect
+
+                        Box(
+                            modifier = Modifier
+                                .offset { position }
+                                .size(spanDp(sizeRect.spanX).dp, spanDp(sizeRect.spanY).dp)
+                                .graphicsLayer {
+                                    alpha = if (draggedId != null && !isDragged) ArusTokens.OPACITY_DIMMED else 1f
+                                    scaleX = if (isDragged) 1.03f else 1f
+                                    scaleY = if (isDragged) 1.03f else 1f
+                                }
+                                .then(if (isDragged) Modifier.shadow(12.dp, RoundedCornerShape(ArusTokens.radiusLg), ambientColor = colors.liftShadow, spotColor = colors.liftShadow) else Modifier)
+                                .clip(RoundedCornerShape(ArusTokens.radiusLg))
+                        ) {
+                            WidgetHostContainer(
+                                appWidgetId = id,
+                                appWidgetHost = appWidgetHost,
+                                appWidgetManager = appWidgetManager,
+                                widgetViewCache = widgetViewCache,
+                                widthDp = spanDp(sizeRect.spanX).roundToInt(),
+                                heightDp = spanDp(sizeRect.spanY).roundToInt(),
+                                isEditing = isContainerEditing,
+                                onLongPress = onTriggerContainerEdit
+                            )
+                            if (isContainerEditing) {
+                                // Catches every touch in edit mode: drag moves, tap selects.
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .pointerInput(id, cells, pitchPx) {
+                                            detectDragGestures(
+                                                onDragStart = {
+                                                    selectedId = null
+                                                    draggedId = id
+                                                    dragOffset = Offset.Zero
+                                                    preview = DragPreview(GridCell(home.x, home.y), cells)
+                                                },
+                                                onDragEnd = {
+                                                    preview?.let { if (it.layout != cells) currentOnSaveCells(it.layout) }
+                                                    selectedId = id
+                                                    draggedId = null
+                                                    preview = null
+                                                    dragOffset = Offset.Zero
+                                                },
+                                                onDragCancel = {
+                                                    draggedId = null
+                                                    preview = null
+                                                    dragOffset = Offset.Zero
+                                                }
+                                            ) { change, amount ->
+                                                change.consume()
+                                                dragOffset += amount
+                                                val finger = GridCell(
+                                                    ((home.x * pitchPx + dragOffset.x) / pitchPx).roundToInt(),
+                                                    ((home.y * pitchPx + dragOffset.y) / pitchPx).roundToInt()
+                                                )
+                                                grid.preview(cells, shownIds, id, finger)?.let { preview = it }
+                                            }
+                                        }
+                                        .pointerInput(id) {
+                                            detectTapGestures(onTap = { selectedId = if (selectedId == id) null else id })
+                                        }
+                                        .then(
+                                            if (isSelected) Modifier.border(2.dp, colors.arus, RoundedCornerShape(ArusTokens.radiusLg)) else Modifier
+                                        )
+                                )
+                            }
+                        }
+
+                        if (isSelected) {
+                            val bounds = remember(info, cellDp, allowResizeBelowMin) { resizeBounds(info, cellDp, allowResizeBelowMin) }
+                            ResizeHandles(
+                                rect = rect,
+                                origin = position,
+                                pitchPx = pitchPx,
+                                widthDp = spanDp(rect.spanX),
+                                heightDp = spanDp(rect.spanY),
+                                bounds = bounds,
+                                onResize = { proposed -> grid.resize(cells, id, proposed)?.let(currentOnSaveCells) }
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Optional Trailing Controls (Add Widget & Done Buttons)
-        if ((showAddWidgetButton || isContainerEditing) && (onAddWidgetClick != null || (isContainerEditing && onFinishEditing != null))) {
+        // Bottom row, inside the thumb zone: the selected widget's actions, then add and done.
+        if (isContainerEditing || (showAddWidgetButton && onAddWidgetClick != null)) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .wrapContentHeight(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ArusTokens.space2),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (onAddWidgetClick != null) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-                            .clickable(onClick = onAddWidgetClick)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Add Widget",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Add Widget",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                val selected = selectedId
+                val selectedInfo = selected?.let { appWidgetManager.getAppWidgetInfo(it) }
+                if (selected != null && selectedInfo != null) {
+                    if (selectedInfo.configure != null) {
+                        GridAction(Icons.Default.Edit, "Atur ulang", colors.ink) { onConfigureWidgetClick(selected, selectedInfo) }
                     }
+                    GridAction(Icons.Default.RestartAlt, "Ukuran awal", colors.ink) {
+                        val current = cells[selected]
+                        if (current != null && measuredCellDp > 0f) {
+                            val (sx, sy) = defaultWidgetCells(selectedInfo, measuredCellDp)
+                            grid.resize(cells, selected, current.copy(spanX = sx.coerceAtMost(grid.columns - current.x), spanY = sy))
+                                ?.let(currentOnSaveCells)
+                        }
+                    }
+                    GridAction(Icons.Default.DeleteOutline, "Hapus", colors.danger) {
+                        selectedId = null
+                        onRemoveWidgetClick(selected)
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                } else if (onAddWidgetClick != null) {
+                    GridAction(Icons.Default.Add, "Tambah widget", colors.ink, onAddWidgetClick)
+                    Spacer(modifier = Modifier.weight(1f))
                 }
-
                 if (isContainerEditing && onFinishEditing != null) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-                            .clickable(onClick = onFinishEditing)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Done",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Done",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                    GridAction(Icons.Default.Check, "Selesai", colors.arus, onFinishEditing)
                 }
             }
         }
     }
 }
 
+@Composable
+private fun GridAction(icon: ImageVector, label: String, tint: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(ArusTokens.radiusSm))
+            .clickable(onClick = onClick)
+            .height(ArusTokens.space12)
+            .padding(horizontal = ArusTokens.space3),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ArusTokens.space1)
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        Text(text = label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/**
+ * `kunyit` pills on the edges the provider lets the widget grow along, and the size in cells
+ * (`numeric` on `kunyit`). Dragging a pill by a cell's pitch resizes by one cell; a size that would
+ * overlap another widget or break the provider's bounds is refused.
+ */
+@Composable
+private fun ResizeHandles(
+    rect: CellRect,
+    origin: IntOffset,
+    pitchPx: Float,
+    widthDp: Float,
+    heightDp: Float,
+    bounds: ResizeBounds,
+    onResize: (CellRect) -> Unit
+) {
+    val colors = ArusTokens.colors
+    val currentRect by rememberUpdatedState(rect)
+    val currentOnResize by rememberUpdatedState(onResize)
+
+    Box(modifier = Modifier.offset { origin }.size(widthDp.dp, heightDp.dp)) {
+        val edges = buildList {
+            if (bounds.horizontal) { add(Edge.LEFT); add(Edge.RIGHT) }
+            if (bounds.vertical) { add(Edge.TOP); add(Edge.BOTTOM) }
+        }
+        for (edge in edges) {
+            val horizontal = edge == Edge.LEFT || edge == Edge.RIGHT
+            val align = when (edge) {
+                Edge.LEFT -> Alignment.CenterStart
+                Edge.RIGHT -> Alignment.CenterEnd
+                Edge.TOP -> Alignment.TopCenter
+                Edge.BOTTOM -> Alignment.BottomCenter
+            }
+            Box(
+                modifier = Modifier
+                    .align(align)
+                    .size(if (horizontal) 32.dp else ArusTokens.space12, if (horizontal) ArusTokens.space12 else 32.dp)
+                    .pointerInput(edge, pitchPx) {
+                        var accumulated = 0f
+                        detectDragGestures(
+                            onDragStart = { accumulated = 0f },
+                            onDragEnd = { accumulated = 0f },
+                            onDragCancel = { accumulated = 0f }
+                        ) { change, amount ->
+                            change.consume()
+                            accumulated += if (horizontal) amount.x else amount.y
+                            val steps = (accumulated / pitchPx).roundToInt()
+                            if (steps != 0) {
+                                val proposed = resized(currentRect, edge, steps, bounds)
+                                if (proposed != currentRect) currentOnResize(proposed)
+                                accumulated -= steps * pitchPx
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(if (horizontal) 6.dp else 28.dp, if (horizontal) 28.dp else 6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.kunyit)
+                )
+            }
+        }
+        Text(
+            text = "${rect.spanX} × ${rect.spanY} sel",
+            color = colors.onKunyit,
+            fontSize = 13.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = ArusTokens.space2)
+                .clip(RoundedCornerShape(ArusTokens.radiusXs))
+                .background(colors.kunyit)
+                .padding(horizontal = ArusTokens.space2, vertical = 2.dp)
+        )
+    }
+}

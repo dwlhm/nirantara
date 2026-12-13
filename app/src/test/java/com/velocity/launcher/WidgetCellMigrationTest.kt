@@ -79,4 +79,19 @@ class WidgetCellMigrationTest {
             assertEquals("not deterministic: $input", cells, WidgetCellMigration.migrate(input.order, input.legacy, defaultSize, cellDp, gapDp, grid))
         }
     }
+
+    @Test
+    fun completingAContainerKeepsStoredCellsAndPlacesTheRest() = runBlocking<Unit> {
+        checkAll(PropTestConfig(seed = 20261213L, iterations = 500), arbInput, Arb.int(0..6)) { input, storedCount ->
+            // Some widgets already on the grid (a valid layout), the others still legacy or new.
+            val stored = WidgetCellMigration.migrate(input.order.take(storedCount), input.legacy, defaultSize, cellDp, gapDp, grid)
+            val cells = WidgetCellMigration.complete(stored, input.order, input.legacy, defaultSize, cellDp, gapDp, grid)
+
+            assertEquals("lost or invented a widget: $input", input.order.toSet(), cells.keys)
+            assertTrue("invalid grid: $input -> $cells", grid.isValid(cells))
+            for ((id, rect) in stored) assertEquals("stored cell of $id moved", rect, cells[id])
+            assertEquals("not in container order", input.order, cells.keys.toList())
+        }
+    }
+
 }

@@ -540,10 +540,8 @@ fun LauncherScreen(
                                 onRemoveTopWidgetClick = onRemoveTopWidgetClick,
                                 onSetActiveEditingContainer = onSetActiveEditingContainer,
                                 onConfigureWidgetClick = onConfigureWidgetClick,
-                                getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
-                                onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
-                                onSaveWidgetPlacements = viewModel::saveWidgetPlacements,
-                                onResetWidgetGridPlacement = viewModel::resetWidgetGridPlacement
+                                resolveWidgetCells = viewModel::resolveWidgetCells,
+                                onSaveWidgetCells = viewModel::saveWidgetCells
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                         }
@@ -661,10 +659,8 @@ fun LauncherScreen(
                                 widgetsRevision = state.widgetsRevision,
                                 allowResizeBelowMin = state.allowWidgetResizeBelowMin,
                                 onTriggerContainerEdit = onTriggerContainerEdit,
-                                getWidgetGridPlacement = viewModel::getWidgetGridPlacement,
-                                onSaveWidgetGridPlacement = viewModel::saveWidgetGridPlacement,
-                                onResetWidgetGridPlacement = viewModel::resetWidgetGridPlacement,
-                                onSaveWidgetPlacements = viewModel::saveWidgetPlacements,
+                                resolveCells = viewModel::resolveWidgetCells,
+                                onSaveCells = viewModel::saveWidgetCells,
                                 onConfigureWidgetClick = onConfigureWidgetClick,
                                 onRemoveWidgetClick = onRemoveWidgetClick,
                                 appWidgetHost = appWidgetHost,

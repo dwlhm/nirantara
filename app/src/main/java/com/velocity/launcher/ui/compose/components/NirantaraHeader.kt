@@ -47,8 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.velocity.launcher.data.BatteryState
-import com.velocity.launcher.data.WidgetGridPlacement
 import com.velocity.launcher.ui.theme.ClockTextShadow
+import com.velocity.launcher.ui.widget.CellRect
 import com.velocity.launcher.ui.theme.SoftTextShadow
 import com.velocity.launcher.ui.theme.shadowedTextStyle
 import com.velocity.launcher.ui.widget.WidgetViewCache
@@ -198,10 +198,8 @@ fun NirantaraHeader(
     onRemoveTopWidgetClick: (widgetId: Int) -> Unit = {},
     onSetActiveEditingContainer: (String?) -> Unit = {},
     onConfigureWidgetClick: (widgetId: Int, providerInfo: AppWidgetProviderInfo) -> Unit = { _, _ -> },
-    getWidgetGridPlacement: (widgetId: Int) -> WidgetGridPlacement? = { null },
-    onSaveWidgetGridPlacement: (widgetId: Int, row: Int, startCol: Int, spanX: Int, spanY: Int) -> Unit = { _, _, _, _, _ -> },
-    onSaveWidgetPlacements: (Map<Int, WidgetGridPlacement>) -> Unit = { _ -> },
-    onResetWidgetGridPlacement: (widgetId: Int) -> Unit = {},
+    resolveWidgetCells: (ids: List<Int>, cellDp: Float, gapDp: Float) -> Map<Int, CellRect> = { _, _, _ -> emptyMap() },
+    onSaveWidgetCells: (Map<Int, CellRect>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val currentTime = rememberMinuteTick()
@@ -272,10 +270,8 @@ fun NirantaraHeader(
                     widgetsRevision = widgetsRevision,
                     allowResizeBelowMin = allowResizeBelowMin,
                     onTriggerContainerEdit = { onSetActiveEditingContainer(HEADER_EDITING_CONTAINER_KEY) },
-                    getWidgetGridPlacement = getWidgetGridPlacement,
-                    onSaveWidgetGridPlacement = onSaveWidgetGridPlacement,
-                    onSaveWidgetPlacements = onSaveWidgetPlacements,
-                    onResetWidgetGridPlacement = onResetWidgetGridPlacement,
+                    resolveCells = resolveWidgetCells,
+                    onSaveCells = onSaveWidgetCells,
                     onConfigureWidgetClick = onConfigureWidgetClick,
                     onRemoveWidgetClick = onRemoveTopWidgetClick,
                     appWidgetHost = appWidgetHost,

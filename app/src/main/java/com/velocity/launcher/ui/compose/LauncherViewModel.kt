@@ -25,6 +25,12 @@ import com.velocity.launcher.data.ColorTone
 import com.velocity.launcher.data.ExtractedColors
 import com.velocity.launcher.data.LauncherNotificationListenerService
 import com.velocity.launcher.data.PendingWidgetAdd
+import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
+import com.velocity.launcher.ui.compose.components.defaultWidgetCells
+import com.velocity.launcher.ui.widget.CellRect
+import com.velocity.launcher.ui.widget.LegacyWidgetPlacement
+import com.velocity.launcher.ui.widget.WidgetCellMigration
+import com.velocity.launcher.ui.widget.WidgetGrid2D
 import com.velocity.launcher.data.WidgetAddLedger
 import com.velocity.launcher.data.WidgetAddStore
 import com.velocity.launcher.data.WidgetHostIds
@@ -759,6 +765,42 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
      */
     fun sweepWidgetIds(host: AppWidgetHost, freshStart: Boolean) {
         runCatching { widgetAddLedger(host).sweep(freshStart) }
+    }
+
+    /**
+     * The cells of one widget container on the 2D grid. Widgets without a stored cell are moved
+     * over from the 8-column placement (or placed at their default size) once, persisted, and their
+     * legacy keys dropped, so each widget has a single source for its size.
+     */
+    fun resolveWidgetCells(ids: List<Int>, cellDp: Float, gapDp: Float): Map<Int, CellRect> {
+        val existing = ids.mapNotNull { id -> preferencesManager.getWidgetCell(id)?.let { id to it } }.toMap()
+        val grid = WidgetGrid2D()
+        if (existing.size == ids.size && grid.isValid(existing)) {
+            return ids.associateWithTo(LinkedHashMap()) { existing.getValue(it) }
+        }
+        val legacy = ids.filter { it !in existing }.mapNotNull { id ->
+            preferencesManager.getWidgetGridPlacement(id)?.let { p ->
+                val heightDp = preferencesManager.getWidgetCustomHeight(id) ?: (p.spanY * WIDGET_ROW_HEIGHT_DP).takeIf { it > 0 }
+                id to LegacyWidgetPlacement(p.row, p.startCol, p.spanX, heightDp)
+            }
+        }.toMap()
+        val manager = AppWidgetManager.getInstance(getApplication())
+        val defaultSize: (Int) -> Pair<Int, Int> = { id ->
+            manager.getAppWidgetInfo(id)?.let { defaultWidgetCells(it, cellDp, gapDp) } ?: (WidgetGrid2D.DEFAULT_COLUMNS to 1)
+        }
+        val cells = WidgetCellMigration.complete(existing, ids, legacy, defaultSize, cellDp, gapDp, grid)
+        preferencesManager.setWidgetCells(cells.filter { (id, rect) -> existing[id] != rect })
+        ids.filter { it !in existing }.forEach { id ->
+            preferencesManager.removeWidgetGridPlacement(id)
+            preferencesManager.setWidgetCustomSpan(id, null)
+            preferencesManager.setWidgetCustomHeight(id, null)
+        }
+        return cells
+    }
+
+    fun saveWidgetCells(cells: Map<Int, CellRect>) {
+        preferencesManager.setWidgetCells(cells)
+        _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }
     }
 
     fun cleanupOrphanedWidgets() {

@@ -37,12 +37,9 @@ object WidgetCellMigration {
         val lineHeight = sortedMapOf<Int, Int>()
         for (id in ids) {
             val old = legacy[id] ?: continue
-            val spanX = ceil(old.spanX8.coerceIn(1, 8) / 2.0).toInt().coerceIn(1, columns)
-            val x = (old.startCol.coerceIn(0, 7) / 2).coerceIn(0, columns - spanX)
-            val spanY = old.heightDp?.let { cellsForHeight(it, cellDp, gapDp) } ?: defaultSize(id).second.coerceAtLeast(1)
-            val row = old.row.coerceAtLeast(0)
-            mapped[id] = CellRect(x, row, spanX, spanY)
-            lineHeight[row] = maxOf(lineHeight[row] ?: 0, spanY)
+            val rect = mapLegacy(id, old, defaultSize, cellDp, gapDp, columns)
+            mapped[id] = rect
+            lineHeight[rect.y] = maxOf(lineHeight[rect.y] ?: 0, rect.spanY)
         }
         val lineTop = HashMap<Int, Int>()
         var top = 0
@@ -63,6 +60,59 @@ object WidgetCellMigration {
             val (sx, sy) = defaultSize(id)
             grid.placeNew(layout, sx, sy)?.let { layout[id] = it }
         }
-        return layout
+        return ids.filter { it in layout }.associateWithTo(LinkedHashMap()) { layout.getValue(it) }
     }
+
+    /** One legacy placement on the 4-column grid, still on its old row line (y = legacy row). */
+    private fun mapLegacy(
+        id: Int,
+        old: LegacyWidgetPlacement,
+        defaultSize: (Int) -> Pair<Int, Int>,
+        cellDp: Float,
+        gapDp: Float,
+        columns: Int
+    ): CellRect {
+        val spanX = ceil(old.spanX8.coerceIn(1, 8) / 2.0).toInt().coerceIn(1, columns)
+        val x = (old.startCol.coerceIn(0, 7) / 2).coerceIn(0, columns - spanX)
+        val spanY = old.heightDp?.let { cellsForHeight(it, cellDp, gapDp) } ?: defaultSize(id).second.coerceAtLeast(1)
+        return CellRect(x, old.row.coerceAtLeast(0), spanX, spanY)
+    }
+
+    /**
+     * The cells for a container whose widgets are partly on the grid already: stored cells stay
+     * where they are (a stored cell that no longer fits or collides moves to the nearest free
+     * rectangle), then each remaining widget is placed from its legacy placement, or at its
+     * default size, near the top. Returned in [order], like [migrate].
+     */
+    fun complete(
+        existing: Map<Int, CellRect>,
+        order: List<Int>,
+        legacy: Map<Int, LegacyWidgetPlacement>,
+        defaultSize: (Int) -> Pair<Int, Int>,
+        cellDp: Float,
+        gapDp: Float,
+        grid: WidgetGrid2D = WidgetGrid2D()
+    ): Map<Int, CellRect> {
+        val ids = order.distinct()
+        if (ids.none { it in existing }) return migrate(ids, legacy, defaultSize, cellDp, gapDp, grid)
+        val layout = LinkedHashMap<Int, CellRect>()
+        for (id in ids) {
+            val stored = existing[id] ?: continue
+            val fitted = if (grid.fits(stored) && layout.values.none { it.overlaps(stored) }) stored else grid.placeNear(layout, stored)
+            fitted?.let { layout[id] = it }
+        }
+        for (id in ids) {
+            if (id in layout) continue
+            val old = legacy[id]
+            val placed = if (old != null) {
+                grid.placeNear(layout, mapLegacy(id, old, defaultSize, cellDp, gapDp, grid.columns).copy(y = 0))
+            } else {
+                val (sx, sy) = defaultSize(id)
+                grid.placeNew(layout, sx, sy)
+            }
+            placed?.let { layout[id] = it }
+        }
+        return ids.filter { it in layout }.associateWithTo(LinkedHashMap()) { layout.getValue(it) }
+    }
+
 }
