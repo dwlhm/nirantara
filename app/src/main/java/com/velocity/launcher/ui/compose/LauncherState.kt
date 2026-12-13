@@ -1,5 +1,7 @@
 package com.velocity.launcher.ui.compose
 
+import com.velocity.launcher.data.ShortcutRef
+
 import android.content.pm.ShortcutInfo
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
@@ -24,6 +26,10 @@ data class AppAlphabetSection(
 data class LauncherState(
     val allApps: List<AppModel> = emptyList(),
     val favoriteApps: List<AppModel> = emptyList(),
+    /** Shortcuts pinned to the favourites, resolved and in order. */
+    val pinnedShortcuts: List<ShortcutInfo> = emptyList(),
+    /** Refs of [pinnedShortcuts], for "is this shortcut pinned" checks in the sheet and popup. */
+    val pinnedShortcutRefs: Set<ShortcutRef> = emptySet(),
     val alphabetSections: List<AppAlphabetSection> = emptyList(),
     val availableAlphabet: List<String> = emptyList(),
     val hiddenApps: List<AppModel> = emptyList(),

@@ -17,6 +17,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
+import com.velocity.launcher.data.PinnedShortcuts
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.StarOutline
@@ -66,6 +69,8 @@ fun AppOptionsBottomSheet(
     getIconBitmap: (AppModel) -> ImageBitmap?,
     getShortcutIconBitmap: (ShortcutInfo) -> ImageBitmap? = { null },
     onShortcutClick: (ShortcutInfo) -> Unit = {},
+    isShortcutPinned: (ShortcutInfo) -> Boolean = { false },
+    onToggleShortcutPin: (ShortcutInfo) -> Unit = {},
     onOpenDefaultLauncherSettings: () -> Unit = {},
     onToggleFavorite: () -> Unit,
     onAttachOrChangeWidget: () -> Unit,
@@ -126,7 +131,7 @@ fun AppOptionsBottomSheet(
                         onClick = onOpenDefaultLauncherSettings
                     )
                 }
-                shortcuts.take(MAX_SHEET_SHORTCUTS).forEach { shortcut ->
+                PinnedShortcuts.pinnedFirst(shortcuts, isShortcutPinned).take(MAX_SHEET_SHORTCUTS).forEach { shortcut ->
                     val shortcutIcon = rememberShortcutIconBitmap(shortcut, getShortcutIconBitmap(shortcut))
                     val title = shortcut.shortLabel?.toString() ?: shortcut.longLabel?.toString() ?: "Shortcut"
                     SheetRow(
@@ -138,7 +143,8 @@ fun AppOptionsBottomSheet(
                             }
                         },
                         label = title,
-                        onClick = { onShortcutClick(shortcut) }
+                        onClick = { onShortcutClick(shortcut) },
+                        trailing = { ShortcutPinToggle(pinned = isShortcutPinned(shortcut)) { onToggleShortcutPin(shortcut) } }
                     )
                 }
             }
@@ -197,7 +203,12 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun SheetRow(leading: @Composable () -> Unit, label: String, onClick: () -> Unit) {
+private fun SheetRow(
+    leading: @Composable () -> Unit,
+    label: String,
+    onClick: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -215,7 +226,30 @@ private fun SheetRow(leading: @Composable () -> Unit, label: String, onClick: ()
             fontSize = 15.sp,
             lineHeight = 22.sp,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        trailing?.invoke()
+    }
+}
+
+/** Pin to the favourites: `ink-muted` when not pinned, `kunyit` when pinned (docs/design ActionSheet). */
+@Composable
+internal fun ShortcutPinToggle(pinned: Boolean, onToggle: () -> Unit) {
+    val colors = ArusTokens.colors
+    Box(
+        modifier = Modifier
+            .size(ArusTokens.space12)
+            .clip(CircleShape)
+            .clickable(role = Role.Switch, onClick = onToggle)
+            .semantics { contentDescription = if (pinned) "Lepas dari favorit" else "Sematkan ke favorit" },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+            contentDescription = null,
+            tint = if (pinned) colors.kunyit else colors.inkMuted,
+            modifier = Modifier.size(20.dp)
         )
     }
 }

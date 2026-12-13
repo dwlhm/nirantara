@@ -88,6 +88,7 @@ import com.velocity.launcher.data.TopSpacingMode
 import com.velocity.launcher.ui.compose.components.AppListItem
 import com.velocity.launcher.ui.compose.components.AppOptionsBottomSheet
 import com.velocity.launcher.ui.compose.components.AppShortcutsPopup
+import com.velocity.launcher.ui.compose.components.PinnedShortcutRow
 import com.velocity.launcher.ui.compose.components.HiddenAppsScreen
 import com.velocity.launcher.ui.compose.components.NirantaraHeader
 import com.velocity.launcher.ui.compose.components.NirantaraSearchSheet
@@ -152,12 +153,13 @@ fun LauncherScreen(
     // batteryState is deliberately absent from this key: it changes on every battery broadcast, and
     // rebuilding the list for it would allocate one item per app and re-run every visible row. The
     // header item below is a placeholder, and the header is given the live battery state directly.
-    val listItems = remember(state.favoriteApps, state.alphabetSections, state.activeEditingContainerKey, versionName) {
+    val listItems = remember(state.favoriteApps, state.pinnedShortcuts, state.alphabetSections, state.activeEditingContainerKey, versionName) {
         buildLauncherListItems(
             favoriteApps = state.favoriteApps,
             alphabetSections = state.alphabetSections,
             activeEditingContainerKey = state.activeEditingContainerKey,
-            versionName = versionName
+            versionName = versionName,
+            pinnedShortcuts = state.pinnedShortcuts
         )
     }
 
@@ -568,7 +570,7 @@ fun LauncherScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Favorites",
+                                text = "Favorit",
                                 style = listTextStyle,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 fontSize = 14.sp,
@@ -619,6 +621,19 @@ fun LauncherScreen(
                             onAddWidgetClick = onAddWidgetClick,
                             appWidgetHost = appWidgetHost,
                             appWidgetManager = appWidgetManager
+                        )
+                    }
+
+                    is LauncherListItem.ShortcutRowItem -> {
+                        val shortcut = listItem.shortcut
+                        PinnedShortcutRow(
+                            shortcut = shortcut,
+                            getShortcutIconBitmap = viewModel::getShortcutIconBitmap,
+                            onClick = { viewModel.launchShortcut(shortcut) },
+                            onLongClick = {
+                                state.allApps.firstOrNull { it.packageName == shortcut.`package` && it.userHandle == shortcut.userHandle }
+                                    ?.let { viewModel.openBottomSheet(it) }
+                            }
                         )
                     }
 
@@ -827,6 +842,8 @@ fun LauncherScreen(
                 hasShortcutHostPermission = state.hasShortcutHostPermission,
                 getShortcutIconBitmap = viewModel::getShortcutIconBitmap,
                 onShortcutClick = viewModel::launchShortcut,
+                isShortcutPinned = { viewModel.shortcutRef(it) in state.pinnedShortcutRefs },
+                onToggleShortcutPin = viewModel::togglePinnedShortcut,
                 onOpenDefaultLauncherSettings = viewModel::openDefaultLauncherSettings,
                 onDismissRequest = viewModel::closePopup
             )
@@ -841,6 +858,8 @@ fun LauncherScreen(
                 getIconBitmap = viewModel::getIconBitmap,
                 getShortcutIconBitmap = viewModel::getShortcutIconBitmap,
                 onShortcutClick = viewModel::launchShortcut,
+                isShortcutPinned = { viewModel.shortcutRef(it) in state.pinnedShortcutRefs },
+                onToggleShortcutPin = viewModel::togglePinnedShortcut,
                 onOpenDefaultLauncherSettings = {
                     viewModel.closeBottomSheet()
                     viewModel.openDefaultLauncherSettings()

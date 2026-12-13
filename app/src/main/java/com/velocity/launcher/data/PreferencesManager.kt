@@ -200,6 +200,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_INLINE_NON_EXPOSED_APPS = "inline_non_exposed_apps"
         private const val KEY_POPUP_WIDGETS = "popup_widgets"
         private const val KEY_PENDING_WIDGET_ADD = "pending_widget_add"
+        private const val KEY_PINNED_SHORTCUTS = "pinned_shortcuts"
         private const val KEY_SEARCH_HISTORY = "search_history"
         private const val KEY_SEARCH_LAUNCH_COUNTS = "search_launch_counts"
         private const val KEY_CUSTOM_WALLPAPER_PATH = "custom_wallpaper_path"
@@ -990,5 +991,13 @@ class PreferencesManager(context: Context) {
         prefs.edit().remove("$KEY_WIDGET_CELL_PREFIX$widgetId").apply()
         onBlobWrite()
     }
+
+
+    /** Shortcuts pinned to the favourites, in display order (see [PinnedShortcuts]). */
+    var pinnedShortcuts: List<ShortcutRef>
+        get() = PinnedShortcuts.decode(prefs.getString(KEY_PINNED_SHORTCUTS, null))
+        set(value) {
+            prefs.edit().putString(KEY_PINNED_SHORTCUTS, PinnedShortcuts.encode(value)).apply()
+        }
 
 }

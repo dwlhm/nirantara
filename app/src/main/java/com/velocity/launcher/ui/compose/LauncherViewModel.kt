@@ -25,6 +25,8 @@ import com.velocity.launcher.data.ColorTone
 import com.velocity.launcher.data.ExtractedColors
 import com.velocity.launcher.data.LauncherNotificationListenerService
 import com.velocity.launcher.data.PendingWidgetAdd
+import com.velocity.launcher.data.ShortcutRef
+import com.velocity.launcher.data.PinnedShortcuts
 import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
 import com.velocity.launcher.ui.compose.components.defaultWidgetCells
 import com.velocity.launcher.ui.compose.components.widgetCellDpForScreen
@@ -333,6 +335,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val freqApps = repository.filterAndRankApps(apps, "", launchCounts).take(8)
 
         val customPins = preferencesManager.getCustomRadialPins()
+        val pinnedRefs = preferencesManager.pinnedShortcuts
+        val pinnedShortcuts = repository.resolveShortcuts(pinnedRefs)
 
         _state.update { current ->
             val currentPopupPkg = current.activePopupApp?.packageName
@@ -350,6 +354,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 activeBottomSheetApp = updatedSheetApp,
                 allApps = visibleApps,
                 favoriteApps = favoriteApps,
+                pinnedShortcuts = pinnedShortcuts,
+                pinnedShortcutRefs = pinnedRefs.toSet(),
                 alphabetSections = alphabetSections,
                 availableAlphabet = availableAlphabet,
                 hiddenApps = hiddenApps,
@@ -515,6 +521,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         // the new isFavorite, so a second state update for it would only cost a recomposition.
         reloadAppsAfterMutation()
     }
+
+    /**
+     * Pins [shortcut] to the favourites, or unpins it, and brings LauncherApps' pinned set in line
+     * so the system never pins something the list does not show (or the reverse).
+     */
+    fun togglePinnedShortcut(shortcut: ShortcutInfo) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val before = preferencesManager.pinnedShortcuts
+            val after = PinnedShortcuts.toggle(before, repository.shortcutRef(shortcut))
+            PinnedShortcuts.syncCalls(before, after).forEach { (key, ids) ->
+                repository.pinShortcuts(key.first, key.second, ids)
+            }
+            preferencesManager.pinnedShortcuts = after
+            val resolved = repository.resolveShortcuts(after)
+            _state.update { it.copy(pinnedShortcuts = resolved, pinnedShortcutRefs = after.toSet()) }
+        }
+    }
+
+    fun shortcutRef(shortcut: ShortcutInfo): ShortcutRef = repository.shortcutRef(shortcut)
 
     // App Hiding
     fun toggleHideApp(app: AppModel) {

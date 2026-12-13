@@ -40,6 +40,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.velocity.launcher.data.AppModel
+import com.velocity.launcher.data.PinnedShortcuts
 import com.velocity.launcher.ui.theme.ArusTokens
 
 /** Shortcuts shown in the popup (docs/design ShortcutPopup). */
@@ -75,6 +76,8 @@ fun AppShortcutsPopup(
     hasShortcutHostPermission: Boolean = true,
     getShortcutIconBitmap: (ShortcutInfo) -> ImageBitmap?,
     onShortcutClick: (ShortcutInfo) -> Unit,
+    isShortcutPinned: (ShortcutInfo) -> Boolean = { false },
+    onToggleShortcutPin: (ShortcutInfo) -> Unit = {},
     onOpenDefaultLauncherSettings: () -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
@@ -109,10 +112,14 @@ fun AppShortcutsPopup(
                     Icon(Icons.Outlined.Tune, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(20.dp))
                 }
             }
-            shortcuts.take(MAX_POPUP_SHORTCUTS).forEach { shortcut ->
+            PinnedShortcuts.pinnedFirst(shortcuts, isShortcutPinned).take(MAX_POPUP_SHORTCUTS).forEach { shortcut ->
                 val icon = rememberShortcutIconBitmap(shortcut, getShortcutIconBitmap(shortcut))
                 val title = shortcut.shortLabel?.toString() ?: shortcut.longLabel?.toString() ?: "Shortcut"
-                PopupRow(label = title, onClick = { onShortcutClick(shortcut) }) {
+                PopupRow(
+                    label = title,
+                    onClick = { onShortcutClick(shortcut) },
+                    trailing = { ShortcutPinToggle(pinned = isShortcutPinned(shortcut)) { onToggleShortcutPin(shortcut) } }
+                ) {
                     if (icon != null) {
                         Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(20.dp))
                     } else {
@@ -125,7 +132,12 @@ fun AppShortcutsPopup(
 }
 
 @Composable
-private fun PopupRow(label: String, onClick: () -> Unit, leading: @Composable () -> Unit) {
+private fun PopupRow(
+    label: String,
+    onClick: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+    leading: @Composable () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -137,6 +149,15 @@ private fun PopupRow(label: String, onClick: () -> Unit, leading: @Composable ()
         horizontalArrangement = Arrangement.spacedBy(ArusTokens.space3)
     ) {
         leading()
-        Text(text = label, color = ArusTokens.colors.ink, fontSize = 15.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text = label,
+            color = ArusTokens.colors.ink,
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        trailing?.invoke()
     }
 }

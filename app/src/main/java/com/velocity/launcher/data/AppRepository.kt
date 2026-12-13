@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.os.UserHandle
+import android.util.Log
 import android.os.UserManager
 import android.util.DisplayMetrics
 import android.provider.AlarmClock
@@ -23,6 +24,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URLEncoder
+
+private const val TAG = "AppRepository"
 
 class AppRepository(
     private val context: Context,
@@ -334,6 +337,59 @@ class AppRepository(
         } catch (e: Exception) {
             false
         }
+    }
+
+    fun userSerial(user: UserHandle): Long =
+        (context.getSystemService(Context.USER_SERVICE) as? UserManager)?.getSerialNumberForUser(user) ?: 0L
+
+    private fun userForSerial(serial: Long): UserHandle? =
+        (context.getSystemService(Context.USER_SERVICE) as? UserManager)?.getUserForSerialNumber(serial)
+
+    fun shortcutRef(shortcut: ShortcutInfo): ShortcutRef =
+        ShortcutRef(shortcut.`package`, shortcut.id, userSerial(shortcut.userHandle))
+
+    /**
+     * Replaces the set of shortcuts this launcher pins for one app (an empty list unpins all), so
+     * they stay launchable after the app stops publishing them. Needs the default-launcher role.
+     */
+    fun pinShortcuts(packageName: String, userSerial: Long, shortcutIds: List<String>): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return false
+        val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return false
+        val user = userForSerial(userSerial) ?: return false
+        return try {
+            launcherApps.pinShortcuts(packageName, shortcutIds, user)
+            true
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "pinShortcuts failed for $packageName", e)
+            false
+        }
+    }
+
+    /** The shortcuts behind [refs], in that order; refs whose shortcut is gone or disabled are dropped. */
+    fun resolveShortcuts(refs: List<ShortcutRef>): List<ShortcutInfo> {
+        if (refs.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1 || !hasShortcutHostPermission()) return emptyList()
+        val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return emptyList()
+        val found = HashMap<ShortcutRef, ShortcutInfo>()
+        for ((key, group) in refs.groupBy { it.packageName to it.userSerial }) {
+            val user = userForSerial(key.second) ?: continue
+            try {
+                val query = LauncherApps.ShortcutQuery().apply {
+                    setPackage(key.first)
+                    setShortcutIds(group.map { it.shortcutId })
+                    setQueryFlags(
+                        LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
+                            LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                            LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
+                    )
+                }
+                launcherApps.getShortcuts(query, user)?.filter { it.isEnabled }?.forEach { info ->
+                    found[ShortcutRef(info.`package`, info.id, key.second)] = info
+                }
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Could not resolve pinned shortcuts of ${key.first}", e)
+            }
+        }
+        return refs.mapNotNull { found[it] }
     }
 
     fun getShortcuts(app: AppModel): List<ShortcutInfo> {

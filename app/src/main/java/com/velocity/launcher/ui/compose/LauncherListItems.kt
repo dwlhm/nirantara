@@ -37,6 +37,12 @@ sealed interface LauncherListItem {
         override val contentType: String = "app_item"
     }
 
+    /** A shortcut pinned to the favourites, shown like an app row with the shortcut's icon. */
+    data class ShortcutRowItem(val shortcut: android.content.pm.ShortcutInfo) : LauncherListItem {
+        override val key: String = "shortcut_${shortcut.`package`}_${shortcut.id}_${shortcut.userHandle.hashCode()}"
+        override val contentType: String = "shortcut_item"
+    }
+
     @Immutable
     data class SectionHeaderItem(val letter: String) : LauncherListItem {
         override val key: String = "sec_header_$letter"
@@ -78,17 +84,21 @@ fun buildLauncherListItems(
     favoriteApps: List<AppModel>,
     alphabetSections: List<AppAlphabetSection>,
     activeEditingContainerKey: String?,
-    versionName: String
+    versionName: String,
+    pinnedShortcuts: List<android.content.pm.ShortcutInfo> = emptyList()
 ): List<LauncherListItem> {
     val items = mutableListOf<LauncherListItem>()
 
     // Placeholder only: the caller supplies the live battery reading to NirantaraHeader.
     items.add(LauncherListItem.HeaderItem(BatteryState()))
 
-    if (favoriteApps.isNotEmpty()) {
+    if (favoriteApps.isNotEmpty() || pinnedShortcuts.isNotEmpty()) {
         items.add(LauncherListItem.FavoritesLabelItem)
         favoriteApps.forEach { app ->
             items.add(LauncherListItem.AppRowItem(app))
+        }
+        pinnedShortcuts.forEach { shortcut ->
+            items.add(LauncherListItem.ShortcutRowItem(shortcut))
         }
         favoriteApps.forEach { app ->
             if (hasWidgetItem(app, activeEditingContainerKey)) {
