@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import com.velocity.launcher.R
 import com.velocity.launcher.data.AppModel
+import com.velocity.launcher.data.Badges
 import com.velocity.launcher.data.BackgroundType
 import com.velocity.launcher.data.ColorTone
 import com.velocity.launcher.data.PreferencesManager
@@ -153,6 +154,9 @@ fun LauncherScreen(
     // batteryState is deliberately absent from this key: it changes on every battery broadcast, and
     // rebuilding the list for it would allocate one item per app and re-run every visible row. The
     // header item below is a placeholder, and the header is given the live battery state directly.
+    val visibleBadges = remember(state.packagesWithNotifications, state.badgeMutedApps) {
+        Badges.visible(state.packagesWithNotifications, state.badgeMutedApps)
+    }
     val listItems = remember(state.favoriteApps, state.pinnedShortcuts, state.alphabetSections, state.activeEditingContainerKey, versionName) {
         buildLauncherListItems(
             favoriteApps = state.favoriteApps,
@@ -603,7 +607,7 @@ fun LauncherScreen(
                             modifier = Modifier.onGloballyPositioned { rowBounds[0] = it.boundsInWindow() },
                             app = listItem.app,
                             isFavoriteItem = listItem.app.isFavorite,
-                            hasNotification = state.packagesWithNotifications.contains(listItem.app.packageName),
+                            hasNotification = listItem.app.packageName in visibleBadges,
                             getIconBitmap = viewModel::getIconBitmap,
                             onClick = remember(listItem.app) { { viewModel.launchApp(listItem.app) } },
                             onSwipeRight = remember(listItem.app) {
@@ -865,6 +869,8 @@ fun LauncherScreen(
                     viewModel.openDefaultLauncherSettings()
                 },
                 onRename = { name -> viewModel.renameApp(app, name) },
+                isBadgeMuted = app.packageName in state.badgeMutedApps,
+                onToggleBadge = { viewModel.toggleBadgeMuted(app) },
                 onToggleFavorite = { viewModel.toggleFavorite(app) },
                 onAttachOrChangeWidget = {
                     viewModel.closeBottomSheet()

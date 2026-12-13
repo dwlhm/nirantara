@@ -54,6 +54,8 @@ data class LauncherState(
     val activePopupApp: AppModel? = null,
     val activePopupShortcuts: List<ShortcutInfo> = emptyList(),
     val packagesWithNotifications: Set<String> = emptySet(),
+    /** Packages whose notification dot the user turned off. */
+    val badgeMutedApps: Set<String> = emptySet(),
     val hasShortcutHostPermission: Boolean = false,
     val isNotificationAccessGranted: Boolean = false,
     val isWidgetPickerOpen: Boolean = false,

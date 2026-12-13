@@ -125,6 +125,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     init {
         initBatteryMonitoring()
+        _state.update { it.copy(badgeMutedApps = preferencesManager.badgeMutedApps) }
         initNotificationMonitoring()
         initPackageChangeMonitoring()
         loadApps()
@@ -541,6 +542,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun shortcutRef(shortcut: ShortcutInfo): ShortcutRef = repository.shortcutRef(shortcut)
+
+    /** Turns [app]'s notification dot off, or back on. */
+    fun toggleBadgeMuted(app: AppModel) {
+        val current = preferencesManager.badgeMutedApps
+        val next = if (app.packageName in current) current - app.packageName else current + app.packageName
+        preferencesManager.badgeMutedApps = next
+        _state.update { it.copy(badgeMutedApps = next) }
+    }
 
     /** Gives [app] its own name in the launcher; a blank name or its original name restores the original. */
     fun renameApp(app: AppModel, newLabel: String) {

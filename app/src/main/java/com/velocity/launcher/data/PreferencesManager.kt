@@ -202,6 +202,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_PENDING_WIDGET_ADD = "pending_widget_add"
         private const val KEY_PINNED_SHORTCUTS = "pinned_shortcuts"
         private const val KEY_CUSTOM_LABELS = "custom_labels"
+        private const val KEY_BADGE_MUTED_APPS = "badge_muted_apps"
         private const val KEY_SEARCH_HISTORY = "search_history"
         private const val KEY_SEARCH_LAUNCH_COUNTS = "search_launch_counts"
         private const val KEY_CUSTOM_WALLPAPER_PATH = "custom_wallpaper_path"
@@ -1007,6 +1008,14 @@ class PreferencesManager(context: Context) {
         get() = CustomLabels.decode(prefs.getString(KEY_CUSTOM_LABELS, null))
         set(value) {
             prefs.edit().putString(KEY_CUSTOM_LABELS, CustomLabels.encode(value)).apply()
+        }
+
+
+    /** Packages whose notification dot is turned off. */
+    var badgeMutedApps: Set<String>
+        get() = prefs.getStringSet(KEY_BADGE_MUTED_APPS, emptySet())?.toSet() ?: emptySet()
+        set(value) {
+            prefs.edit().putStringSet(KEY_BADGE_MUTED_APPS, value).apply()
         }
 
 }

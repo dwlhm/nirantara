@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -90,6 +91,8 @@ fun AppOptionsBottomSheet(
     onToggleShortcutPin: (ShortcutInfo) -> Unit = {},
     onOpenDefaultLauncherSettings: () -> Unit = {},
     onRename: (String) -> Unit = {},
+    isBadgeMuted: Boolean = false,
+    onToggleBadge: () -> Unit = {},
     onToggleFavorite: () -> Unit,
     onAttachOrChangeWidget: () -> Unit,
     onEditWidgets: () -> Unit,
@@ -239,6 +242,12 @@ fun AppOptionsBottomSheet(
                     label = if (hasWidgets) "Atur widget di daftar" else "Tambah widget di daftar",
                     active = hasWidgets,
                     onClick = if (hasWidgets) onEditWidgets else onAttachOrChangeWidget
+                )
+                IconAction(
+                    icon = Icons.Outlined.NotificationsOff,
+                    label = if (isBadgeMuted) "Nyalakan badge" else "Matikan badge",
+                    active = isBadgeMuted,
+                    onClick = onToggleBadge
                 )
                 IconAction(icon = Icons.Outlined.VisibilityOff, label = "Sembunyikan", onClick = onHideAppClick)
                 Spacer(modifier = Modifier.weight(1f))
