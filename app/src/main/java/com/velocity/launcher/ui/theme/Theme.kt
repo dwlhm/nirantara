@@ -12,6 +12,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -92,92 +93,109 @@ fun isDarkUi(
     }
 }
 
-private val DefaultDarkColorScheme = darkColorScheme(
-    primary = Color(0xFF818CF8),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFF3730A3),
-    onPrimaryContainer = Color(0xFFE0E7FF),
-    background = Color(0xFF121212),
-    onBackground = Color(0xFFF3F4F6),
-    surface = Color(0xFF1E1E1E),
-    onSurface = Color(0xFFE5E7EB),
-    surfaceVariant = Color(0xFF2A2A2A),
-    onSurfaceVariant = Color(0xFF9CA3AF),
-    outline = Color(0xFF4B5563)
+/** WCAG 2 relative luminance of an opaque colour. */
+fun relativeLuminance(color: Color): Double {
+    fun channel(c: Float): Double = if (c <= 0.03928f) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+    return 0.2126 * channel(color.red) + 0.7152 * channel(color.green) + 0.0722 * channel(color.blue)
+}
+
+/** WCAG 2 contrast ratio between two opaque colours (1..21). */
+fun contrastRatio(a: Color, b: Color): Double {
+    val la = relativeLuminance(a)
+    val lb = relativeLuminance(b)
+    return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
+}
+
+/**
+ * Text colour for [background]: white, Arus ground or pure black, whichever contrasts most. Black or
+ * white always reaches at least 4.58:1; the Arus ground alone does not (e.g. #C141B3).
+ */
+fun readableOn(background: Color): Color =
+    listOf(Color.White, Color(0xFF0B0F10), Color.Black).maxBy { contrastRatio(it, background) }
+
+/** Arus accent (docs/design `arus`, dark theme value): the fallback when no accent was chosen or extracted. */
+const val ARUS_ACCENT = 0xFF5CC9BC.toInt()
+
+private val ArusDarkScheme = darkColorScheme(
+    primary = Color(0xFF5CC9BC),
+    onPrimary = Color(0xFF0B0F10),
+    primaryContainer = Color(0xFF16332F),
+    onPrimaryContainer = Color(0xFFECF1EF),
+    secondary = Color(0xFF5CC9BC),
+    onSecondary = Color(0xFF0B0F10),
+    tertiary = Color(0xFFF2B14C),
+    onTertiary = Color(0xFF1B1204),
+    background = Color(0xFF0B0F10),
+    onBackground = Color(0xFFECF1EF),
+    surface = Color(0xFF141A1C),
+    onSurface = Color(0xFFECF1EF),
+    surfaceVariant = Color(0xFF1C2427),
+    onSurfaceVariant = Color(0xFF9AA9AC),
+    surfaceContainer = Color(0xFF141A1C),
+    surfaceContainerHigh = Color(0xFF1C2427),
+    surfaceContainerLow = Color(0xFF0B0F10),
+    outline = Color(0xFF62747A),
+    outlineVariant = Color(0xFF2A3437),
+    error = Color(0xFFFF8A73),
+    onError = Color(0xFF1B1204)
 )
 
-private val DefaultLightColorScheme = lightColorScheme(
-    primary = Color(0xFF6366F1),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFEEF2FF),
-    onPrimaryContainer = Color(0xFF312E81),
-    background = Color(0xFFF8F9FA),
-    onBackground = Color(0xFF0F172A),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1E293B),
-    surfaceVariant = Color(0xFFF1F5F9),
-    onSurfaceVariant = Color(0xFF64748B),
-    outline = Color(0xFFCBD5E1)
+private val ArusLightScheme = lightColorScheme(
+    primary = Color(0xFF0E6A64),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD3EBE7),
+    onPrimaryContainer = Color(0xFF101719),
+    secondary = Color(0xFF0E6A64),
+    onSecondary = Color(0xFFFFFFFF),
+    tertiary = Color(0xFF94560A),
+    onTertiary = Color(0xFFFFFFFF),
+    background = Color(0xFFEDF0EE),
+    onBackground = Color(0xFF101719),
+    surface = Color(0xFFF7F9F8),
+    onSurface = Color(0xFF101719),
+    surfaceVariant = Color(0xFFFFFFFF),
+    onSurfaceVariant = Color(0xFF4C5A5E),
+    surfaceContainer = Color(0xFFF7F9F8),
+    surfaceContainerHigh = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFEDF0EE),
+    outline = Color(0xFF768487),
+    outlineVariant = Color(0xFFC9D2D0),
+    error = Color(0xFFA9341F),
+    onError = Color(0xFFFFFFFF)
 )
+
+/**
+ * The Arus scheme (docs/design/tokens.json) with [accent] in place of `arus`: wallpaper or user
+ * colours may replace arus, never kunyit (tertiary) or the neutrals.
+ */
+private fun arusScheme(dark: Boolean, accent: Color?): ColorScheme {
+    val base = if (dark) ArusDarkScheme else ArusLightScheme
+    if (accent == null) return base
+    val onAccent = readableOn(accent)
+    return base.copy(
+        primary = accent,
+        onPrimary = onAccent,
+        secondary = accent,
+        onSecondary = onAccent,
+        primaryContainer = accent.copy(alpha = if (dark) 0.30f else 0.15f).compositeOver(base.surface)
+    )
+}
 
 fun buildAdaptiveColorScheme(adaptiveAccentColor: Int?): ColorScheme {
-    val accent = adaptiveAccentColor?.let { Color(it) } ?: Color(0xFF818CF8)
-    val isDarkAccent = calculateLuminance(accent) < 0.5f
-
-    return darkColorScheme(
-        primary = accent,
-        onPrimary = if (isDarkAccent) Color.White else Color(0xFF0F172A),
-        primaryContainer = accent.copy(alpha = 0.35f),
-        onPrimaryContainer = Color(0xFFE0E7FF),
+    // Drawn over the wallpaper: transparent ground, sheets on a slightly translucent surface.
+    val scheme = arusScheme(dark = true, accent = Color(adaptiveAccentColor ?: ARUS_ACCENT))
+    return scheme.copy(
         background = Color.Transparent,
-        onBackground = Color.White,
         surface = Color.Transparent,
-        onSurface = Color.White,
-        surfaceVariant = Color(0xFF1E1E2E).copy(alpha = 0.92f),
-        onSurfaceVariant = Color(0xFFE2E8F0),
-        outline = accent.copy(alpha = 0.5f)
+        surfaceVariant = scheme.surfaceVariant.copy(alpha = 0.92f)
     )
 }
 
 fun buildSolidColorScheme(solidBackgroundColor: Int, solidAccentColor: Int): ColorScheme {
     val bg = Color(solidBackgroundColor)
-    val accent = Color(solidAccentColor)
-    val isDarkBg = calculateLuminance(solidBackgroundColor) < 0.5f
-    val isDarkAccent = calculateLuminance(solidAccentColor) < 0.5f
-
-    return if (isDarkBg) {
-        darkColorScheme(
-            primary = accent,
-            onPrimary = if (isDarkAccent) Color.White else Color.Black,
-            primaryContainer = accent.copy(alpha = 0.30f),
-            onPrimaryContainer = Color(0xFFE0E7FF),
-            background = bg,
-            onBackground = Color.White,
-            surface = bg,
-            onSurface = Color(0xFFF3F4F6),
-            surfaceVariant = if (solidBackgroundColor == 0xFF000000.toInt() || bg == Color.Black) {
-                Color(0xFF141414)
-            } else {
-                Color(0xFF22262B)
-            },
-            onSurfaceVariant = Color(0xFF9CA3AF),
-            outline = Color(0xFF374151)
-        )
-    } else {
-        lightColorScheme(
-            primary = accent,
-            onPrimary = if (isDarkAccent) Color.White else Color.Black,
-            primaryContainer = accent.copy(alpha = 0.15f),
-            onPrimaryContainer = Color(0xFF312E81),
-            background = bg,
-            onBackground = Color(0xFF0F172A),
-            surface = bg,
-            onSurface = Color(0xFF1E293B),
-            surfaceVariant = Color(0xFFE2E8F0),
-            onSurfaceVariant = Color(0xFF64748B),
-            outline = Color(0xFFCBD5E1)
-        )
-    }
+    val dark = calculateLuminance(solidBackgroundColor) < 0.5f
+    // The chosen background and accent stay; neutrals and kunyit come from Arus.
+    return arusScheme(dark, Color(solidAccentColor)).copy(background = bg, surface = bg)
 }
 
 /**
@@ -204,7 +222,7 @@ fun NirantaraTheme(
     },
     adaptiveAccentColor: Int? = null,
     solidBackgroundColor: Int = 0xFF000000.toInt(),
-    solidAccentColor: Int = 0xFF818CF8.toInt(),
+    solidAccentColor: Int = ARUS_ACCENT,
     isSystemInDarkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
@@ -230,9 +248,9 @@ fun NirantaraTheme(
             BackgroundType.WALLPAPER -> {
                 when (colorTone) {
                     ColorTone.ADAPTIVE -> buildAdaptiveColorScheme(adaptiveAccentColor)
-                    ColorTone.DARK -> DefaultDarkColorScheme
-                    ColorTone.LIGHT -> DefaultLightColorScheme
-                    ColorTone.SYSTEM -> if (isSystemInDarkTheme) DefaultDarkColorScheme else DefaultLightColorScheme
+                    ColorTone.DARK -> ArusDarkScheme
+                    ColorTone.LIGHT -> ArusLightScheme
+                    ColorTone.SYSTEM -> if (isSystemInDarkTheme) ArusDarkScheme else ArusLightScheme
                 }
             }
         }

@@ -404,7 +404,7 @@ class PreferencesManager(context: Context) {
 
     // Solid Accent Color
     var solidAccentColor: Int
-        get() = prefs.getInt(KEY_SOLID_ACCENT_COLOR, 0xFF818CF8.toInt())
+        get() = prefs.getInt(KEY_SOLID_ACCENT_COLOR, 0xFF5CC9BC.toInt()) // Arus accent until one is chosen
         set(value) {
             prefs.edit().putInt(KEY_SOLID_ACCENT_COLOR, value).apply()
         }

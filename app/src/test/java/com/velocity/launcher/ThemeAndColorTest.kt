@@ -5,6 +5,13 @@ import com.velocity.launcher.data.ColorTone
 import com.velocity.launcher.data.ExtractedColors
 import com.velocity.launcher.data.SolidColorPreset
 import com.velocity.launcher.data.ThemeMode
+import com.velocity.launcher.ui.theme.ARUS_ACCENT
+import com.velocity.launcher.ui.theme.contrastRatio
+import io.kotest.property.Arb
+import io.kotest.property.PropTestConfig
+import io.kotest.property.arbitrary.int
+import io.kotest.property.checkAll
+import kotlinx.coroutines.runBlocking
 import com.velocity.launcher.ui.theme.buildAdaptiveColorScheme
 import com.velocity.launcher.ui.theme.buildSolidColorScheme
 import com.velocity.launcher.ui.theme.calculateLuminance
@@ -110,7 +117,7 @@ class ThemeAndColorTest {
         assertEquals(0xFF38BDF8.toInt(), colorsWithDominantOnly.primaryAccent)
 
         val colorsEmpty = ExtractedColors()
-        assertEquals(0xFF818CF8.toInt(), colorsEmpty.primaryAccent)
+        assertEquals("Arus accent when the wallpaper offers no colour", 0xFF5CC9BC.toInt(), colorsEmpty.primaryAccent)
     }
 
     @Test
@@ -170,4 +177,26 @@ class ThemeAndColorTest {
         assertTrue(isDarkUi(ThemeMode.SOLID_COLOR, solidBackgroundColor = SolidColorPreset.AMOLED_BLACK.defaultBgColor))
         assertFalse(isDarkUi(ThemeMode.SOLID_COLOR, solidBackgroundColor = SolidColorPreset.CLEAN_LIGHT.defaultBgColor))
     }
+
+    @Test
+    fun arusSchemesKeepTextReadable() {
+        // Text pairs of docs/design: 4.5:1 in both themes (the default dark and light schemes).
+        for (bg in listOf(0xFF0B0F10.toInt(), 0xFFEDF0EE.toInt())) {
+            val s = buildSolidColorScheme(bg, ARUS_ACCENT)
+            assertTrue(contrastRatio(s.onSurfaceVariant, s.surfaceVariant) >= 4.5)
+            assertTrue(contrastRatio(s.onTertiary, s.tertiary) >= 4.5)
+            assertTrue(contrastRatio(s.onError, s.error) >= 4.5)
+        }
+    }
+
+    @Test
+    fun anyWallpaperAccentGetsReadableTextOnIt() = runBlocking<Unit> {
+        checkAll(PropTestConfig(seed = 20261213L, iterations = 2000), Arb.int(0..0xFFFFFF)) { rgb ->
+            val accent = 0xFF000000.toInt() or rgb
+            val scheme = buildAdaptiveColorScheme(accent)
+            val ratio = contrastRatio(scheme.onPrimary, scheme.primary)
+            assertTrue("accent #${Integer.toHexString(rgb)} gives $ratio:1", ratio >= 4.5)
+        }
+    }
+
 }

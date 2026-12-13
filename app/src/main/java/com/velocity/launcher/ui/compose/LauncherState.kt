@@ -77,5 +77,5 @@ data class LauncherState(
     val wallpaperFilterColor: Color = Color.Black,
     val solidColorPreset: SolidColorPreset = SolidColorPreset.AMOLED_BLACK,
     val solidBackgroundColor: Color = Color.Black,
-    val solidAccentColor: Color = Color(0xFF818CF8)
+    val solidAccentColor: Color = Color(0xFF5CC9BC)
 )

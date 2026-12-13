@@ -32,7 +32,7 @@ data class ExtractedColors(
             ?: darkVibrantColor
             ?: mutedColor
             ?: swatchColors.firstOrNull()
-            ?: 0xFF818CF8.toInt()
+            ?: 0xFF5CC9BC.toInt() // Arus accent (docs/design), when the wallpaper offers no colour
 }
 
 object WallpaperColorExtractor {
