@@ -4,8 +4,6 @@ import com.velocity.launcher.data.ScrollbarPosition
 import com.velocity.launcher.data.ScrollbarVerticalAlignment
 import com.velocity.launcher.data.ThemeMode
 import com.velocity.launcher.data.TopSpacingMode
-import com.velocity.launcher.ui.compose.components.SETTINGS_GLYPHS
-import com.velocity.launcher.ui.compose.components.SettingsFilterCategory
 import com.velocity.launcher.ui.compose.components.SettingsPage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -24,28 +22,6 @@ class NirantaraSettingsTest {
         assertTrue(pages.contains(SettingsPage.SCROLLBAR))
         assertTrue(pages.contains(SettingsPage.APPS_SEARCH))
         assertTrue(pages.contains(SettingsPage.SYSTEM))
-    }
-
-    @Test
-    fun testSettingsFilterCategory_hasExpectedCategories() {
-        val categories = SettingsFilterCategory.entries
-        assertEquals(6, categories.size)
-        assertEquals("Semua", SettingsFilterCategory.ALL.label)
-        assertEquals("🎨 Tampilan", SettingsFilterCategory.LOOK_AND_FEEL.label)
-        assertEquals("📱 Ergonomi", SettingsFilterCategory.REACHABILITY.label)
-        assertEquals("🔤 Scrollbar", SettingsFilterCategory.SCROLLBAR.label)
-        assertEquals("📦 Aplikasi", SettingsFilterCategory.APPS_SEARCH.label)
-        assertEquals("⚙️ Sistem", SettingsFilterCategory.SYSTEM.label)
-    }
-
-    @Test
-    fun testSettingsGlyphs_hasExpectedCategoriesAndOrder() {
-        assertEquals(5, SETTINGS_GLYPHS.size)
-        assertEquals("🎨", SETTINGS_GLYPHS[0])
-        assertEquals("📱", SETTINGS_GLYPHS[1])
-        assertEquals("🔤", SETTINGS_GLYPHS[2])
-        assertEquals("📦", SETTINGS_GLYPHS[3])
-        assertEquals("⚙️", SETTINGS_GLYPHS[4])
     }
 
     @Test

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -93,6 +94,12 @@ val ACTION_LETTERS: Set<String> = setOf(RAIL_SEARCH_LETTER, RAIL_SETTINGS_LETTER
  * the list on every recomposition.
  */
 private val FALLBACK_RAIL_ALPHABET: List<String> = listOf(RAIL_FAVORITES_LETTER)
+
+// Rail entries drawn as Material icons rather than characters (docs/design: no emoji in the UI).
+private const val GLYPH_NONE = 0
+private const val GLYPH_SEARCH = 1
+private const val GLYPH_SETTINGS = 2
+private const val GLYPH_FAVORITES = 3
 
 /**
  * Constant tint for the shadow pass of the search glyph. [ColorFilter] is a plain class, so building
@@ -185,8 +192,13 @@ class WaveAlphabetLayoutCache(
      * Rail entries drawn as an icon instead of text. Precomputed so the per-glyph draw loop reads a
      * flag instead of comparing every letter against a multi-byte glyph on each redraw.
      */
-    val isSearchGlyph: BooleanArray = BooleanArray(size) { index ->
-        alphabet[index] == RAIL_SEARCH_LETTER
+    val iconGlyph: IntArray = IntArray(size) { index ->
+        when (alphabet[index]) {
+            RAIL_SEARCH_LETTER -> GLYPH_SEARCH
+            RAIL_SETTINGS_LETTER -> GLYPH_SETTINGS
+            RAIL_FAVORITES_LETTER -> GLYPH_FAVORITES
+            else -> GLYPH_NONE
+        }
     }
 
     /**
@@ -841,6 +853,8 @@ private fun SingleSideWaveScrollbar(
         val primaryColor = arus.kunyit
         val defaultTextColor = arus.ink.copy(alpha = 0.95f)
         val searchPainter = rememberVectorPainter(Icons.Default.Search)
+        val settingsPainter = rememberVectorPainter(Icons.Default.Settings)
+        val favoritesPainter = rememberVectorPainter(Icons.Default.Star)
         val activeGlyphFilter = remember(primaryColor) { ColorFilter.tint(primaryColor) }
         val inactiveGlyphFilter = remember(defaultTextColor) { ColorFilter.tint(defaultTextColor) }
 
@@ -922,13 +936,19 @@ private fun SingleSideWaveScrollbar(
                         // No per-glyph transform: the rail scale is fixed at one, so a save, two
                         // translates, a scale and a restore per glyph only produced an identity
                         // matrix and broke paragraph batching.
-                        if (layoutCache.isSearchGlyph[i]) {
+                        val glyph = layoutCache.iconGlyph[i]
+                        if (glyph != GLYPH_NONE) {
+                            val painter = when (glyph) {
+                                GLYPH_SETTINGS -> settingsPainter
+                                GLYPH_FAVORITES -> favoritesPainter
+                                else -> searchPainter
+                            }
                             val iconSize = baseFontSize.toPx() * 1.15f
                             val topLeftX = letterCenterX - iconSize / 2f
                             val topLeftY = letterCenterY - iconSize / 2f
                             // Shadow pass
                             translate(left = topLeftX, top = topLeftY + 2f) {
-                                with(searchPainter) {
+                                with(painter) {
                                     draw(
                                         size = Size(iconSize, iconSize),
                                         alpha = alpha * 0.65f,
@@ -938,7 +958,7 @@ private fun SingleSideWaveScrollbar(
                             }
                             // Main icon pass
                             translate(left = topLeftX, top = topLeftY) {
-                                with(searchPainter) {
+                                with(painter) {
                                     draw(
                                         size = Size(iconSize, iconSize),
                                         alpha = alpha,
@@ -1138,6 +1158,13 @@ private fun SingleSideWaveScrollbar(
                             Icon(
                                 imageVector = Icons.Default.Settings,
                                 contentDescription = "Settings",
+                                tint = arus.ink,
+                                modifier = Modifier.size(bubbleIconSizeDp)
+                            )
+                        } else if (letterToShow == RAIL_FAVORITES_LETTER) {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = "Favorit",
                                 tint = arus.ink,
                                 modifier = Modifier.size(bubbleIconSizeDp)
                             )

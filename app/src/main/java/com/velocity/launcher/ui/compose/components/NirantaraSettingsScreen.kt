@@ -118,17 +118,6 @@ enum class SettingsPage {
     SYSTEM
 }
 
-val SETTINGS_GLYPHS: List<String> = listOf("🎨", "📱", "🔤", "📦", "⚙️")
-
-enum class SettingsFilterCategory(val label: String) {
-    ALL("Semua"),
-    LOOK_AND_FEEL("🎨 Tampilan"),
-    REACHABILITY("📱 Ergonomi"),
-    SCROLLBAR("🔤 Scrollbar"),
-    APPS_SEARCH("📦 Aplikasi"),
-    SYSTEM("⚙️ Sistem")
-}
-
 // Curated Accent Palette for Quick Selection
 val CURATED_ACCENT_COLORS: List<Color> = listOf(
     Color(0xFF6366F1), // Royal Indigo
@@ -699,8 +688,8 @@ private fun LookAndFeelSubPage(
                     onItemSelected = onBackgroundTypeChange,
                     labelProvider = { type ->
                         when (type) {
-                            BackgroundType.WALLPAPER -> "🖼️ Wallpaper"
-                            BackgroundType.SOLID -> "⬛ Warna Solid"
+                            BackgroundType.WALLPAPER -> "Wallpaper"
+                            BackgroundType.SOLID -> "Warna solid"
                         }
                     }
                 )
@@ -1083,10 +1072,10 @@ private fun LookAndFeelSubPage(
                     onItemSelected = onColorToneChange,
                     labelProvider = { tone ->
                         when (tone) {
-                            ColorTone.ADAPTIVE -> "🎨 Adaptif"
-                            ColorTone.DARK -> "🌙 Gelap"
-                            ColorTone.LIGHT -> "☀️ Terang"
-                            ColorTone.SYSTEM -> "⚙️ Sistem"
+                            ColorTone.ADAPTIVE -> "Adaptif"
+                            ColorTone.DARK -> "Gelap"
+                            ColorTone.LIGHT -> "Terang"
+                            ColorTone.SYSTEM -> "Sistem"
                         }
                     }
                 )

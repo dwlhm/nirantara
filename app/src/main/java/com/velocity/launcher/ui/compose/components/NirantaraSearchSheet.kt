@@ -326,7 +326,7 @@ fun NirantaraSearchSheet(
                     if (frequentlyUsedApps.isNotEmpty()) {
                         item(key = "frequently_used_header") {
                             Text(
-                                text = "Suggested",
+                                text = "Saran",
                                 color = MaterialTheme.colorScheme.primary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
@@ -365,14 +365,14 @@ fun NirantaraSearchSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Recent Searches",
+                                    text = "Pencarian terakhir",
                                     color = MaterialTheme.colorScheme.primary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 TextButton(onClick = onClearHistory) {
                                     Text(
-                                        text = "Clear",
+                                        text = "Hapus",
                                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
                                         fontSize = 13.sp
                                     )
@@ -482,7 +482,7 @@ fun NirantaraSearchSheet(
                                 }
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text(
-                                    text = "No apps found for \"$query\"",
+                                    text = "Tidak ada aplikasi untuk \"$query\"",
                                     color = onBg.copy(alpha = 0.7f),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
@@ -594,7 +594,7 @@ fun NirantaraSearchSheet(
                             Box(modifier = Modifier.weight(1f)) {
                                 if (query.isEmpty()) {
                                     Text(
-                                        text = "Search apps\u2026",
+                                        text = "Cari aplikasi\u2026",
                                         color = onBg.copy(alpha = 0.4f),
                                         fontSize = 15.sp
                                     )
@@ -689,7 +689,7 @@ private fun SearchAppItem(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = if (app.isWorkProfile) "Work • ${app.packageName}" else app.packageName,
+                text = if (app.isWorkProfile) "Kerja • ${app.packageName}" else app.packageName,
                 color = onBg.copy(alpha = 0.45f),
                 fontSize = 13.sp,
                 maxLines = 1,
@@ -790,7 +790,7 @@ private fun WebSearchCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Search web",
+                    text = "Cari di web",
                     color = primaryColor,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold

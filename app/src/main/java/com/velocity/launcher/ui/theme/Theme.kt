@@ -41,11 +41,17 @@ val ClockTextShadow = Shadow(
  * Copies the ambient [LocalTextStyle] to attach one of the shadows above. Every text surface wants
  * the same shadow on the ambient style, so the derived style is remembered on the ambient style
  * instead of being rebuilt on each execution of the caller.
+ *
+ * Only light text gets the dark shadow (it lifts it off a busy wallpaper); dark text in the light
+ * theme reads on its own and a dark halo only blurs it (docs/design: no shadow in the light theme).
  */
 @Composable
 fun shadowedTextStyle(shadow: Shadow): TextStyle {
     val baseStyle = LocalTextStyle.current
-    return remember(baseStyle, shadow) { baseStyle.copy(shadow = shadow) }
+    val lightText = calculateLuminance(MaterialTheme.colorScheme.onBackground) >= 0.5f
+    return remember(baseStyle, shadow, lightText) {
+        if (lightText) baseStyle.copy(shadow = shadow) else baseStyle.copy(shadow = null)
+    }
 }
 
 fun calculateLuminance(color: Color): Float {
