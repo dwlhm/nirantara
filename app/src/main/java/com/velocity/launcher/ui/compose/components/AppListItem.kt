@@ -120,10 +120,13 @@ fun AppListItem(
                     var settleJob: Job? = null
                     try {
                         awaitEachGesture {
-                            // A new gesture supersedes any settle still running on this row.
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            // A new touch supersedes any settle still running on this row. Only after
+                            // the DOWN: awaitEachGesture re-enters this block as soon as the previous
+                            // gesture ends, so cancelling before it killed every settle before its
+                            // first frame and left a swiped row stranded.
                             settleJob?.cancel()
                             settleJob = null
-                            val down = awaitFirstDown(requireUnconsumed = false)
                             val downId = down.id
                             var isDrag = false
                             var isCancelled = false
