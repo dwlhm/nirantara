@@ -124,6 +124,12 @@ class ScrollAwareAppWidgetHostView(context: Context) :
 
     private val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onLongPress(e: MotionEvent) {
+            // Inside Compose, a list that takes the gesture over to scroll never sends this view a
+            // MOVE or CANCEL, so the detector still fires its long press. A real hold leaves the
+            // view where it was at DOWN; a scroll has moved it.
+            getLocationOnScreen(screenLocation)
+            val moved = abs(screenLocation[0] - downScreenX) > touchSlop || abs(screenLocation[1] - downScreenY) > touchSlop
+            if (moved) return
             onLongPressListener?.invoke()
         }
     })
@@ -135,6 +141,9 @@ class ScrollAwareAppWidgetHostView(context: Context) :
     private var verticalScrollableTarget: View? = null
     private var horizontalScrollableTarget: View? = null
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val screenLocation = IntArray(2)
+    private var downScreenX = 0
+    private var downScreenY = 0
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (touchBlocked) return false
@@ -143,6 +152,9 @@ class ScrollAwareAppWidgetHostView(context: Context) :
             MotionEvent.ACTION_DOWN -> {
                 startX = ev.x
                 startY = ev.y
+                getLocationOnScreen(screenLocation)
+                downScreenX = screenLocation[0]
+                downScreenY = screenLocation[1]
                 verticalScrollableTarget = null
                 horizontalScrollableTarget = null
                 collectScrollableTargets(this, ev.x, ev.y)
