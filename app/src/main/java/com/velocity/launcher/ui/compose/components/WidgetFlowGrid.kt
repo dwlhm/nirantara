@@ -54,11 +54,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.velocity.launcher.ui.theme.ArusFonts
 import com.velocity.launcher.ui.theme.ArusTokens
 import com.velocity.launcher.ui.widget.CellRect
 import com.velocity.launcher.ui.widget.DragPreview
@@ -475,7 +475,7 @@ private fun ResizeHandles(
             text = "${rect.spanX} × ${rect.spanY} sel",
             color = colors.onKunyit,
             fontSize = 13.sp,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = ArusFonts.mono,
             fontWeight = FontWeight.Medium,
             modifier = Modifier
                 .align(Alignment.BottomCenter)

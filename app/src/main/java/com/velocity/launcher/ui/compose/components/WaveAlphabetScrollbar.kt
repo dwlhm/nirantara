@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import com.velocity.launcher.data.ScrollbarPosition
 import com.velocity.launcher.data.ScrollbarVerticalAlignment
 import com.velocity.launcher.ui.theme.AppLabelFontSize
+import com.velocity.launcher.ui.theme.ArusFonts
 import com.velocity.launcher.ui.theme.ArusTokens
 import kotlin.math.abs
 import kotlin.math.exp
@@ -194,6 +195,7 @@ class WaveAlphabetLayoutCache(
      * ("bold") layout array re-measured every letter to produce a copy of the first one.
      */
     val letterStyle: TextStyle = TextStyle(
+        fontFamily = ArusFonts.display,
         fontSize = baseFontSize,
         fontWeight = NORMAL_FONT_WEIGHT,
         textAlign = TextAlign.Center,

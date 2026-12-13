@@ -267,6 +267,7 @@ fun NirantaraTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
+        typography = ArusFonts.typography,
         content = content
     )
 }

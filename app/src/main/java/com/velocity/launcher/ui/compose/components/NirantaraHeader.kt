@@ -45,8 +45,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.velocity.launcher.data.BatteryState
+import com.velocity.launcher.ui.theme.ArusFonts
 import com.velocity.launcher.ui.theme.ClockTextShadow
 import com.velocity.launcher.ui.widget.CellRect
 import com.velocity.launcher.ui.theme.SoftTextShadow
@@ -99,9 +101,12 @@ fun DigitalClock(
         text = formattedTime,
         style = clockTextStyle,
         color = MaterialTheme.colorScheme.onBackground,
-        fontSize = 48.sp,
+        // docs/design `clock`: Bricolage Grotesque 72/72, weight 300, -0.02em.
+        fontFamily = ArusFonts.display,
+        fontSize = 72.sp,
+        lineHeight = 72.sp,
         fontWeight = FontWeight.Light,
-        letterSpacing = (-1).sp,
+        letterSpacing = (-0.02).em,
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
