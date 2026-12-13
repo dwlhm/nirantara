@@ -59,6 +59,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -217,6 +218,7 @@ fun LauncherScreen(
 
     // Wave rail rule 8: the section the rail jumps to lands level with the finger, inside the thumb
     // zone (focalOffsetFor). Plain holders, not state: they are read in the jump, never drawn.
+    val popupAnchor = remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val fingerWindowY = remember { floatArrayOf(Float.NaN) }
     val listWindowTop = remember { floatArrayOf(0f) }
 
@@ -592,13 +594,22 @@ fun LauncherScreen(
                         val onAddWidgetClick = remember(viewModel) {
                             { targetApp: AppModel -> viewModel.openWidgetPicker(targetApp) }
                         }
+                        // Window bounds of this row, read when a right swipe opens the shortcut popup
+                        // beside it. A holder, not state: it is only read on that swipe.
+                        val rowBounds = remember(listItem.app.id) { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
                         AppListItem(
+                            modifier = Modifier.onGloballyPositioned { rowBounds[0] = it.boundsInWindow() },
                             app = listItem.app,
                             isFavoriteItem = listItem.app.isFavorite,
                             hasNotification = state.packagesWithNotifications.contains(listItem.app.packageName),
                             getIconBitmap = viewModel::getIconBitmap,
                             onClick = remember(listItem.app) { { viewModel.launchApp(listItem.app) } },
-                            onSwipeRight = remember(listItem.app) { { viewModel.openPopup(listItem.app) } },
+                            onSwipeRight = remember(listItem.app) {
+                                {
+                                    popupAnchor.value = rowBounds[0]
+                                    viewModel.openPopup(listItem.app)
+                                }
+                            },
                             onSwipeLeftOrLongPress = remember(listItem.app) { { viewModel.openBottomSheet(listItem.app) } },
                             activeEditingContainerKey = state.activeEditingContainerKey,
                             widgetsRevision = state.widgetsRevision,
@@ -811,9 +822,9 @@ fun LauncherScreen(
         state.activePopupApp?.let { app ->
             AppShortcutsPopup(
                 app = app,
+                anchor = popupAnchor.value,
                 shortcuts = state.activePopupShortcuts,
                 hasShortcutHostPermission = state.hasShortcutHostPermission,
-                getIconBitmap = viewModel::getIconBitmap,
                 getShortcutIconBitmap = viewModel::getShortcutIconBitmap,
                 onShortcutClick = viewModel::launchShortcut,
                 onOpenDefaultLauncherSettings = viewModel::openDefaultLauncherSettings,

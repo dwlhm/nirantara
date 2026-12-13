@@ -3,355 +3,140 @@ package com.velocity.launcher.ui.compose.components
 import android.content.pm.ShortcutInfo
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.velocity.launcher.data.AppModel
+import com.velocity.launcher.ui.theme.ArusTokens
 
-private val BOTTOM_SHEET_CORNER_RADIUS = 28.dp
-private const val BOTTOM_SHEET_CONTAINER_ALPHA = 0.94f
-private const val BOTTOM_SHEET_SCRIM_ALPHA = 0.40f
+/** Shortcuts shown in the popup (docs/design ShortcutPopup). */
+private const val MAX_POPUP_SHORTCUTS = 4
 
-private val APP_ICON_SIZE = 44.dp
-private val APP_ICON_CORNER_RADIUS = 12.dp
+/**
+ * Places the popup beside the swiped row: past the row's icon column, just below the row, or
+ * above it when there is no room below.
+ */
+internal fun shortcutPopupPosition(
+    anchor: IntRect,
+    window: IntSize,
+    popup: IntSize,
+    insetX: Int,
+    gap: Int
+): IntOffset {
+    val x = (anchor.left + insetX).coerceIn(0, (window.width - popup.width).coerceAtLeast(0))
+    val below = anchor.bottom + gap
+    val y = if (below + popup.height <= window.height) below else (anchor.top - gap - popup.height).coerceAtLeast(0)
+    return IntOffset(x, y)
+}
 
-private val CARD_CORNER_RADIUS = 16.dp
-
-private val SHORTCUT_ICON_CONTAINER_SIZE = 32.dp
-private val SHORTCUT_ICON_SIZE = 24.dp
-private val SHORTCUT_CONTAINER_CORNER_RADIUS = 8.dp
-private val SHORTCUT_ROW_SPACING = 4.dp
-
-private const val TITLE_SHORTCUTS = "Shortcuts"
-private const val TEXT_DEFAULT_LAUNCHER_REQUIRED = "Default Launcher Required"
-private const val TEXT_DEFAULT_LAUNCHER_REQUIRED_DESC = "Android requires Velocity to be set as your default launcher to show app quick actions."
-private const val TEXT_EMPTY_SHORTCUTS = "No shortcuts available"
-
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * The popup a right swipe on an app row opens (docs/design/components/ShortcutPopup.md): the app's
+ * shortcuts only, never widgets, on `surface-raised` with `radius-md`, next to the row. An app
+ * without shortcuts opens nothing.
+ */
 @Composable
 fun AppShortcutsPopup(
     app: AppModel,
+    anchor: Rect?,
     shortcuts: List<ShortcutInfo>,
     hasShortcutHostPermission: Boolean = true,
-    getIconBitmap: (AppModel) -> ImageBitmap?,
     getShortcutIconBitmap: (ShortcutInfo) -> ImageBitmap?,
     onShortcutClick: (ShortcutInfo) -> Unit,
     onOpenDefaultLauncherSettings: () -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val iconBitmap = rememberAppIconBitmap(app, getIconBitmap(app))
+    if (hasShortcutHostPermission && shortcuts.isEmpty()) {
+        LaunchedEffect(app.id) { onDismissRequest() }
+        return
+    }
+    val density = LocalDensity.current
+    val colors = ArusTokens.colors
+    val provider = remember(anchor, density) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                val row = anchor?.let { IntRect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) } ?: anchorBounds
+                return with(density) {
+                    shortcutPopupPosition(row, windowSize, popupContentSize, insetX = 72.dp.roundToPx(), gap = ArusTokens.space1.roundToPx())
+                }
+            }
+        }
+    }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = BOTTOM_SHEET_CORNER_RADIUS, topEnd = BOTTOM_SHEET_CORNER_RADIUS),
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = BOTTOM_SHEET_CONTAINER_ALPHA),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        scrimColor = Color.Black.copy(alpha = BOTTOM_SHEET_SCRIM_ALPHA),
-        dragHandle = { BottomSheetDefaults.DragHandle() }
-    ) {
-        LazyColumn(
+    Popup(popupPositionProvider = provider, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .width(260.dp)
+                .shadow(12.dp, RoundedCornerShape(ArusTokens.radiusMd), ambientColor = colors.liftShadow, spotColor = colors.liftShadow)
+                .clip(RoundedCornerShape(ArusTokens.radiusMd))
+                .background(colors.surfaceRaised)
+                .padding(ArusTokens.space2)
         ) {
-            // App Header Info
-            item(key = "app_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (iconBitmap != null) {
-                        Image(
-                            bitmap = iconBitmap,
-                            contentDescription = app.label,
-                            modifier = Modifier
-                                .size(APP_ICON_SIZE)
-                                .clip(RoundedCornerShape(APP_ICON_CORNER_RADIUS))
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(APP_ICON_SIZE)
-                                .clip(RoundedCornerShape(APP_ICON_CORNER_RADIUS))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = app.label.take(1).uppercase(),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = app.label,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = app.packageName,
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            // Default Launcher Banner (if !hasShortcutHostPermission)
             if (!hasShortcutHostPermission) {
-                item(key = "default_launcher_banner") {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(CARD_CORNER_RADIUS))
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                                shape = RoundedCornerShape(CARD_CORNER_RADIUS)
-                            )
-                            .clickable { onOpenDefaultLauncherSettings() },
-                        shape = RoundedCornerShape(CARD_CORNER_RADIUS),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Tune,
-                                    contentDescription = TEXT_DEFAULT_LAUNCHER_REQUIRED,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = TEXT_DEFAULT_LAUNCHER_REQUIRED,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = TEXT_DEFAULT_LAUNCHER_REQUIRED_DESC,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = "Open settings",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
+                PopupRow(label = "Jadikan launcher default untuk melihat shortcut", onClick = onOpenDefaultLauncherSettings) {
+                    Icon(Icons.Outlined.Tune, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(20.dp))
                 }
             }
-
-            // Quick Action Shortcut Tiles
-            if (shortcuts.isNotEmpty()) {
-                item(key = "shortcuts_title") {
-                    Text(
-                        text = TITLE_SHORTCUTS,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                }
-
-                itemsIndexed(
-                    items = shortcuts,
-                    key = { _, shortcut -> shortcut.id }
-                ) { index, shortcut ->
-                    ShortcutTile(
-                        shortcut = shortcut,
-                        iconBitmap = rememberShortcutIconBitmap(shortcut, getShortcutIconBitmap(shortcut)),
-                        onClick = { onShortcutClick(shortcut) }
-                    )
-                    if (index < shortcuts.lastIndex) {
-                        Spacer(modifier = Modifier.height(SHORTCUT_ROW_SPACING))
+            shortcuts.take(MAX_POPUP_SHORTCUTS).forEach { shortcut ->
+                val icon = rememberShortcutIconBitmap(shortcut, getShortcutIconBitmap(shortcut))
+                val title = shortcut.shortLabel?.toString() ?: shortcut.longLabel?.toString() ?: "Shortcut"
+                PopupRow(label = title, onClick = { onShortcutClick(shortcut) }) {
+                    if (icon != null) {
+                        Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                    } else {
+                        Box(modifier = Modifier.size(20.dp).clip(CircleShape).background(colors.surface))
                     }
                 }
-
-                item(key = "shortcuts_footer") {
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-            }
-
-            // Empty State Fallback
-            val isEmpty = shortcuts.isEmpty()
-            if (isEmpty && hasShortcutHostPermission) {
-                item(key = "empty_shortcuts") {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(CARD_CORNER_RADIUS))
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                                shape = RoundedCornerShape(CARD_CORNER_RADIUS)
-                            ),
-                        shape = RoundedCornerShape(CARD_CORNER_RADIUS),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 20.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = TEXT_EMPTY_SHORTCUTS,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-            }
-
-            item(key = "bottom_spacer") {
-                Spacer(modifier = Modifier.height(24.dp))
             }
         }
     }
 }
 
 @Composable
-private fun ShortcutTile(
-    shortcut: ShortcutInfo,
-    iconBitmap: ImageBitmap?,
-    onClick: () -> Unit
-) {
-    val title = shortcut.shortLabel?.toString() ?: shortcut.longLabel?.toString() ?: "Shortcut"
-
+private fun PopupRow(label: String, onClick: () -> Unit, leading: @Composable () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .height(ArusTokens.space12)
+            .clip(RoundedCornerShape(ArusTokens.radiusSm))
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = ArusTokens.space2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ArusTokens.space3)
     ) {
-        Box(
-            modifier = Modifier
-                .size(SHORTCUT_ICON_CONTAINER_SIZE)
-                .clip(RoundedCornerShape(SHORTCUT_CONTAINER_CORNER_RADIUS))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.60f)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (iconBitmap != null) {
-                Image(
-                    bitmap = iconBitmap,
-                    contentDescription = title,
-                    modifier = Modifier
-                        .size(SHORTCUT_ICON_SIZE)
-                        .clip(RoundedCornerShape(6.dp))
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.Tune,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Text(
-            text = title,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f),
-            modifier = Modifier.size(18.dp)
-        )
+        leading()
+        Text(text = label, color = ArusTokens.colors.ink, fontSize = 15.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
