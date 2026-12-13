@@ -24,6 +24,7 @@ import com.velocity.launcher.ui.compose.LauncherState
 import com.velocity.launcher.ui.compose.LauncherViewModel
 import com.velocity.launcher.ui.theme.NirantaraTheme
 import com.velocity.launcher.ui.widget.ScrollAwareAppWidgetHost
+import com.velocity.launcher.ui.widget.WidgetConfigurePolicy
 import com.velocity.launcher.ui.widget.WidgetIdlePausers
 
 /**
@@ -63,7 +64,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         appWidgetManager = AppWidgetManager.getInstance(this)
-        appWidgetHost = ScrollAwareAppWidgetHost(this, APPWIDGET_HOST_ID)
+        // Providers installed, updated or removed: widgets re-read their provider info.
+        appWidgetHost = ScrollAwareAppWidgetHost(this, APPWIDGET_HOST_ID) { viewModel.onWidgetProvidersChanged() }
 
         viewModel = ViewModelProvider(
             this,
@@ -148,6 +150,17 @@ class MainActivity : ComponentActivity() {
             viewModel.closeBottomSheet()
             viewModel.closePopup()
             viewModel.closeWidgetPicker()
+        }
+    }
+
+    @Deprecated("Configure results come through AppWidgetHost.startAppWidgetConfigureActivityForResult")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        when (requestCode) {
+            WidgetConfigurePolicy.REQUEST_CONFIGURE_NEW ->
+                viewModel.completeWidgetAdd(appWidgetHost, ok = resultCode == RESULT_OK)
+            WidgetConfigurePolicy.REQUEST_RECONFIGURE -> viewModel.onWidgetProvidersChanged()
+            else -> super.onActivityResult(requestCode, resultCode, data)
         }
     }
 

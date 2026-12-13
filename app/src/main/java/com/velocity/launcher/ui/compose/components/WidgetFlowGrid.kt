@@ -64,6 +64,7 @@ import com.velocity.launcher.ui.theme.ArusTokens
 import com.velocity.launcher.ui.widget.CellRect
 import com.velocity.launcher.ui.widget.DragPreview
 import com.velocity.launcher.ui.widget.GridCell
+import com.velocity.launcher.ui.widget.WidgetConfigurePolicy
 import com.velocity.launcher.ui.widget.WidgetGrid2D
 import com.velocity.launcher.ui.widget.WidgetViewCache
 import kotlin.math.ceil
@@ -604,7 +605,7 @@ fun WidgetFlowGrid(
                 val selected = selectedId
                 val selectedInfo = selected?.let { appWidgetManager.getAppWidgetInfo(it) }
                 if (selected != null && selectedInfo != null) {
-                    if (selectedInfo.configure != null) {
+                    if (WidgetConfigurePolicy.canReconfigure(selectedInfo)) {
                         GridAction(Icons.Default.Edit, "Atur ulang", colors.ink) { onConfigureWidgetClick(selected, selectedInfo) }
                     }
                     GridAction(Icons.Default.RestartAlt, "Ukuran awal", colors.ink) {

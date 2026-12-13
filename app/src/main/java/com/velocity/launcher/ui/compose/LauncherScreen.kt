@@ -100,6 +100,7 @@ import com.velocity.launcher.ui.theme.SoftTextShadow
 import com.velocity.launcher.ui.widget.WidgetIdleGate
 import com.velocity.launcher.ui.widget.WidgetIdlePauser
 import com.velocity.launcher.ui.widget.WidgetIdlePausers
+import com.velocity.launcher.ui.widget.WidgetConfigurePolicy
 import com.velocity.launcher.ui.widget.WidgetViewCache
 import com.velocity.launcher.ui.widget.obtainWidgetIdlePauser
 import com.velocity.launcher.util.PerfOverlayDelegate
@@ -302,12 +303,6 @@ fun LauncherScreen(
         }
     }
 
-    // Reconfiguring a widget that is already shown allocates nothing; the id is only kept (saveable)
-    // so its result is not mistaken for a new add. A new add is tracked by the view model and
-    // persisted instead (WidgetAddLedger), because its id leaks if the result arrives after a
-    // process death.
-    var reconfiguringWidgetId by rememberSaveable { mutableStateOf<Int?>(null) }
-
     val wallpaperPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
@@ -316,24 +311,27 @@ fun LauncherScreen(
         }
     }
 
-    // Activity result launcher for Widget Configuration
-    val configureWidgetLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (reconfiguringWidgetId != null) {
-            reconfiguringWidgetId = null
-        } else {
-            viewModel.completeWidgetAdd(appWidgetHost, ok = result.resultCode == Activity.RESULT_OK)
-        }
-    }
-
-    val launchConfigure: (Int, AppWidgetProviderInfo) -> Unit = remember(configureWidgetLauncher) {
-        { appWidgetId, providerInfo ->
-            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
-                component = providerInfo.configure
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+    // Configure activities are started through the host (needed for providers in another profile)
+    // and their results arrive in MainActivity.onActivityResult by request code, which also
+    // survives a process death; see WidgetConfigurePolicy.
+    val hostActivity = LocalContext.current as? Activity
+    val launchConfigure: (Int, AppWidgetProviderInfo, Boolean) -> Unit = remember(hostActivity, appWidgetHost, viewModel) {
+        { appWidgetId, _, isNew ->
+            val started = hostActivity != null && try {
+                appWidgetHost.startAppWidgetConfigureActivityForResult(
+                    hostActivity,
+                    appWidgetId,
+                    0,
+                    if (isNew) WidgetConfigurePolicy.REQUEST_CONFIGURE_NEW else WidgetConfigurePolicy.REQUEST_RECONFIGURE,
+                    null
+                )
+                true
+            } catch (e: RuntimeException) {
+                android.util.Log.w("LauncherScreen", "Cannot start configure activity for widget $appWidgetId", e)
+                false
             }
-            configureWidgetLauncher.launch(intent)
+            // A new widget whose required configuration cannot run is not added; its id is freed.
+            if (!started && isNew) viewModel.completeWidgetAdd(appWidgetHost, ok = false)
         }
     }
 
@@ -347,7 +345,7 @@ fun LauncherScreen(
         when {
             result.resultCode != Activity.RESULT_OK || appWidgetId == null || providerInfo == null ->
                 viewModel.completeWidgetAdd(appWidgetHost, ok = false)
-            providerInfo.configure != null -> launchConfigure(appWidgetId, providerInfo)
+            WidgetConfigurePolicy.configureOnAdd(providerInfo) -> launchConfigure(appWidgetId, providerInfo, true)
             else -> viewModel.completeWidgetAdd(appWidgetHost, ok = true)
         }
     }
@@ -375,7 +373,7 @@ fun LauncherScreen(
                         }
                         bindWidgetLauncher.launch(intent)
                     }
-                    providerInfo.configure != null -> launchConfigure(appWidgetId, providerInfo)
+                    WidgetConfigurePolicy.configureOnAdd(providerInfo) -> launchConfigure(appWidgetId, providerInfo, true)
                     else -> viewModel.completeWidgetAdd(appWidgetHost, ok = true)
                 }
             }
@@ -384,9 +382,8 @@ fun LauncherScreen(
     val handleConfigureExistingWidget: (Int, AppWidgetProviderInfo) -> Unit =
         remember(launchConfigure) {
             { widgetId, providerInfo ->
-                if (providerInfo.configure != null) {
-                    reconfiguringWidgetId = widgetId
-                    launchConfigure(widgetId, providerInfo)
+                if (WidgetConfigurePolicy.canReconfigure(providerInfo)) {
+                    launchConfigure(widgetId, providerInfo, false)
                 }
             }
         }

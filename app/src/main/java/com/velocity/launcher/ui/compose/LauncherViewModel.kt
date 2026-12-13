@@ -798,6 +798,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         return cells
     }
 
+    /** A widget provider changed (installed, updated, removed) or a widget was reconfigured. */
+    fun onWidgetProvidersChanged() {
+        _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }
+    }
+
     fun saveWidgetCells(cells: Map<Int, CellRect>) {
         preferencesManager.setWidgetCells(cells)
         _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }

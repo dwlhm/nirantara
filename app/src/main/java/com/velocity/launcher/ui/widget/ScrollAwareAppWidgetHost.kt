@@ -4,8 +4,11 @@ import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.drawable.GradientDrawable
 import android.view.GestureDetector
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -13,7 +16,9 @@ import android.view.ViewGroup
 import android.widget.AbsListView
 import android.widget.AdapterView
 import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.RecyclerView
 import kotlin.math.abs
@@ -40,8 +45,14 @@ interface WidgetFrameWorkSource {
 
 class ScrollAwareAppWidgetHost(
     context: Context,
-    hostId: Int
+    hostId: Int,
+    private val onProvidersChangedListener: () -> Unit = {}
 ) : AppWidgetHost(context, hostId) {
+    override fun onProvidersChanged() {
+        super.onProvidersChanged()
+        onProvidersChangedListener()
+    }
+
     override fun onCreateView(
         context: Context,
         appWidgetId: Int,
@@ -64,6 +75,9 @@ class ScrollAwareAppWidgetHostView(context: Context) :
     AppWidgetHostView(context), WidgetFrameWorkSource {
 
     var onLongPressListener: (() -> Unit)? = null
+
+    /** Shown instead of the framework's bare "Problem loading widget" (docs/design WidgetFrame). */
+    override fun getErrorView(): View = buildWidgetErrorView(context, appWidgetInfo?.loadLabel(context.packageManager))
 
     var touchBlocked: Boolean = false
 
@@ -254,5 +268,39 @@ class ScrollAwareAppWidgetHostView(context: Context) :
             return adapter != null && adapter.itemCount > 0 && (lm != null && lm.canScrollHorizontally())
         }
         return false
+    }
+}
+
+/**
+ * The widget-failed state of docs/design/components/WidgetFrame.md: what failed in `body`, what to
+ * do in `caption`, on `surface` with `radius-lg`. Colours follow the system night mode.
+ */
+fun buildWidgetErrorView(context: Context, widgetLabel: CharSequence?): View {
+    val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val surface = if (night) 0xFF141A1C.toInt() else 0xFFF7F9F8.toInt()
+    val ink = if (night) 0xFFECF1EF.toInt() else 0xFF101719.toInt()
+    val inkMuted = if (night) 0xFF9AA9AC.toInt() else 0xFF4C5A5E.toInt()
+    val density = context.resources.displayMetrics.density
+    val pad = (16 * density).toInt()
+    val name = widgetLabel?.toString()?.takeIf { it.isNotBlank() }
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(pad, pad, pad, pad)
+        background = GradientDrawable().apply {
+            setColor(surface)
+            cornerRadius = 28 * density
+        }
+        addView(TextView(context).apply {
+            text = if (name != null) "Widget $name tidak bisa dimuat." else "Widget ini tidak bisa dimuat."
+            setTextColor(ink)
+            textSize = 15f
+        })
+        addView(TextView(context).apply {
+            text = "Tahan untuk mengatur ulang atau menghapusnya."
+            setTextColor(inkMuted)
+            textSize = 13f
+            setPadding(0, (4 * density).toInt(), 0, 0)
+        })
     }
 }
