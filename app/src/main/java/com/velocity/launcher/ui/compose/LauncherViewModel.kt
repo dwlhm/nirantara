@@ -32,6 +32,8 @@ import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
 import com.velocity.launcher.ui.compose.components.defaultWidgetCells
 import com.velocity.launcher.ui.compose.components.widgetCellDpForScreen
 import com.velocity.launcher.ui.widget.CellRect
+import com.velocity.launcher.ui.gestures.LauncherAccessibilityService
+import com.velocity.launcher.ui.gestures.HomeGestures
 import com.velocity.launcher.ui.widget.LegacyWidgetPlacement
 import com.velocity.launcher.ui.widget.WidgetCellMigration
 import com.velocity.launcher.ui.widget.WidgetGrid2D
@@ -1050,9 +1052,33 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun refreshNotificationAccess() {
         _state.update {
             it.copy(
-                isNotificationAccessGranted = LauncherNotificationListenerService.isNotificationAccessGranted(getApplication())
+                isNotificationAccessGranted = LauncherNotificationListenerService.isNotificationAccessGranted(getApplication()),
+                isGestureServiceEnabled = LauncherAccessibilityService.isEnabled(getApplication()),
+                gestureSwipeDownNotifications = preferencesManager.gestureSwipeDownNotifications,
+                gestureDoubleTapLock = preferencesManager.gestureDoubleTapLock
             )
         }
+    }
+
+    fun setGestureSwipeDownNotifications(enabled: Boolean) {
+        preferencesManager.gestureSwipeDownNotifications = enabled
+        _state.update { it.copy(gestureSwipeDownNotifications = enabled) }
+    }
+
+    fun setGestureDoubleTapLock(enabled: Boolean) {
+        preferencesManager.gestureDoubleTapLock = enabled
+        _state.update { it.copy(gestureDoubleTapLock = enabled) }
+    }
+
+    fun openNotificationShade() {
+        HomeGestures.openNotifications(getApplication())
+    }
+
+    /** Locks the screen; false when the gesture service is off, so the caller can explain why. */
+    fun lockScreen(): Boolean = HomeGestures.lockScreen()
+
+    fun openAccessibilitySettings() {
+        HomeGestures.openAccessibilitySettings(getApplication())
     }
 
     // Widget Picker

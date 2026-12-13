@@ -58,6 +58,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.gestures.detectTapGestures
+import com.velocity.launcher.ui.gestures.PullDownDetector
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -228,6 +234,11 @@ fun LauncherScreen(
     val fingerWindowY = remember { floatArrayOf(Float.NaN) }
     val listWindowTop = remember { floatArrayOf(0f) }
 
+    // Swipe down on home: a pull while the list is already at its top opens the notification
+    // shade once per gesture (PullDownDetector). Raw pointer moves are observed, not consumed,
+    // because the list's stretch overscroll swallows the drag before any nested-scroll parent.
+    val currentSwipeDownEnabled by rememberUpdatedState(state.gestureSwipeDownNotifications && state.activeEditingContainerKey == null)
+    val pullDownDetector = remember(density) { PullDownDetector(with(density) { 72.dp.toPx() }) }
     val bottomOverscrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPostScroll(
@@ -239,6 +250,9 @@ fun LauncherScreen(
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = Velocity.Zero
         }
     }
+
+    // Double-tap an empty spot to lock. Without the gesture service it says how to turn it on.
+    var showGestureServiceHint by remember { mutableStateOf(false) }
 
     BackHandler(enabled = state.activeEditingContainerKey != null) {
         viewModel.setActiveEditingContainer(null)
@@ -503,6 +517,25 @@ fun LauncherScreen(
                 .fillMaxSize()
                 .onGloballyPositioned { listWindowTop[0] = it.positionInWindow().y }
                 .nestedScroll(bottomOverscrollConnection)
+                .pointerInput(pullDownDetector) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        pullDownDetector.reset()
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.singleOrNull()
+                            if (change != null && currentSwipeDownEnabled && !listState.canScrollBackward) {
+                                val delta = change.position - change.previousPosition
+                                if (pullDownDetector.onDrag(delta.x, delta.y)) viewModel.openNotificationShade()
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
+                .pointerInput(state.gestureDoubleTapLock, state.activeEditingContainerKey) {
+                    if (state.gestureDoubleTapLock && state.activeEditingContainerKey == null) {
+                        detectTapGestures(onDoubleTap = { if (!viewModel.lockScreen()) showGestureServiceHint = true })
+                    }
+                }
                 .statusBarsPadding()
                 .navigationBarsPadding(),
             contentPadding = listContentPadding
@@ -923,6 +956,28 @@ fun LauncherScreen(
             )
         }
 
+        if (showGestureServiceHint) {
+            AlertDialog(
+                onDismissRequest = { showGestureServiceHint = false },
+                title = { Text("Nyalakan layanan gestur") },
+                text = {
+                    Text(
+                        "Untuk mengunci layar dengan ketuk dua kali, Nirantara butuh layanan aksesibilitasnya. " +
+                            "Layanan ini hanya mengunci layar dan membuka notifikasi; ia tidak membaca isi layar atau ketikan."
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showGestureServiceHint = false
+                        viewModel.openAccessibilitySettings()
+                    }) { Text("Buka Aksesibilitas") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showGestureServiceHint = false }) { Text("Nanti") }
+                }
+            )
+        }
+
         // 8. Settings Screen
         AnimatedVisibility(
             visible = state.isSettingsOpen,
@@ -955,6 +1010,12 @@ fun LauncherScreen(
                 onBackgroundTypeChange = viewModel::setBackgroundType,
                 onColorToneChange = viewModel::setColorTone,
                 onTopSpacingModeChange = viewModel::setTopSpacingMode,
+                gestureSwipeDownNotifications = state.gestureSwipeDownNotifications,
+                gestureDoubleTapLock = state.gestureDoubleTapLock,
+                isGestureServiceEnabled = state.isGestureServiceEnabled,
+                onGestureSwipeDownChange = viewModel::setGestureSwipeDownNotifications,
+                onGestureDoubleTapLockChange = viewModel::setGestureDoubleTapLock,
+                onOpenAccessibilitySettings = viewModel::openAccessibilitySettings,
                 onHapticFeedbackChange = viewModel::setHapticFeedbackEnabled,
                 onAllowWidgetResizeBelowMinChange = viewModel::setAllowWidgetResizeBelowMin,
                 onOpenHiddenApps = {

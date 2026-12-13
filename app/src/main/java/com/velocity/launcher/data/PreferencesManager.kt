@@ -203,6 +203,8 @@ class PreferencesManager(context: Context) {
         private const val KEY_PINNED_SHORTCUTS = "pinned_shortcuts"
         private const val KEY_CUSTOM_LABELS = "custom_labels"
         private const val KEY_BADGE_MUTED_APPS = "badge_muted_apps"
+        private const val KEY_GESTURE_SWIPE_DOWN = "gesture_swipe_down_notifications"
+        private const val KEY_GESTURE_DOUBLE_TAP_LOCK = "gesture_double_tap_lock"
         private const val KEY_SEARCH_HISTORY = "search_history"
         private const val KEY_SEARCH_LAUNCH_COUNTS = "search_launch_counts"
         private const val KEY_CUSTOM_WALLPAPER_PATH = "custom_wallpaper_path"
@@ -1017,5 +1019,16 @@ class PreferencesManager(context: Context) {
         set(value) {
             prefs.edit().putStringSet(KEY_BADGE_MUTED_APPS, value).apply()
         }
+
+
+    /** Swipe down on home (list at its top) opens the notification shade. On by default. */
+    var gestureSwipeDownNotifications: Boolean
+        get() = prefs.getBoolean(KEY_GESTURE_SWIPE_DOWN, true)
+        set(value) { prefs.edit().putBoolean(KEY_GESTURE_SWIPE_DOWN, value).apply() }
+
+    /** Double-tap an empty spot on home to lock the screen. Off until the user turns it on. */
+    var gestureDoubleTapLock: Boolean
+        get() = prefs.getBoolean(KEY_GESTURE_DOUBLE_TAP_LOCK, false)
+        set(value) { prefs.edit().putBoolean(KEY_GESTURE_DOUBLE_TAP_LOCK, value).apply() }
 
 }

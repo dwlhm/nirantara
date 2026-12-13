@@ -62,4 +62,7 @@
     <string name="haptics_summary">Vibrate when scrolling the alphabet</string>
     <string name="set_as_default_launcher">Set as Default Launcher</string>
     <string name="manage_hidden_apps">Manage Hidden Apps</string>
+    <!-- Gesture accessibility service -->
+    <string name="accessibility_service_label">Nirantara: gestur layar</string>
+    <string name="accessibility_service_description">Dipakai hanya untuk dua gestur di layar utama: ketuk dua kali untuk mengunci layar dan geser ke bawah untuk membuka notifikasi. Layanan ini tidak membaca isi layar, ketikan, atau data apa pun.</string>
 </resources>

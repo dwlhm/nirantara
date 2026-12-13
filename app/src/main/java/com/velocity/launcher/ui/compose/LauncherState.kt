@@ -58,6 +58,10 @@ data class LauncherState(
     val badgeMutedApps: Set<String> = emptySet(),
     val hasShortcutHostPermission: Boolean = false,
     val isNotificationAccessGranted: Boolean = false,
+    val gestureSwipeDownNotifications: Boolean = true,
+    val gestureDoubleTapLock: Boolean = false,
+    /** The opt-in gesture accessibility service is turned on in system settings. */
+    val isGestureServiceEnabled: Boolean = false,
     val isWidgetPickerOpen: Boolean = false,
     val widgetPickerTargetApp: AppModel? = null,
     val isHiddenAppsOpen: Boolean = false,

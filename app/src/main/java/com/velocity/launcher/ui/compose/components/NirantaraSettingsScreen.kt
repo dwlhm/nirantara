@@ -82,6 +82,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.velocity.launcher.ui.gestures.HomeGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -180,6 +181,12 @@ fun NirantaraSettingsScreen(
     onBackgroundTypeChange: (BackgroundType) -> Unit = {},
     onColorToneChange: (ColorTone) -> Unit = {},
     onTopSpacingModeChange: (TopSpacingMode) -> Unit,
+    gestureSwipeDownNotifications: Boolean = true,
+    gestureDoubleTapLock: Boolean = false,
+    isGestureServiceEnabled: Boolean = false,
+    onGestureSwipeDownChange: (Boolean) -> Unit = {},
+    onGestureDoubleTapLockChange: (Boolean) -> Unit = {},
+    onOpenAccessibilitySettings: () -> Unit = {},
     onHapticFeedbackChange: (Boolean) -> Unit,
     onAllowWidgetResizeBelowMinChange: (Boolean) -> Unit,
     onOpenHiddenApps: () -> Unit,
@@ -302,6 +309,12 @@ fun NirantaraSettingsScreen(
                         topSpacingMode = topSpacingMode,
                         topReachabilitySpacer = topReachabilitySpacer,
                         onTopSpacingModeChange = onTopSpacingModeChange,
+                        gestureSwipeDownNotifications = gestureSwipeDownNotifications,
+                        gestureDoubleTapLock = gestureDoubleTapLock,
+                        isGestureServiceEnabled = isGestureServiceEnabled,
+                        onGestureSwipeDownChange = onGestureSwipeDownChange,
+                        onGestureDoubleTapLockChange = onGestureDoubleTapLockChange,
+                        onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                         onBack = { currentPage = SettingsPage.MAIN_HUB }
                     )
                 }
@@ -1609,6 +1622,12 @@ private fun ReachabilitySubPage(
     topSpacingMode: TopSpacingMode,
     topReachabilitySpacer: Dp,
     onTopSpacingModeChange: (TopSpacingMode) -> Unit,
+    gestureSwipeDownNotifications: Boolean,
+    gestureDoubleTapLock: Boolean,
+    isGestureServiceEnabled: Boolean,
+    onGestureSwipeDownChange: (Boolean) -> Unit,
+    onGestureDoubleTapLockChange: (Boolean) -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
     onBack: () -> Unit
 ) {
     Column(
@@ -1704,7 +1723,86 @@ private fun ReachabilitySubPage(
                     onClick = { onTopSpacingModeChange(TopSpacingMode.NONE) }
                 )
             }
+
+            item(key = "gestures_header") {
+                Text(
+                    text = "Gestur",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(top = 20.dp, bottom = 2.dp)
+                )
+            }
+            item(key = "gesture_swipe_down") {
+                GestureSwitchRow(
+                    title = "Geser ke bawah",
+                    subtitle = "Buka panel notifikasi dari layar utama",
+                    checked = gestureSwipeDownNotifications,
+                    onCheckedChange = onGestureSwipeDownChange
+                )
+            }
+            item(key = "gesture_double_tap") {
+                GestureSwitchRow(
+                    title = "Ketuk dua kali untuk mengunci",
+                    subtitle = when {
+                        !HomeGestures.canLockScreen() -> "Butuh Android 9 atau lebih baru"
+                        gestureDoubleTapLock && !isGestureServiceEnabled -> "Nyalakan layanan gestur Nirantara di Aksesibilitas agar bisa mengunci"
+                        else -> "Ketuk dua kali area kosong di layar utama"
+                    },
+                    checked = gestureDoubleTapLock && HomeGestures.canLockScreen(),
+                    enabled = HomeGestures.canLockScreen(),
+                    onCheckedChange = { on ->
+                        onGestureDoubleTapLockChange(on)
+                        if (on && !isGestureServiceEnabled) onOpenAccessibilitySettings()
+                    }
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun GestureSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (enabled) 0.9f else 0.4f)
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                uncheckedThumbColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                uncheckedTrackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)
+            )
+        )
     }
 }
 
