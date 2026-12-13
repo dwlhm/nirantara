@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import com.velocity.launcher.data.ScrollbarPosition
 import com.velocity.launcher.data.ScrollbarVerticalAlignment
 import com.velocity.launcher.ui.theme.AppLabelFontSize
+import com.velocity.launcher.ui.theme.ArusTokens
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlinx.coroutines.isActive
@@ -833,8 +834,10 @@ private fun SingleSideWaveScrollbar(
             WaveRenderBuffer(alphabet.size)
         }
 
-        val primaryColor = MaterialTheme.colorScheme.primary
-        val defaultTextColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.95f)
+        // docs/design: the active letter is the one kunyit mark on screen; the rest is ink.
+        val arus = ArusTokens.colors
+        val primaryColor = arus.kunyit
+        val defaultTextColor = arus.ink.copy(alpha = 0.95f)
         val searchPainter = rememberVectorPainter(Icons.Default.Search)
         val activeGlyphFilter = remember(primaryColor) { ColorFilter.tint(primaryColor) }
         val inactiveGlyphFilter = remember(defaultTextColor) { ColorFilter.tint(defaultTextColor) }
@@ -1124,7 +1127,7 @@ private fun SingleSideWaveScrollbar(
                             scaleY = bubbleScale
                         },
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    color = arus.surfaceRaised,
                     shadowElevation = 8.dp,
                     tonalElevation = 6.dp
                 ) {
@@ -1133,20 +1136,20 @@ private fun SingleSideWaveScrollbar(
                             Icon(
                                 imageVector = Icons.Default.Settings,
                                 contentDescription = "Settings",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                tint = arus.ink,
                                 modifier = Modifier.size(bubbleIconSizeDp)
                             )
                         } else if (letterToShow == RAIL_SEARCH_LETTER) {
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = "Search",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                tint = arus.ink,
                                 modifier = Modifier.size(bubbleIconSizeDp)
                             )
                         } else {
                             Text(
                                 text = letterToShow,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = arus.ink,
                                 fontSize = baseFontSize,
                                 fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center,

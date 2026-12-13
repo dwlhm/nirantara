@@ -102,6 +102,7 @@ import com.velocity.launcher.ui.theme.SoftTextShadow
 import com.velocity.launcher.ui.widget.WidgetIdleGate
 import com.velocity.launcher.ui.widget.WidgetIdlePauser
 import com.velocity.launcher.ui.widget.WidgetIdlePausers
+import com.velocity.launcher.ui.theme.ArusTokens
 import com.velocity.launcher.ui.widget.WidgetConfigurePolicy
 import com.velocity.launcher.ui.widget.WidgetViewCache
 import com.velocity.launcher.ui.widget.obtainWidgetIdlePauser
@@ -614,9 +615,11 @@ fun LauncherScreen(
                         Text(
                             text = listItem.letter,
                             style = listTextStyle,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
+                            // docs/design AppRow: section letters in `rail` style and `arus`,
+                            // continuing the rail into the list.
+                            color = ArusTokens.colors.arus,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
                                 .padding(start = 24.dp, top = 12.dp, bottom = 4.dp)
                         )

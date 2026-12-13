@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.velocity.launcher.data.AppModel
+import com.velocity.launcher.ui.theme.ArusTokens
 import com.velocity.launcher.ui.theme.AppLabelFontSize
 import com.velocity.launcher.ui.theme.SoftTextShadow
 import com.velocity.launcher.ui.theme.shadowedTextStyle
@@ -316,7 +317,7 @@ fun AppListItem(
                         modifier = Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .background(ArusTokens.colors.kunyit)
                     )
                 }
 
