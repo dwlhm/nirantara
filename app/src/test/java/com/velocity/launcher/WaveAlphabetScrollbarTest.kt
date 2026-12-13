@@ -126,43 +126,36 @@ class WaveAlphabetScrollbarTest {
     }
 
     @Test
-    fun testGaussianFactor_atCenter_returnsOne() {
-        val factor = WavePhysicsEngine.calculateGaussianFactor(distance = 0f, sigma = 130f)
-        assertEquals(1.0f, factor, delta)
+    fun testFalloff_atCenter_returnsOne() {
+        assertEquals(1.0f, WavePhysicsEngine.calculateFalloff(distance = 0f, radius = 77f), delta)
     }
 
     @Test
-    fun testGaussianFactor_atOneSigma_returnsExpectedDecay() {
-        val sigma = 130f
-        val factor = WavePhysicsEngine.calculateGaussianFactor(distance = sigma, sigma = sigma)
-        val expected = exp(-0.5f) // ~0.60653
-        assertEquals(expected, factor, delta)
+    fun testFalloff_atHalfRadius_returnsExpectedDecay() {
+        // (1 - 0.5^2)^2 = 0.5625
+        assertEquals(0.5625f, WavePhysicsEngine.calculateFalloff(distance = 38.5f, radius = 77f), delta)
     }
 
     @Test
-    fun testGaussianFactor_atTwoSigma_returnsExpectedDecay() {
-        val sigma = 130f
-        val factor = WavePhysicsEngine.calculateGaussianFactor(distance = 2f * sigma, sigma = sigma)
-        val expected = exp(-2.0f) // ~0.13533
-        assertEquals(expected, factor, delta)
+    fun testFalloff_fromTheRadiusOn_isExactlyZero() {
+        assertEquals(0f, WavePhysicsEngine.calculateFalloff(distance = 77f, radius = 77f), 0f)
+        assertEquals(0f, WavePhysicsEngine.calculateFalloff(distance = 500f, radius = 77f), 0f)
     }
 
     @Test
-    fun testGaussianFactor_invalidSigma_returnsZero() {
-        val factorZeroSigma = WavePhysicsEngine.calculateGaussianFactor(distance = 10f, sigma = 0f)
-        val factorNegativeSigma = WavePhysicsEngine.calculateGaussianFactor(distance = 10f, sigma = -10f)
-        assertEquals(0f, factorZeroSigma, delta)
-        assertEquals(0f, factorNegativeSigma, delta)
+    fun testFalloff_invalidRadius_returnsZero() {
+        assertEquals(0f, WavePhysicsEngine.calculateFalloff(distance = 10f, radius = 0f), delta)
+        assertEquals(0f, WavePhysicsEngine.calculateFalloff(distance = 10f, radius = -10f), delta)
     }
 
     @Test
     fun testWaveFactor_scaledByWaveProgress() {
         val distance = 0f
-        val sigma = 130f
+        val radius = 77f
 
-        val waveFactorZeroProgress = WavePhysicsEngine.calculateWaveFactor(distance, sigma, waveProgress = 0f)
-        val waveFactorHalfProgress = WavePhysicsEngine.calculateWaveFactor(distance, sigma, waveProgress = 0.5f)
-        val waveFactorFullProgress = WavePhysicsEngine.calculateWaveFactor(distance, sigma, waveProgress = 1.0f)
+        val waveFactorZeroProgress = WavePhysicsEngine.calculateWaveFactor(distance, radius, waveProgress = 0f)
+        val waveFactorHalfProgress = WavePhysicsEngine.calculateWaveFactor(distance, radius, waveProgress = 0.5f)
+        val waveFactorFullProgress = WavePhysicsEngine.calculateWaveFactor(distance, radius, waveProgress = 1.0f)
 
         assertEquals(0.0f, waveFactorZeroProgress, delta)
         assertEquals(0.5f, waveFactorHalfProgress, delta)
@@ -359,7 +352,7 @@ class WaveAlphabetScrollbarTest {
         val itemHeightPx = 20f
         val animatedTouchY = 10f // Centered on index 0
         val waveProgress = 1.0f
-        val sigmaPx = 40f
+        val radiusPx = 40f
         val maxDisplacementPx = 30f
 
         WavePhysicsEngine.computeTransforms(
@@ -368,7 +361,7 @@ class WaveAlphabetScrollbarTest {
             itemHeightPx = itemHeightPx,
             animatedTouchY = animatedTouchY,
             waveProgress = waveProgress,
-            sigmaPx = sigmaPx,
+            radiusPx = radiusPx,
             maxDisplacementPx = maxDisplacementPx,
             isRightSide = true,
             isCompact = true,
@@ -383,16 +376,14 @@ class WaveAlphabetScrollbarTest {
         assertTrue(buffer.isActive[0])
         assertFalse(buffer.isDot[0]) // Active is never dot
 
-        // Centroids for remaining items: gentle vertical spreading pushes items away from touchY
-        val waveFactor1 = WavePhysicsEngine.calculateGaussianFactor(20f, sigmaPx) * waveProgress
-        val expectedSpread1 = WavePhysicsEngine.calculateVerticalDisplacement(20f, waveFactor1, itemHeightPx * 0.20f)
+        // Centroids for remaining items: the lens pushes items away from touchY
+        val expectedSpread1 = WavePhysicsEngine.calculateLensOffset(20f, radiusPx, itemHeightPx, waveProgress)
         assertEquals(30f + expectedSpread1, buffer.centroids[1], delta)
         assertTrue("Neighboring item should be repelled downwards away from touched index 0", buffer.centroids[1] > 30f)
         assertFalse("waveFactor alone should not activate inactive items", buffer.isActive[1])
 
-        // Far index 4 (dist = 80px = 2 sigma)
-        val expectedWaveFactor4 = exp(-2.0f)
-        assertEquals(-30f * expectedWaveFactor4, buffer.displacements[4], delta)
+        // Far index 4 (dist = 80px, twice the radius): outside the wave, not displaced at all
+        assertEquals(0f, buffer.displacements[4], 0f)
         assertFalse(buffer.isDot[4]) // Anchor is never dot
         assertFalse(buffer.isActive[4])
     }
@@ -544,7 +535,7 @@ class WaveAlphabetScrollbarTest {
             itemHeightPx = 20f,
             animatedTouchY = 0f,
             waveProgress = 0f,
-            sigmaPx = 40f,
+            radiusPx = 40f,
             maxDisplacementPx = 30f,
             isRightSide = true,
             isCompact = false,
@@ -581,7 +572,7 @@ class WaveAlphabetScrollbarTest {
             itemHeightPx = 20f,
             animatedTouchY = 30f, // Touched on index 1 ("A")
             waveProgress = 1.0f,
-            sigmaPx = 40f,
+            radiusPx = 40f,
             maxDisplacementPx = 30f,
             isRightSide = true,
             isCompact = false,
@@ -900,41 +891,21 @@ class WaveAlphabetScrollbarTest {
     }
 
     @Test
-    fun testCalculateVerticalDisplacement_repulsionAwayFromTouch() {
-        val maxSpreadPx = 10f
-        val waveFactor = 0.8f
+    fun testLensOffset_repelsAwayFromTouchAndVanishesAtFingerAndRadius() {
+        val radius = 80f
+        val spread = 20f
 
-        // Item below touch (deltaY > 0) is repelled downwards (positive displacement)
-        val belowTouch = WavePhysicsEngine.calculateVerticalDisplacement(
-            deltaY = 25f,
-            waveFactor = waveFactor,
-            maxSpreadPx = maxSpreadPx
+        assertTrue("item below the finger moves down", WavePhysicsEngine.calculateLensOffset(25f, radius, spread, 1f) > 0f)
+        assertTrue("item above the finger moves up", WavePhysicsEngine.calculateLensOffset(-25f, radius, spread, 1f) < 0f)
+        assertEquals(0f, WavePhysicsEngine.calculateLensOffset(0f, radius, spread, 1f), 0f)
+        assertEquals(0f, WavePhysicsEngine.calculateLensOffset(radius, radius, spread, 1f), 0f)
+        assertEquals(0f, WavePhysicsEngine.calculateLensOffset(25f, radius, spread, 0f), 0f)
+        // Odd function: symmetric around the finger, so crossing a letter centre does not jump.
+        assertEquals(
+            -WavePhysicsEngine.calculateLensOffset(0.01f, radius, spread, 1f),
+            WavePhysicsEngine.calculateLensOffset(-0.01f, radius, spread, 1f),
+            1e-6f
         )
-        assertEquals(maxSpreadPx * waveFactor, belowTouch, delta)
-
-        // Item above touch (deltaY < 0) is repelled upwards (negative displacement)
-        val aboveTouch = WavePhysicsEngine.calculateVerticalDisplacement(
-            deltaY = -25f,
-            waveFactor = waveFactor,
-            maxSpreadPx = maxSpreadPx
-        )
-        assertEquals(-maxSpreadPx * waveFactor, aboveTouch, delta)
-
-        // Item right at touch (deltaY == 0) does not move
-        val atTouch = WavePhysicsEngine.calculateVerticalDisplacement(
-            deltaY = 0f,
-            waveFactor = waveFactor,
-            maxSpreadPx = maxSpreadPx
-        )
-        assertEquals(0f, atTouch, delta)
-
-        // When wave is inactive (waveFactor == 0), no repulsion occurs
-        val waveZero = WavePhysicsEngine.calculateVerticalDisplacement(
-            deltaY = 25f,
-            waveFactor = 0f,
-            maxSpreadPx = maxSpreadPx
-        )
-        assertEquals(0f, waveZero, delta)
     }
 
     @Test
@@ -1003,7 +974,7 @@ class WaveAlphabetScrollbarTest {
             itemHeightPx = 20f,
             animatedTouchY = 10f, // Center of index 0
             waveProgress = 1.0f,
-            sigmaPx = 40f,
+            radiusPx = 40f,
             maxDisplacementPx = 30f,
             isRightSide = true,
             isCompact = false,
@@ -1031,7 +1002,7 @@ class WaveAlphabetScrollbarTest {
                 itemHeightPx = 20f,
                 animatedTouchY = touchY,
                 waveProgress = 1.0f,
-                sigmaPx = 40f,
+                radiusPx = 40f,
                 maxDisplacementPx = 50f,
                 isRightSide = true,
                 isCompact = false,

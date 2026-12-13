@@ -97,7 +97,18 @@ private val FALLBACK_RAIL_ALPHABET: List<String> = listOf(RAIL_FAVORITES_LETTER)
  */
 private val SEARCH_ICON_SHADOW_FILTER = ColorFilter.tint(Color.Black)
 
-const val DEFAULT_VERTICAL_SPREAD_FACTOR = 0.20f
+/**
+ * Wave shape, proven in spec/wave: letters within [WAVE_RADIUS_ITEMS] of the finger rise with the
+ * falloff (1 - u^2)^2 and spread apart with the lens LENS_GAIN * u * (1 - u^2)^2 scaled by
+ * [LENS_SPREAD_FACTOR] item heights. Both are zero at |u| = 1, so the rail is continuous, and with
+ * these constants adjacent letters stay at least 0.657 item heights apart.
+ */
+const val WAVE_RADIUS_ITEMS = 3.5f
+const val LENS_SPREAD_FACTOR = 1.0f
+const val LENS_GAIN = 1.5f
+
+/** The active letter only changes once another drawn letter is this much (in item heights) nearer. */
+const val SELECTION_HYSTERESIS_FACTOR = 0.15f
 val MIN_WAVE_DISPLACEMENT_DP: Dp = 64.dp
 const val MAX_WAVE_DISPLACEMENT_SCREEN_FRACTION = 0.5f
 val DEFAULT_WAVE_DISPLACEMENT_DP: Dp = 72.dp
@@ -254,29 +265,74 @@ object WavePhysicsEngine {
         state.velocity = (state.velocity - angularFrequency * correction * dt) * decay
     }
 
-    fun calculateGaussianFactor(distance: Float, sigma: Float): Float {
-        if (sigma <= 0f) return 0f
-        val norm = distance / sigma
-        return exp(-0.5f * norm * norm)
+    /** Compact falloff (1 - u^2)^2 with u = distance / radius; exactly 0 from the radius on. */
+    fun calculateFalloff(distance: Float, radius: Float): Float {
+        if (radius <= 0f) return 0f
+        val u = distance / radius
+        if (abs(u) >= 1f) return 0f
+        val inner = 1f - u * u
+        return inner * inner
     }
 
-    fun calculateWaveFactor(distance: Float, sigma: Float, waveProgress: Float): Float {
-        return calculateGaussianFactor(distance, sigma) * waveProgress
+    fun calculateWaveFactor(distance: Float, radius: Float, waveProgress: Float): Float {
+        return calculateFalloff(distance, radius) * waveProgress
+    }
+
+    /**
+     * Vertical lens offset of a letter [deltaY] below the finger (negative: above): pushes letters
+     * away from the finger, is 0 at the finger itself and at the radius, and is continuous between.
+     */
+    fun calculateLensOffset(deltaY: Float, radius: Float, spreadPx: Float, waveProgress: Float): Float {
+        if (radius <= 0f || spreadPx <= 0f || waveProgress <= 0f) return 0f
+        val u = deltaY / radius
+        if (abs(u) >= 1f) return 0f
+        val inner = 1f - u * u
+        return spreadPx * LENS_GAIN * u * inner * inner * waveProgress
+    }
+
+    /** Where letter [index] is drawn while a finger rests at [touchY] with the wave fully raised. */
+    fun calculateDrawnCentroidY(index: Int, touchY: Float, itemHeight: Float, radius: Float, spreadPx: Float): Float {
+        val base = (index + 0.5f) * itemHeight
+        return base + calculateLensOffset(base - touchY, radius, spreadPx, 1f)
+    }
+
+    /**
+     * The letter drawn nearest the finger. [previousIndex] (or -1) stays selected until the finger
+     * has travelled [hysteresisPx] past the boundary between the two letters' cells, so a finger
+     * resting on a boundary does not flicker. The boundary is taken between the undisplaced cells:
+     * the lens moves the drawn letters away from the finger, which would otherwise shrink the
+     * effective threshold by about a third.
+     */
+    fun resolveActiveIndex(
+        touchY: Float,
+        previousIndex: Int,
+        itemCount: Int,
+        itemHeight: Float,
+        radius: Float,
+        spreadPx: Float,
+        hysteresisPx: Float
+    ): Int {
+        if (itemCount <= 0 || itemHeight <= 0f) return 0
+        var best = -1
+        var bestDistance = Float.MAX_VALUE
+        for (i in 0 until itemCount) {
+            val d = abs(calculateDrawnCentroidY(i, touchY, itemHeight, radius, spreadPx) - touchY)
+            if (d < bestDistance) {
+                bestDistance = d
+                best = i
+            }
+        }
+        if (previousIndex in 0 until itemCount && previousIndex != best) {
+            val boundary = (previousIndex + best + 1) * itemHeight / 2f
+            val travelledPast = if (best > previousIndex) touchY - boundary else boundary - touchY
+            if (travelledPast < hysteresisPx) return previousIndex
+        }
+        return best
     }
 
     fun calculateDisplacement(waveFactor: Float, maxDisplacementPx: Float, isRightSide: Boolean): Float {
         val sign = if (isRightSide) -1f else 1f
         return sign * maxDisplacementPx * waveFactor
-    }
-
-    fun calculateVerticalDisplacement(
-        deltaY: Float,
-        waveFactor: Float,
-        maxSpreadPx: Float
-    ): Float {
-        if (deltaY == 0f || waveFactor <= 0f || maxSpreadPx <= 0f) return 0f
-        val direction = if (deltaY > 0f) 1f else -1f
-        return direction * maxSpreadPx * waveFactor
     }
 
     fun calculateDistanceFromEdge(
@@ -436,7 +492,7 @@ object WavePhysicsEngine {
         itemHeightPx: Float,
         animatedTouchY: Float,
         waveProgress: Float,
-        sigmaPx: Float,
+        radiusPx: Float,
         maxDisplacementPx: Float,
         isRightSide: Boolean,
         isCompact: Boolean,
@@ -446,18 +502,14 @@ object WavePhysicsEngine {
         isItemActive: ((Int) -> Boolean)? = null,
         alphabet: List<String>? = null,
         currentLetters: Set<String>? = null,
-        maxVerticalSpreadPx: Float = itemHeightPx * DEFAULT_VERTICAL_SPREAD_FACTOR
+        lensSpreadPx: Float = itemHeightPx * LENS_SPREAD_FACTOR
     ) {
         val count = itemCount.coerceAtMost(buffer.capacity)
         for (i in 0 until count) {
             val baseY = (i + 0.5f) * itemHeightPx
             val deltaY = baseY - animatedTouchY
-            val dist = abs(deltaY)
-            val rawWave = calculateGaussianFactor(dist, sigmaPx)
-            val waveFactor = rawWave * waveProgress
-
-            val verticalShift = calculateVerticalDisplacement(deltaY, waveFactor, maxVerticalSpreadPx)
-            val centerY = baseY + verticalShift
+            val waveFactor = calculateWaveFactor(abs(deltaY), radiusPx, waveProgress)
+            val centerY = baseY + calculateLensOffset(deltaY, radiusPx, lensSpreadPx, waveProgress)
             buffer.centroids[i] = centerY
 
             val isActive = when {
@@ -662,7 +714,6 @@ private fun SingleSideWaveScrollbar(
         var railHeightPx by remember { mutableFloatStateOf(targetScrollbarHeightPx) }
         var railWidthPx by remember { mutableFloatStateOf(railWidthPxInitial) }
 
-        val sigmaPx = with(density) { 130.dp.toPx() }
         val minDisplacementPx = with(density) { MIN_WAVE_DISPLACEMENT_DP.toPx() }
         val maxAllowedDisplacementPx = totalViewportWidthPx * MAX_WAVE_DISPLACEMENT_SCREEN_FRACTION
         val defaultDisplacementPx = with(density) { DEFAULT_WAVE_DISPLACEMENT_DP.toPx() }
@@ -826,7 +877,7 @@ private fun SingleSideWaveScrollbar(
                         itemHeightPx = currentItemHeightPx,
                         animatedTouchY = animatedTouchY.value,
                         waveProgress = waveProgress,
-                        sigmaPx = sigmaPx,
+                        radiusPx = currentItemHeightPx * WAVE_RADIUS_ITEMS,
                         maxDisplacementPx = animatedDisplacementPx.value,
                         isRightSide = isRightSide,
                         isCompact = isCompact,
@@ -933,11 +984,21 @@ private fun SingleSideWaveScrollbar(
                                     fingerClearancePx = fingerClearancePx
                                 )
 
-                                val initialIdx = WavePhysicsEngine.calculateIndexFromTouchY(
-                                    touchY = relativeTouchY,
-                                    totalHeight = railHeightPx,
-                                    itemCount = alphabet.size
-                                )
+                                val gestureItemHeight = railHeightPx / alphabet.size
+                                // Selection follows the drawn letters (lens included) with hysteresis,
+                                // matching the rules proven in spec/wave.
+                                val selectIndex = { y: Float, previous: Int ->
+                                    WavePhysicsEngine.resolveActiveIndex(
+                                        touchY = y,
+                                        previousIndex = previous,
+                                        itemCount = alphabet.size,
+                                        itemHeight = gestureItemHeight,
+                                        radius = gestureItemHeight * WAVE_RADIUS_ITEMS,
+                                        spreadPx = gestureItemHeight * LENS_SPREAD_FACTOR,
+                                        hysteresisPx = gestureItemHeight * SELECTION_HYSTERESIS_FACTOR
+                                    )
+                                }
+                                val initialIdx = selectIndex(relativeTouchY, -1)
 
                                 activeIndex = initialIdx
                                 val initialLetter = alphabet[initialIdx]
@@ -973,11 +1034,7 @@ private fun SingleSideWaveScrollbar(
                                             fingerClearancePx = fingerClearancePx
                                         )
 
-                                        val newIdx = WavePhysicsEngine.calculateIndexFromTouchY(
-                                            touchY = newTouchY,
-                                            totalHeight = railHeightPx,
-                                            itemCount = alphabet.size
-                                        )
+                                        val newIdx = selectIndex(newTouchY, activeIndex)
 
                                         if (newIdx != activeIndex) {
                                             activeIndex = newIdx

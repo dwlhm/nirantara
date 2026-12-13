@@ -13,7 +13,7 @@ import kotlin.math.abs
 
 /**
  * Wave rail invariants from docs/design/components/WaveRail.md, checked against the rail's pure
- * maths with the values the screen uses (18 rail items of 22px, sigma 130px, spread 0.2 of an item).
+ * maths with the values the screen uses (18 rail items of 22px, radius 3.5 items, lens spread 1 item).
  * The proofs for the target falloff live in the .smt2 files under spec/wave; these properties tie
  * the code to them.
  */
@@ -22,9 +22,19 @@ class WaveRailPropertiesTest {
     private val count = 18
     private val itemH = 22f
     private val railH = count * itemH
-    private val sigma = 130f
+    private val radius = 3.5f * itemH
     private val maxDx = 72f
     private val config = PropTestConfig(seed = 20261213L)
+
+    private fun select(touchY: Float, previous: Int): Int = WavePhysicsEngine.resolveActiveIndex(
+        touchY = touchY,
+        previousIndex = previous,
+        itemCount = count,
+        itemHeight = itemH,
+        radius = radius,
+        spreadPx = itemH,
+        hysteresisPx = 0.15f * itemH
+    )
 
     private fun centroids(touchY: Float): FloatArray {
         val buffer = WaveRenderBuffer(count)
@@ -34,7 +44,7 @@ class WaveRailPropertiesTest {
             itemHeightPx = itemH,
             animatedTouchY = touchY,
             waveProgress = 1f,
-            sigmaPx = sigma,
+            radiusPx = radius,
             maxDisplacementPx = maxDx,
             isRightSide = true,
             isCompact = false,
@@ -46,7 +56,7 @@ class WaveRailPropertiesTest {
     private fun displacements(touchY: Float): FloatArray {
         val buffer = WaveRenderBuffer(count)
         WavePhysicsEngine.computeTransforms(
-            buffer, count, itemH, touchY, 1f, sigma, maxDx, true, false, BooleanArray(count)
+            buffer, count, itemH, touchY, 1f, radius, maxDx, true, false, BooleanArray(count)
         )
         return buffer.displacements.copyOf()
     }
@@ -66,7 +76,7 @@ class WaveRailPropertiesTest {
     @Test
     fun selectedLetterIsTheNearestDrawnLetter() = runBlocking<Unit> {
         checkAll(config, Arb.double(0.0, railH.toDouble() - 0.001)) { y ->
-            val selected = WavePhysicsEngine.calculateIndexFromTouchY(y.toFloat(), railH, count)
+            val selected = select(y.toFloat(), previous = -1)
             val c = centroids(y.toFloat())
             val nearest = (0 until count).minBy { abs(c[it] - y.toFloat()) }
             assertTrue(
