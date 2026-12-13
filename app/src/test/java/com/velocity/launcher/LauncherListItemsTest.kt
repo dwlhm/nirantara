@@ -3,8 +3,10 @@ package com.velocity.launcher
 import android.os.UserHandle
 import com.velocity.launcher.data.AppModel
 import com.velocity.launcher.ui.compose.AppAlphabetSection
+import com.velocity.launcher.ui.compose.FolderModel
 import com.velocity.launcher.ui.compose.LauncherListItem
 import com.velocity.launcher.ui.compose.buildLauncherListItems
+import com.velocity.launcher.ui.compose.withFolderMatches
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -164,4 +166,52 @@ class LauncherListItemsTest {
     private companion object {
         const val TEST_VERSION_NAME = "9.9.9"
     }
+
+    private fun labelsOf(items: List<LauncherListItem>) = items.mapNotNull {
+        when (it) {
+            is LauncherListItem.AppRowItem -> it.app.label
+            is LauncherListItem.FolderRowItem -> "[${it.folder.name}]"
+            else -> null
+        }
+    }
+
+    @Test
+    fun foldersSitAmongAppsInLabelOrderInSectionsAndFavourites() {
+        val work = FolderModel("f1", "kerja", listOf(createAppModel("Slack", "com.slack")))
+        val chat = FolderModel("f2", "Chat", listOf(createAppModel("Signal", "org.signal")), isFavorite = true)
+        val items = buildLauncherListItems(
+            favoriteApps = listOf(createAppModel("Camera", "cam", isFavorite = true), createAppModel("Docs", "docs", isFavorite = true)),
+            alphabetSections = listOf(
+                AppAlphabetSection("K", listOf(createAppModel("Keep", "keep"), createAppModel("Kotlin", "kt")), listOf(work))
+            ),
+            activeEditingContainerKey = null,
+            versionName = TEST_VERSION_NAME,
+            favoriteFolders = listOf(chat)
+        )
+        assertEquals(listOf("Camera", "[Chat]", "Docs", "Keep", "[kerja]", "Kotlin"), labelsOf(items))
+        assertTrue(items[1] is LauncherListItem.FavoritesLabelItem)
+    }
+
+    @Test
+    fun aFavouriteFolderAloneStillOpensTheFavourites() {
+        val chat = FolderModel("f2", "Chat", listOf(createAppModel("Signal", "org.signal")), isFavorite = true)
+        val items = buildLauncherListItems(emptyList(), emptyList(), null, TEST_VERSION_NAME, favoriteFolders = listOf(chat))
+        assertTrue(items[1] is LauncherListItem.FavoritesLabelItem)
+        assertEquals(listOf("[Chat]"), labelsOf(items))
+    }
+
+
+    @Test
+    fun searchingAFolderNameListsItsAppsAfterDirectMatchesEachOnce() {
+        val slack = createAppModel("Slack", "com.slack")
+        val sheets = createAppModel("Sheets", "sheets")
+        val kanban = createAppModel("Kanban", "kanban")
+        val folder = FolderModel("f1", "Kantor pusat", listOf(slack, kanban, sheets))
+        val other = FolderModel("f2", "Main", listOf(createAppModel("Chess", "chess")))
+
+        assertEquals(listOf("Kanban", "Slack", "Sheets"), withFolderMatches(listOf(kanban), listOf(folder, other), "kan").map { it.label })
+        assertEquals("by a later word", listOf("Slack", "Kanban", "Sheets"), withFolderMatches(emptyList(), listOf(folder, other), " Pus").map { it.label })
+        assertEquals("not mid-word", emptyList<String>(), withFolderMatches(emptyList(), listOf(folder, other), "ntor").map { it.label })
+    }
+
 }

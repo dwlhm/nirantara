@@ -58,6 +58,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.velocity.launcher.ui.compose.components.FolderSheet
+import com.velocity.launcher.ui.compose.components.FolderPopup
+import com.velocity.launcher.ui.compose.components.FolderListItem
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.material3.TextButton
@@ -163,10 +166,11 @@ fun LauncherScreen(
     val visibleBadges = remember(state.packagesWithNotifications, state.badgeMutedApps) {
         Badges.visible(state.packagesWithNotifications, state.badgeMutedApps)
     }
-    val listItems = remember(state.favoriteApps, state.pinnedShortcuts, state.alphabetSections, state.activeEditingContainerKey, versionName) {
+    val listItems = remember(state.favoriteApps, state.favoriteFolders, state.pinnedShortcuts, state.alphabetSections, state.activeEditingContainerKey, versionName) {
         buildLauncherListItems(
             favoriteApps = state.favoriteApps,
             alphabetSections = state.alphabetSections,
+            favoriteFolders = state.favoriteFolders,
             activeEditingContainerKey = state.activeEditingContainerKey,
             versionName = versionName,
             pinnedShortcuts = state.pinnedShortcuts
@@ -661,6 +665,23 @@ fun LauncherScreen(
                         )
                     }
 
+                    is LauncherListItem.FolderRowItem -> {
+                        val folder = listItem.folder
+                        val rowBounds = remember(folder.id) { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
+                        FolderListItem(
+                            modifier = Modifier.onGloballyPositioned { rowBounds[0] = it.boundsInWindow() },
+                            folder = folder,
+                            isFavoriteItem = folder.isFavorite,
+                            hasNotification = folder.apps.any { it.packageName in visibleBadges },
+                            getIconBitmap = viewModel::getIconBitmap,
+                            onClick = {
+                                popupAnchor.value = rowBounds[0]
+                                viewModel.openFolderPopup(folder.id)
+                            },
+                            onLongClick = { viewModel.openFolderSheet(folder.id) }
+                        )
+                    }
+
                     is LauncherListItem.ShortcutRowItem -> {
                         val shortcut = listItem.shortcut
                         PinnedShortcutRow(
@@ -886,6 +907,43 @@ fun LauncherScreen(
             )
         }
 
+        // Folder pop-up (tap a folder row) and folder sheet (hold it, or "Atur folder").
+        state.activeFolderPopupId?.let { id -> state.folders.firstOrNull { it.id == id } }?.let { folder ->
+            FolderPopup(
+                folder = folder,
+                anchor = popupAnchor.value,
+                getIconBitmap = viewModel::getIconBitmap,
+                onAppClick = { app ->
+                    viewModel.closeFolderPopup()
+                    viewModel.launchApp(app)
+                },
+                onEditFolder = { viewModel.openFolderSheet(folder.id) },
+                onDismissRequest = viewModel::closeFolderPopup
+            )
+        }
+        state.activeFolderSheetId?.let { id -> state.folders.firstOrNull { it.id == id } }?.let { folder ->
+            val candidates = remember(state.allApps, folder.apps) {
+                val inside = folder.apps.map { it.id }.toSet()
+                state.allApps.filter { it.id !in inside }
+            }
+            FolderSheet(
+                folder = folder,
+                candidates = candidates,
+                startEditing = state.folderSheetStartsEditing,
+                getIconBitmap = viewModel::getIconBitmap,
+                onRename = { name -> viewModel.renameFolder(folder.id, name) },
+                onAppClick = { app ->
+                    viewModel.closeFolderSheet()
+                    viewModel.launchApp(app)
+                },
+                onRemoveApp = viewModel::removeAppFromFolder,
+                onAddApp = { app -> viewModel.moveAppToFolder(app, folder.id) },
+                onToggleFavorite = { viewModel.toggleFolderFavorite(folder.id) },
+                onDelete = { viewModel.deleteFolder(folder.id) },
+                onDismissRequest = viewModel::closeFolderSheet
+            )
+        }
+
         // 5. App Options BottomSheet (Swipe Left / Long Press)
         state.activeBottomSheetApp?.let { app ->
             AppOptionsBottomSheet(
@@ -904,6 +962,11 @@ fun LauncherScreen(
                 onRename = { name -> viewModel.renameApp(app, name) },
                 isBadgeMuted = app.packageName in state.badgeMutedApps,
                 onToggleBadge = { viewModel.toggleBadgeMuted(app) },
+                folders = state.folders,
+                currentFolderId = state.appFolderIds[app.id],
+                onMoveToFolder = { folderId -> viewModel.moveAppToFolder(app, folderId) },
+                onCreateFolder = { viewModel.createFolderWith(app) },
+                onRemoveFromFolder = { viewModel.removeAppFromFolder(app) },
                 onToggleFavorite = { viewModel.toggleFavorite(app) },
                 onAttachOrChangeWidget = {
                     viewModel.closeBottomSheet()

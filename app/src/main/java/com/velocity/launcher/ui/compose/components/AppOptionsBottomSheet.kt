@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import com.velocity.launcher.data.PinnedShortcuts
+import com.velocity.launcher.ui.compose.FolderModel
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Delete
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -93,6 +95,11 @@ fun AppOptionsBottomSheet(
     onRename: (String) -> Unit = {},
     isBadgeMuted: Boolean = false,
     onToggleBadge: () -> Unit = {},
+    folders: List<FolderModel> = emptyList(),
+    currentFolderId: String? = null,
+    onMoveToFolder: (String) -> Unit = {},
+    onCreateFolder: () -> Unit = {},
+    onRemoveFromFolder: () -> Unit = {},
     onToggleFavorite: () -> Unit,
     onAttachOrChangeWidget: () -> Unit,
     onEditWidgets: () -> Unit,
@@ -130,58 +137,15 @@ fun AppOptionsBottomSheet(
                 } else {
                     Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(colors.surfaceRaised))
                 }
-                // Tap the name to rename the app in place (docs/design ActionSheet); Done or leaving
-                // the field saves, a blank name restores the app's own name.
-                var editing by remember(app.id) { mutableStateOf(false) }
-                var draft by remember(app.id) { mutableStateOf(TextFieldValue(app.label)) }
-                val focusRequester = remember { FocusRequester() }
-                val titleStyle = TextStyle(
-                    fontFamily = ArusFonts.display,
-                    fontSize = 22.sp,
-                    lineHeight = 28.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.ink
+                // Tap the name to rename the app in place (docs/design ActionSheet); a blank name
+                // restores the app's own name.
+                EditableSheetTitle(
+                    text = app.label,
+                    editKey = app.id,
+                    fieldDescription = "Nama aplikasi",
+                    onRename = onRename,
+                    modifier = Modifier.weight(1f)
                 )
-                if (editing) {
-                    LaunchedEffect(Unit) {
-                        draft = draft.copy(selection = TextRange(0, draft.text.length))
-                        focusRequester.requestFocus()
-                    }
-                    BasicTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        singleLine = true,
-                        textStyle = titleStyle,
-                        cursorBrush = SolidColor(colors.arus),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Words),
-                        keyboardActions = KeyboardActions(onDone = {
-                            editing = false
-                            if (draft.text != app.label) onRename(draft.text)
-                        }),
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusRequester(focusRequester)
-                            .semantics { contentDescription = "Nama aplikasi" }
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(ArusTokens.radiusSm))
-                            .clickable(onClickLabel = "Ubah nama") { editing = true },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(ArusTokens.space1)
-                    ) {
-                        Text(
-                            text = app.label,
-                            style = titleStyle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Icon(Icons.Outlined.Edit, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(20.dp))
-                    }
-                }
             }
 
             if (shortcuts.isNotEmpty() || !hasShortcutHostPermission) {
@@ -210,6 +174,14 @@ fun AppOptionsBottomSheet(
                     )
                 }
             }
+
+            AppFolderSection(
+                folders = folders,
+                currentFolderId = currentFolderId,
+                onMoveToFolder = onMoveToFolder,
+                onCreateFolder = onCreateFolder,
+                onRemoveFromFolder = onRemoveFromFolder
+            )
 
             SectionLabel("Atur")
             val hasWidgets = app.popupWidgetIds.isNotEmpty()
@@ -258,8 +230,79 @@ fun AppOptionsBottomSheet(
     }
 }
 
+/**
+ * A sheet's title that becomes a text field when tapped (docs/design ActionSheet): Done saves,
+ * and nothing is saved when the text is unchanged.
+ */
 @Composable
-private fun SectionLabel(text: String) {
+internal fun EditableSheetTitle(
+    text: String,
+    editKey: String,
+    fieldDescription: String,
+    onRename: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    startEditing: Boolean = false
+) {
+    val colors = ArusTokens.colors
+    var editing by remember(editKey) { mutableStateOf(startEditing) }
+    var draft by remember(editKey) { mutableStateOf(TextFieldValue(text)) }
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val titleStyle = TextStyle(
+        fontFamily = ArusFonts.display,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = colors.ink
+    )
+    if (editing) {
+        LaunchedEffect(Unit) {
+            draft = draft.copy(selection = TextRange(0, draft.text.length))
+            focusRequester.requestFocus()
+        }
+        BasicTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            singleLine = true,
+            textStyle = titleStyle,
+            cursorBrush = SolidColor(colors.arus),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Words),
+            keyboardActions = KeyboardActions(onDone = {
+                // Drop focus first: otherwise it moves to the next row as the field leaves, and a
+                // hardware Enter's key-up clicks that row.
+                focusManager.clearFocus()
+                editing = false
+                if (draft.text != text) onRename(draft.text)
+            }),
+            modifier = modifier
+                .focusRequester(focusRequester)
+                .semantics { contentDescription = fieldDescription }
+        )
+    } else {
+        Row(
+            modifier = modifier
+                .clip(RoundedCornerShape(ArusTokens.radiusSm))
+                .clickable(onClickLabel = "Ubah nama") {
+                    draft = TextFieldValue(text)
+                    editing = true
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ArusTokens.space1)
+        ) {
+            Text(
+                text = text,
+                style = titleStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            Icon(Icons.Outlined.Edit, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+internal fun SectionLabel(text: String) {
     Text(
         text = text,
         color = ArusTokens.colors.inkMuted,
@@ -271,7 +314,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun SheetRow(
+internal fun SheetRow(
     leading: @Composable () -> Unit,
     label: String,
     onClick: () -> Unit,
@@ -324,7 +367,7 @@ internal fun ShortcutPinToggle(pinned: Boolean, onToggle: () -> Unit) {
 
 /** A 20dp icon in a 48dp target; active state is `arus` with a 4dp dot, never a filled chip. */
 @Composable
-private fun IconAction(
+internal fun IconAction(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,

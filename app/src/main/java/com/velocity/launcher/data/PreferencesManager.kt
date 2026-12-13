@@ -203,6 +203,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_PINNED_SHORTCUTS = "pinned_shortcuts"
         private const val KEY_CUSTOM_LABELS = "custom_labels"
         private const val KEY_BADGE_MUTED_APPS = "badge_muted_apps"
+        private const val KEY_FOLDERS = "folders"
         private const val KEY_GESTURE_SWIPE_DOWN = "gesture_swipe_down_notifications"
         private const val KEY_GESTURE_DOUBLE_TAP_LOCK = "gesture_double_tap_lock"
         private const val KEY_SEARCH_HISTORY = "search_history"
@@ -1030,5 +1031,13 @@ class PreferencesManager(context: Context) {
     var gestureDoubleTapLock: Boolean
         get() = prefs.getBoolean(KEY_GESTURE_DOUBLE_TAP_LOCK, false)
         set(value) { prefs.edit().putBoolean(KEY_GESTURE_DOUBLE_TAP_LOCK, value).apply() }
+
+
+    /** The user's folders (see [Folders]). */
+    var folders: List<Folder>
+        get() = Folders.decode(prefs.getString(KEY_FOLDERS, null))
+        set(value) {
+            prefs.edit().putString(KEY_FOLDERS, Folders.encode(value)).apply()
+        }
 
 }

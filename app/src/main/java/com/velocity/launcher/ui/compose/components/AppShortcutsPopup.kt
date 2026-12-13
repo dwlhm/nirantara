@@ -132,7 +132,7 @@ fun AppShortcutsPopup(
 }
 
 @Composable
-private fun PopupRow(
+internal fun PopupRow(
     label: String,
     onClick: () -> Unit,
     trailing: (@Composable () -> Unit)? = null,

@@ -1,0 +1,350 @@
+package com.velocity.launcher.ui.compose.components
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.velocity.launcher.data.AppModel
+import com.velocity.launcher.ui.compose.FolderModel
+import com.velocity.launcher.ui.theme.AppLabelFontSize
+import com.velocity.launcher.ui.theme.ArusTokens
+import com.velocity.launcher.ui.theme.SoftTextShadow
+import com.velocity.launcher.ui.theme.shadowedTextStyle
+
+/** A folder's icon: up to four of its apps' icons, 2x2, in a `surface-raised` circle. */
+@Composable
+fun FolderIcon(apps: List<AppModel>, getIconBitmap: (AppModel) -> ImageBitmap?, size: Dp = 38.dp) {
+    val mini = size * 0.34f
+    val gap = size * 0.04f
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(ArusTokens.colors.surfaceRaised),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            apps.take(4).chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    pair.forEach { app ->
+                        val icon = rememberAppIconBitmap(app, getIconBitmap(app))
+                        if (icon != null) {
+                            Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(mini))
+                        } else {
+                            Box(modifier = Modifier.size(mini).clip(CircleShape).background(ArusTokens.colors.inkMuted))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A folder in the list, laid out like an app row (docs/design AppRow). Tap opens its pop-up;
+ * holding opens its sheet.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun FolderListItem(
+    folder: FolderModel,
+    isFavoriteItem: Boolean,
+    hasNotification: Boolean,
+    getIconBitmap: (AppModel) -> ImageBitmap?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(ArusTokens.radiusSm))
+            .combinedClickable(onClickLabel = "Buka folder", onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .semantics { contentDescription = "Folder ${folder.name}, ${folder.apps.size} aplikasi" },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FolderIcon(folder.apps, getIconBitmap)
+        Spacer(modifier = Modifier.width(16.dp))
+        Text(
+            text = folder.name,
+            style = shadowedTextStyle(SoftTextShadow),
+            color = MaterialTheme.colorScheme.onBackground,
+            fontSize = AppLabelFontSize,
+            fontWeight = if (isFavoriteItem) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (hasNotification) {
+            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(ArusTokens.colors.kunyit))
+        }
+    }
+}
+
+/** The pop-up a folder row opens, beside the row like the shortcut pop-up: its apps, then nothing else. */
+@Composable
+fun FolderPopup(
+    folder: FolderModel,
+    anchor: Rect?,
+    getIconBitmap: (AppModel) -> ImageBitmap?,
+    onAppClick: (AppModel) -> Unit,
+    onEditFolder: () -> Unit,
+    onDismissRequest: () -> Unit
+) {
+    val density = LocalDensity.current
+    val colors = ArusTokens.colors
+    val provider = remember(anchor, density) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                val row = anchor?.let { IntRect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) } ?: anchorBounds
+                return with(density) {
+                    shortcutPopupPosition(row, windowSize, popupContentSize, insetX = 72.dp.roundToPx(), gap = ArusTokens.space1.roundToPx())
+                }
+            }
+        }
+    }
+    Popup(popupPositionProvider = provider, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
+        Column(
+            modifier = Modifier
+                .width(260.dp)
+                .heightIn(max = 432.dp)
+                .shadow(12.dp, RoundedCornerShape(ArusTokens.radiusMd), ambientColor = colors.liftShadow, spotColor = colors.liftShadow)
+                .clip(RoundedCornerShape(ArusTokens.radiusMd))
+                .background(colors.surfaceRaised)
+                .padding(ArusTokens.space2)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = folder.name,
+                    color = colors.inkMuted,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = ArusTokens.space2)
+                )
+                IconAction(icon = Icons.Outlined.Tune, label = "Atur folder", onClick = onEditFolder)
+            }
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                folder.apps.forEach { app ->
+                    val icon = rememberAppIconBitmap(app, getIconBitmap(app))
+                    PopupRow(label = app.label, onClick = { onAppClick(app) }) {
+                        if (icon != null) {
+                            Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(28.dp))
+                        } else {
+                            Box(modifier = Modifier.size(28.dp).clip(CircleShape).background(colors.surface))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A folder's sheet (docs/design ActionSheet): name edited in place, its apps with a way out, a
+ * way in for any other app, and favourite / delete in the thumb zone.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FolderSheet(
+    folder: FolderModel,
+    candidates: List<AppModel>,
+    startEditing: Boolean,
+    getIconBitmap: (AppModel) -> ImageBitmap?,
+    onRename: (String) -> Unit,
+    onAppClick: (AppModel) -> Unit,
+    onRemoveApp: (AppModel) -> Unit,
+    onAddApp: (AppModel) -> Unit,
+    onToggleFavorite: () -> Unit,
+    onDelete: () -> Unit,
+    onDismissRequest: () -> Unit
+) {
+    val colors = ArusTokens.colors
+    var adding by remember(folder.id) { mutableStateOf(false) }
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = ArusTokens.radiusLg, topEnd = ArusTokens.radiusLg),
+        containerColor = colors.surface,
+        contentColor = colors.ink
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = ArusTokens.space4, end = ArusTokens.space4, bottom = ArusTokens.space4)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = ArusTokens.space2, bottom = ArusTokens.space3),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ArusTokens.space3)
+            ) {
+                FolderIcon(folder.apps, getIconBitmap, size = 40.dp)
+                EditableSheetTitle(
+                    text = folder.name,
+                    editKey = folder.id,
+                    fieldDescription = "Nama folder",
+                    onRename = onRename,
+                    startEditing = startEditing,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            SectionLabel("Isi")
+            Column(modifier = Modifier.heightIn(max = 288.dp).verticalScroll(rememberScrollState())) {
+                folder.apps.forEach { app ->
+                    SheetRow(
+                        leading = { SmallAppIcon(app, getIconBitmap) },
+                        label = app.label,
+                        onClick = { onAppClick(app) },
+                        trailing = {
+                            IconAction(icon = Icons.Outlined.RemoveCircleOutline, label = "Keluarkan ${app.label}", onClick = { onRemoveApp(app) })
+                        }
+                    )
+                }
+            }
+            SheetRow(
+                leading = { Icon(Icons.Outlined.Add, contentDescription = null, tint = colors.arus, modifier = Modifier.size(20.dp)) },
+                label = "Tambah aplikasi",
+                onClick = { adding = !adding }
+            )
+            if (adding) {
+                LazyColumn(modifier = Modifier.heightIn(max = 240.dp)) {
+                    items(candidates, key = { it.id }) { app ->
+                        SheetRow(
+                            leading = { SmallAppIcon(app, getIconBitmap) },
+                            label = app.label,
+                            onClick = { onAddApp(app) }
+                        )
+                    }
+                }
+            }
+
+            SectionLabel("Atur")
+            Row(
+                modifier = Modifier.fillMaxWidth().height(ArusTokens.space12),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconAction(
+                    icon = if (folder.isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                    label = if (folder.isFavorite) "Hapus dari favorit" else "Tambah ke favorit",
+                    active = folder.isFavorite,
+                    onClick = onToggleFavorite
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                IconAction(icon = Icons.Outlined.Delete, label = "Hapus folder", tint = colors.danger, onClick = onDelete)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallAppIcon(app: AppModel, getIconBitmap: (AppModel) -> ImageBitmap?) {
+    val icon = rememberAppIconBitmap(app, getIconBitmap(app))
+    if (icon != null) {
+        Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(24.dp))
+    } else {
+        Box(modifier = Modifier.size(24.dp).clip(CircleShape).background(ArusTokens.colors.surfaceRaised))
+    }
+}
+
+/**
+ * The app sheet's folder row: which folder holds the app (with a way out), and when tapped the
+ * folders it can move to plus a new one.
+ */
+@Composable
+internal fun AppFolderSection(
+    folders: List<FolderModel>,
+    currentFolderId: String?,
+    onMoveToFolder: (String) -> Unit,
+    onCreateFolder: () -> Unit,
+    onRemoveFromFolder: () -> Unit
+) {
+    val colors = ArusTokens.colors
+    var choosing by remember(currentFolderId) { mutableStateOf(false) }
+    val current = folders.firstOrNull { it.id == currentFolderId }
+    SectionLabel("Folder")
+    SheetRow(
+        leading = { Icon(Icons.Outlined.Add, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(20.dp)) },
+        label = if (current != null) "Di folder ${current.name}" else "Masukkan ke folder",
+        onClick = { choosing = !choosing },
+        trailing = if (current != null) {
+            { IconAction(icon = Icons.Outlined.RemoveCircleOutline, label = "Keluarkan dari folder", onClick = onRemoveFromFolder) }
+        } else null
+    )
+    if (choosing) {
+        folders.filter { it.id != currentFolderId }.forEach { folder ->
+            SheetRow(
+                leading = { Box(modifier = Modifier.size(20.dp)) },
+                label = folder.name,
+                onClick = { onMoveToFolder(folder.id) }
+            )
+        }
+        SheetRow(
+            leading = { Box(modifier = Modifier.size(20.dp)) },
+            label = "Folder baru",
+            onClick = onCreateFolder
+        )
+    }
+}
+

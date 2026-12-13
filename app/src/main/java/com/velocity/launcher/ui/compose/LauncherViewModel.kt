@@ -25,6 +25,11 @@ import com.velocity.launcher.data.ColorTone
 import com.velocity.launcher.data.ExtractedColors
 import com.velocity.launcher.data.LauncherNotificationListenerService
 import com.velocity.launcher.data.CustomLabels
+import java.util.UUID
+import android.os.UserHandle
+import com.velocity.launcher.data.Folders
+import com.velocity.launcher.data.Folder
+import com.velocity.launcher.data.AppKey
 import com.velocity.launcher.data.PendingWidgetAdd
 import com.velocity.launcher.data.ShortcutRef
 import com.velocity.launcher.data.PinnedShortcuts
@@ -88,6 +93,12 @@ private val APP_LIST_INVALIDATION_ACTIONS = arrayOf(
     Intent.ACTION_PACKAGE_REPLACED,
     Intent.ACTION_PACKAGE_FULLY_REMOVED
 )
+
+/** The A-Z section a label files under; anything not starting with A-Z goes to "#". */
+internal fun sectionLetter(label: String): String {
+    val first = label.firstOrNull()?.uppercaseChar() ?: '#'
+    return if (first in 'A'..'Z') first.toString() else "#"
+}
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = AppRepository(application)
@@ -302,18 +313,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val visibleApps = apps.filter { !it.isHidden }
 
         val favoriteApps = visibleApps.filter { it.isFavorite }
-        val nonFavoriteApps = visibleApps.filter { !it.isFavorite }
 
-        // Group non-favorites alphabetically
+        // Folders show the visible apps they hold; those apps leave the A-Z list (a favourite one
+        // still shows under Favourites, where the user put it).
+        val favoriteKeys = preferencesManager.getFavoriteApps()
+        val serials = HashMap<UserHandle, Long>()
+        val appsByKey = visibleApps.associateBy { app ->
+            AppKey(app.packageName, app.className, serials.getOrPut(app.userHandle) { repository.userSerial(app.userHandle) })
+        }
+        val folders = Folders.resolve(preferencesManager.folders, appsByKey).map { (folder, folderApps) ->
+            FolderModel(folder.id, folder.name, folderApps, Folders.favoriteKey(folder.id) in favoriteKeys)
+        }
+        val appFolderIds = folders.flatMap { folder -> folder.apps.map { it.id to folder.id } }.toMap()
+        val nonFavoriteApps = visibleApps.filter { !it.isFavorite && it.id !in appFolderIds }
+
         val sectionsMap = mutableMapOf<String, MutableList<AppModel>>()
         for (app in nonFavoriteApps) {
-            val firstChar = app.label.firstOrNull()?.uppercaseChar() ?: '#'
-            val key = if (firstChar in 'A'..'Z') firstChar.toString() else "#"
-            sectionsMap.getOrPut(key) { mutableListOf() }.add(app)
+            sectionsMap.getOrPut(sectionLetter(app.label)) { mutableListOf() }.add(app)
         }
+        val folderSections = folders.filterNot { it.isFavorite }.groupBy { sectionLetter(it.name) }
 
-        val sortedKeys = sectionsMap.keys.sortedWith { a, b ->
+        val sortedKeys = (sectionsMap.keys + folderSections.keys).sortedWith { a, b ->
             when {
+                a == b -> 0
                 a == "#" -> 1
                 b == "#" -> -1
                 else -> a.compareTo(b)
@@ -323,7 +345,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val alphabetSections = sortedKeys.map { key ->
             AppAlphabetSection(
                 letter = key,
-                apps = sectionsMap[key]?.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label }) ?: emptyList()
+                apps = sectionsMap[key]?.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label }) ?: emptyList(),
+                folders = folderSections[key]?.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }) ?: emptyList()
             )
         }
 
@@ -362,6 +385,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 pinnedShortcutRefs = pinnedRefs.toSet(),
                 alphabetSections = alphabetSections,
                 availableAlphabet = availableAlphabet,
+                folders = folders,
+                favoriteFolders = folders.filter { it.isFavorite },
+                appFolderIds = appFolderIds,
+                // A folder that went away (its last app taken out) closes its sheet and pop-up.
+                activeFolderSheetId = current.activeFolderSheetId?.takeIf { id -> folders.any { it.id == id } },
+                activeFolderPopupId = current.activeFolderPopupId?.takeIf { id -> folders.any { it.id == id } },
                 hiddenApps = hiddenApps,
                 topWidgetId = topWidgetIds.firstOrNull() ?: topWidget,
                 topWidgetIds = topWidgetIds,
@@ -544,6 +573,48 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun shortcutRef(shortcut: ShortcutInfo): ShortcutRef = repository.shortcutRef(shortcut)
+
+    private fun appKey(app: AppModel): AppKey = AppKey(app.packageName, app.className, repository.userSerial(app.userHandle))
+
+    private fun updateFolders(change: (List<Folder>) -> List<Folder>) {
+        preferencesManager.folders = change(preferencesManager.folders)
+        reloadAppsAfterMutation()
+    }
+
+    /** Puts [app] in a new folder and opens that folder's sheet with its name ready to edit. */
+    fun createFolderWith(app: AppModel) {
+        val id = UUID.randomUUID().toString()
+        closeBottomSheet()
+        _state.update { it.copy(activeFolderSheetId = id, folderSheetStartsEditing = true) }
+        updateFolders { Folders.create(it, id, Folders.DEFAULT_NAME, appKey(app)) }
+    }
+
+    fun moveAppToFolder(app: AppModel, folderId: String) = updateFolders { Folders.add(it, folderId, appKey(app)) }
+
+    fun removeAppFromFolder(app: AppModel) = updateFolders { Folders.remove(it, appKey(app)) }
+
+    fun renameFolder(folderId: String, name: String) = updateFolders { Folders.rename(it, folderId, name) }
+
+    /** Deletes the folder; its apps go back to the list and its favourite entry goes with it. */
+    fun deleteFolder(folderId: String) {
+        preferencesManager.removeFavoriteApp(Folders.favoriteKey(folderId))
+        _state.update { it.copy(activeFolderSheetId = null, activeFolderPopupId = null) }
+        updateFolders { Folders.delete(it, folderId) }
+    }
+
+    fun toggleFolderFavorite(folderId: String) {
+        preferencesManager.toggleFavoriteApp(Folders.favoriteKey(folderId))
+        reloadAppsAfterMutation()
+    }
+
+    fun openFolderPopup(folderId: String) = _state.update { it.copy(activeFolderPopupId = folderId) }
+
+    fun closeFolderPopup() = _state.update { it.copy(activeFolderPopupId = null) }
+
+    fun openFolderSheet(folderId: String) =
+        _state.update { it.copy(activeFolderPopupId = null, activeFolderSheetId = folderId, folderSheetStartsEditing = false) }
+
+    fun closeFolderSheet() = _state.update { it.copy(activeFolderSheetId = null, folderSheetStartsEditing = false) }
 
     /** Turns [app]'s notification dot off, or back on. */
     fun toggleBadgeMuted(app: AppModel) {
@@ -888,9 +959,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return if (favs.isNotEmpty()) favs else _state.value.allApps
         }
         return _state.value.allApps.filter { app ->
-            val firstChar = app.label.firstOrNull()?.uppercaseChar() ?: '#'
-            val key = if (firstChar in 'A'..'Z') firstChar.toString() else "#"
-            key.equals(letter, ignoreCase = true)
+            sectionLetter(app.label).equals(letter, ignoreCase = true)
         }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
     }
 
@@ -984,7 +1053,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         searchRankingJob = viewModelScope.launch(Dispatchers.Default) {
             delay(SEARCH_DEBOUNCE_MS)
             val launchCounts = preferencesManager.getSearchLaunchCounts()
-            val results = repository.filterAndRankApps(_state.value.allApps, query, launchCounts)
+            val results = withFolderMatches(
+                repository.filterAndRankApps(_state.value.allApps, query, launchCounts),
+                _state.value.folders,
+                query
+            )
             // A newer keystroke may have landed while this pass ran; drop the stale results.
             if (_state.value.searchQuery != query) return@launch
             _state.update { it.copy(searchResults = results) }

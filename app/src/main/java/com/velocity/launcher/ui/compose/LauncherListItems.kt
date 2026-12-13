@@ -37,6 +37,13 @@ sealed interface LauncherListItem {
         override val contentType: String = "app_item"
     }
 
+    /** A folder, listed like an app row; tapping it opens its pop-up. */
+    @Immutable
+    data class FolderRowItem(val folder: FolderModel) : LauncherListItem {
+        override val key: String = "folder_${folder.id}"
+        override val contentType: String = "folder_item"
+    }
+
     /** A shortcut pinned to the favourites, shown like an app row with the shortcut's icon. */
     data class ShortcutRowItem(val shortcut: android.content.pm.ShortcutInfo) : LauncherListItem {
         override val key: String = "shortcut_${shortcut.`package`}_${shortcut.id}_${shortcut.userHandle.hashCode()}"
@@ -85,18 +92,17 @@ fun buildLauncherListItems(
     alphabetSections: List<AppAlphabetSection>,
     activeEditingContainerKey: String?,
     versionName: String,
-    pinnedShortcuts: List<android.content.pm.ShortcutInfo> = emptyList()
+    pinnedShortcuts: List<android.content.pm.ShortcutInfo> = emptyList(),
+    favoriteFolders: List<FolderModel> = emptyList()
 ): List<LauncherListItem> {
     val items = mutableListOf<LauncherListItem>()
 
     // Placeholder only: the caller supplies the live battery reading to NirantaraHeader.
     items.add(LauncherListItem.HeaderItem(BatteryState()))
 
-    if (favoriteApps.isNotEmpty() || pinnedShortcuts.isNotEmpty()) {
+    if (favoriteApps.isNotEmpty() || pinnedShortcuts.isNotEmpty() || favoriteFolders.isNotEmpty()) {
         items.add(LauncherListItem.FavoritesLabelItem)
-        favoriteApps.forEach { app ->
-            items.add(LauncherListItem.AppRowItem(app))
-        }
+        items.addAll(rowsInLabelOrder(favoriteApps, favoriteFolders))
         pinnedShortcuts.forEach { shortcut ->
             items.add(LauncherListItem.ShortcutRowItem(shortcut))
         }
@@ -110,9 +116,7 @@ fun buildLauncherListItems(
 
     alphabetSections.forEach { section ->
         items.add(LauncherListItem.SectionHeaderItem(section.letter))
-        section.apps.forEach { app ->
-            items.add(LauncherListItem.AppRowItem(app))
-        }
+        items.addAll(rowsInLabelOrder(section.apps, section.folders))
         section.apps.forEach { app ->
             if (hasWidgetItem(app, activeEditingContainerKey)) {
                 items.add(LauncherListItem.AppWidgetItem(app, WIDGET_KEY_PREFIX_SECTION))
@@ -124,6 +128,14 @@ fun buildLauncherListItems(
     items.add(LauncherListItem.AppInfoItem(versionName))
 
     return items
+}
+
+/** App and folder rows merged by label, case-insensitively, as one alphabetical run. */
+private fun rowsInLabelOrder(apps: List<AppModel>, folders: List<FolderModel>): List<LauncherListItem> {
+    if (folders.isEmpty()) return apps.map { LauncherListItem.AppRowItem(it) }
+    val rows = apps.map { it.label to LauncherListItem.AppRowItem(it) } +
+        folders.map { it.name to LauncherListItem.FolderRowItem(it) }
+    return rows.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first }).map { it.second }
 }
 
 private fun hasWidgetItem(app: AppModel, activeEditingContainerKey: String?): Boolean =

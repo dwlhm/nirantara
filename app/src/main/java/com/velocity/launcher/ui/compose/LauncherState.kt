@@ -19,7 +19,18 @@ import com.velocity.launcher.data.TopSpacingMode
 @Immutable
 data class AppAlphabetSection(
     val letter: String,
-    val apps: List<AppModel>
+    val apps: List<AppModel>,
+    /** Folders filed under [letter] by name, listed among [apps] in label order. */
+    val folders: List<FolderModel> = emptyList()
+)
+
+/** A folder as the list shows it: its apps that are available now, in folder order (never empty). */
+@Immutable
+data class FolderModel(
+    val id: String,
+    val name: String,
+    val apps: List<AppModel>,
+    val isFavorite: Boolean = false
 )
 
 @Immutable
@@ -56,6 +67,15 @@ data class LauncherState(
     val packagesWithNotifications: Set<String> = emptySet(),
     /** Packages whose notification dot the user turned off. */
     val badgeMutedApps: Set<String> = emptySet(),
+    /** Every folder shown, favourite or not. */
+    val folders: List<FolderModel> = emptyList(),
+    val favoriteFolders: List<FolderModel> = emptyList(),
+    /** [AppModel.id] to the id of the folder holding that app. */
+    val appFolderIds: Map<String, String> = emptyMap(),
+    val activeFolderPopupId: String? = null,
+    val activeFolderSheetId: String? = null,
+    /** The folder sheet opens with its name in edit mode (a folder just created). */
+    val folderSheetStartsEditing: Boolean = false,
     val hasShortcutHostPermission: Boolean = false,
     val isNotificationAccessGranted: Boolean = false,
     val gestureSwipeDownNotifications: Boolean = true,
