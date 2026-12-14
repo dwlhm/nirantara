@@ -137,19 +137,16 @@ class MainActivity : ComponentActivity() {
 
     private fun handleLaunchIntent(intent: Intent?) {
         if (intent == null) return
-        val isLauncherAction = intent.action == Intent.ACTION_MAIN
-        val hasLauncherCategory = intent.hasCategory(Intent.CATEGORY_LAUNCHER)
-        val hasHomeCategory = intent.hasCategory(Intent.CATEGORY_HOME)
-
-        if (isLauncherAction && hasLauncherCategory && !hasHomeCategory) {
-            viewModel.openSettingsScreen()
-        } else if (hasHomeCategory) {
-            viewModel.closeSettingsScreen()
-            viewModel.closeHiddenAppsScreen()
-            viewModel.closeSearch()
-            viewModel.closeBottomSheet()
-            viewModel.closePopup()
-            viewModel.closeWidgetPicker()
+        when (LaunchIntentPolicy.destination(intent)) {
+            LaunchDestination.HOME -> {
+                viewModel.closeSettingsScreen()
+                viewModel.closeHiddenAppsScreen()
+                viewModel.closeSearch()
+                viewModel.closeBottomSheet()
+                viewModel.closePopup()
+                viewModel.closeWidgetPicker()
+            }
+            LaunchDestination.UNCHANGED -> Unit
         }
     }
 
