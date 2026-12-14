@@ -18,8 +18,12 @@ object Legibility {
      */
     const val TARGET_WITH_MARGIN = 4.8
 
-    /** The strongest mist: past it the wallpaper is gone, so a wallpaper that needs more gets this. */
-    const val MAX_MIST = 0.92f
+    /**
+     * The strongest mist. A mist that strong covers the whole screen ([Resolved.fullScreen]), so it
+     * may go fully opaque: capped at 0.92 it let enough of a dark wallpaper through to hold the
+     * light theme's kunyit at 4.48:1.
+     */
+    const val MAX_MIST = 1f
 
     /** The Arus tokens drawn as text over the wallpaper: ink (labels, rail), arus (section letters), kunyit (active rail letter). */
     fun tokens(darkText: Boolean): List<Color> =
@@ -67,7 +71,16 @@ object Legibility {
     }
 
     /** How text is kept legible over the wallpaper right now. */
-    data class Resolved(val darkText: Boolean, val scrim: Color, val scrimAlpha: Float, val mistAlpha: Float)
+    data class Resolved(val darkText: Boolean, val scrim: Color, val scrimAlpha: Float, val mistAlpha: Float) {
+        /**
+         * A mist this strong covers the whole screen evenly: as two columns it left the wallpaper
+         * as a stark band between them (seen with the system light over a dark wallpaper).
+         */
+        val fullScreen: Boolean get() = mistAlpha >= FULL_SCREEN_MIST
+    }
+
+    /** From this mist strength on, the mist covers the screen instead of the text columns. */
+    const val FULL_SCREEN_MIST = 0.5f
 
     /**
      * How far real pixels may lie from a reported colour. The system reports its wallpaper as

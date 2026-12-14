@@ -114,6 +114,15 @@ class LegibilityTest {
     }
 
     @Test
+    fun aHeavyMistCoversTheScreenAndALightOneOnlyTheColumns() {
+        val dark = listOf(Color(0xFF07070B), Color(0xFF1E2A3A))
+        val lightOverDark = Legibility.resolve(ColorTone.ADAPTIVE, systemDark = false, dark, Color.Black, 0.4f, hasPicture = true)
+        assertTrue("mist ${lightOverDark.mistAlpha}", lightOverDark.fullScreen)
+        val darkOverDark = Legibility.resolve(ColorTone.ADAPTIVE, systemDark = true, dark, Color.Black, 0.4f, hasPicture = true)
+        assertFalse(darkOverDark.fullScreen)
+    }
+
+    @Test
     fun tokensAreTheArusOnes() {
         assertEquals(3, darkTokens.size)
         assertEquals(3, lightTokens.size)

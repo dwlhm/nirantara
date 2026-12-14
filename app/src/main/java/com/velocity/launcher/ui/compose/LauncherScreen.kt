@@ -502,6 +502,11 @@ fun LauncherScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .drawBehind {
+                                if (legibility.fullScreen) {
+                                    // Too strong for columns: an even veil, no wallpaper band between them.
+                                    drawRect(mist)
+                                    return@drawBehind
+                                }
                                 // Icons, section letters and labels: full under the text, fading out
                                 // across the middle so the wallpaper stays in view.
                                 drawRect(
