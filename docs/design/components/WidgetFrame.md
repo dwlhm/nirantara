@@ -11,7 +11,7 @@ Bingkai widget pihak ketiga di grid 2D home, beserta mode edit dan status gagal.
 - **Grid:**
   - 4 kolom dengan gutter `space-2`. Tinggi baris sama dengan lebar kolom.
   - Widget menempati persegi panjang sel, dan dua widget tidak pernah berbagi sel.
-  - Tidak ada baris kosong yang tergambar.
+  - Tidak ada baris kosong yang tergambar. Baris yang kosong karena widget dihapus atau dipindah dipadatkan saat mode edit selesai: widget di bawahnya naik, kolom, ukuran dan urutannya tetap.
 - **Diam:** hanya konten di dalam `radius-lg`, tanpa border dan tanpa bayangan.
 - **Mode edit** dimulai dengan menahan widget:
   - Titik `outline` 4dp di setiap persilangan sel.

@@ -194,6 +194,9 @@ fun WidgetFlowGrid(
     LaunchedEffect(isContainerEditing) {
         if (!isContainerEditing) {
             selectedId = null; draggedId = null; preview = null; dragOffset = Offset.Zero
+            // Leaving edit mode closes rows a removal or a move left empty (no empty row is drawn).
+            val compact = grid.compactRows(cells)
+            if (compact != cells) currentOnSaveCells(compact)
         }
     }
 

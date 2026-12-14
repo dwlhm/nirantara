@@ -43,6 +43,19 @@ class WidgetGrid2D(val columns: Int = DEFAULT_COLUMNS, val rows: Int? = null) {
     /** First row that no rectangle reaches, i.e. the grid's current height in rows. */
     fun height(layout: Map<Int, CellRect>): Int = layout.values.maxOfOrNull { it.bottom } ?: 0
 
+    /**
+     * [layout] with every row no widget covers taken out, each widget moved up by the empty rows
+     * above it (docs/design WidgetFrame: no empty row is drawn). An empty row never lies inside a
+     * widget, so columns, sizes and vertical order stay and nothing comes to overlap.
+     */
+    fun compactRows(layout: Map<Int, CellRect>): Map<Int, CellRect> {
+        val covered = BooleanArray(height(layout))
+        for (r in layout.values) for (row in r.y until r.bottom) covered[row] = true
+        val emptyAbove = IntArray(covered.size + 1)
+        for (row in covered.indices) emptyAbove[row + 1] = emptyAbove[row] + if (covered[row]) 0 else 1
+        return layout.mapValues { (_, r) -> r.copy(y = r.y - emptyAbove[r.y]) }
+    }
+
     /** Dist in the model: horizontal and vertical moves weighted 25 : 36 (a row costs 1.2 columns). */
     private fun dist(a: GridCell, b: GridCell): Int {
         val dx = a.x - b.x
