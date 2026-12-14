@@ -84,8 +84,7 @@ class MainActivity : ComponentActivity() {
             override fun handleOnBackPressed() {
                 val state = viewModel.state.value
                 when {
-                    state.isHiddenAppsOpen -> viewModel.closeHiddenAppsScreen()
-                    state.isSettingsOpen -> viewModel.closeSettingsScreen()
+                    state.settingsPage != null -> viewModel.settingsBack()
                     state.isSearchOpen -> viewModel.closeSearch()
                     state.isWidgetPickerOpen -> viewModel.closeWidgetPicker()
                     state.activeBottomSheetApp != null -> viewModel.closeBottomSheet()
@@ -140,7 +139,6 @@ class MainActivity : ComponentActivity() {
         when (LaunchIntentPolicy.destination(intent)) {
             LaunchDestination.HOME -> {
                 viewModel.closeSettingsScreen()
-                viewModel.closeHiddenAppsScreen()
                 viewModel.closeSearch()
                 viewModel.closeBottomSheet()
                 viewModel.closePopup()

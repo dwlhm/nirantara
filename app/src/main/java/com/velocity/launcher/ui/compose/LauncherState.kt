@@ -1,6 +1,7 @@
 package com.velocity.launcher.ui.compose
 
 import com.velocity.launcher.data.ShortcutRef
+import com.velocity.launcher.ui.compose.components.SettingsPage
 
 import android.content.pm.ShortcutInfo
 import androidx.compose.runtime.Immutable
@@ -84,8 +85,9 @@ data class LauncherState(
     val isGestureServiceEnabled: Boolean = false,
     val isWidgetPickerOpen: Boolean = false,
     val widgetPickerTargetApp: AppModel? = null,
-    val isHiddenAppsOpen: Boolean = false,
-    val isSettingsOpen: Boolean = false,
+    // The open settings page, or null when settings is closed. One value, so the hidden-apps page
+    // cannot be open without settings and back always has a page to return to.
+    val settingsPage: SettingsPage? = null,
     val customRadialPins: Map<String, List<String>> = emptyMap(),
 
     // Settings

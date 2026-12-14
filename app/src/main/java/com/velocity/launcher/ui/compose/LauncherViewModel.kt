@@ -35,6 +35,8 @@ import com.velocity.launcher.data.PendingWidgetAdd
 import com.velocity.launcher.data.ShortcutRef
 import com.velocity.launcher.data.PinnedShortcuts
 import com.velocity.launcher.data.WIDGET_ROW_HEIGHT_DP
+import com.velocity.launcher.ui.compose.components.SettingsPage
+import com.velocity.launcher.ui.compose.components.backTarget
 import com.velocity.launcher.ui.compose.components.defaultWidgetCells
 import com.velocity.launcher.ui.compose.components.widgetCellDpForScreen
 import com.velocity.launcher.ui.widget.CellRect
@@ -1166,22 +1168,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _state.update { it.copy(isWidgetPickerOpen = false, widgetPickerTargetApp = null) }
     }
 
-    // Hidden Apps Screen
-    fun openHiddenAppsScreen() {
-        _state.update { it.copy(isHiddenAppsOpen = true) }
-    }
-
-    fun closeHiddenAppsScreen() {
-        _state.update { it.copy(isHiddenAppsOpen = false) }
-    }
-
     // Settings Screen
     fun openSettingsScreen() {
-        _state.update { it.copy(isSettingsOpen = true) }
+        _state.update { it.copy(settingsPage = it.settingsPage ?: SettingsPage.MAIN_HUB) }
+    }
+
+    fun navigateSettings(page: SettingsPage) {
+        _state.update { it.copy(settingsPage = page) }
+    }
+
+    /** Back inside settings: to the parent page, closing settings from the hub. */
+    fun settingsBack() {
+        _state.update { it.copy(settingsPage = it.settingsPage?.backTarget()) }
     }
 
     fun closeSettingsScreen() {
-        _state.update { it.copy(isSettingsOpen = false) }
+        _state.update { it.copy(settingsPage = null) }
     }
 
     fun setScrollbarPosition(pos: ScrollbarPosition) {

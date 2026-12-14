@@ -5,6 +5,7 @@ import com.velocity.launcher.data.ScrollbarVerticalAlignment
 import com.velocity.launcher.data.ThemeMode
 import com.velocity.launcher.data.TopSpacingMode
 import com.velocity.launcher.ui.compose.components.SettingsPage
+import com.velocity.launcher.ui.compose.components.backTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -15,13 +16,36 @@ class NirantaraSettingsTest {
     @Test
     fun testSettingsPageEnum_containsAllExpectedPages() {
         val pages = SettingsPage.entries
-        assertEquals(6, pages.size)
+        assertEquals(7, pages.size)
         assertTrue(pages.contains(SettingsPage.MAIN_HUB))
         assertTrue(pages.contains(SettingsPage.LOOK_AND_FEEL))
         assertTrue(pages.contains(SettingsPage.REACHABILITY))
         assertTrue(pages.contains(SettingsPage.SCROLLBAR))
         assertTrue(pages.contains(SettingsPage.APPS_SEARCH))
         assertTrue(pages.contains(SettingsPage.SYSTEM))
+        assertTrue(pages.contains(SettingsPage.HIDDEN_APPS))
+    }
+
+    @Test
+    fun backFromHiddenAppsReturnsToTheAppsPageNotHome() {
+        // Hidden apps is opened from "Aplikasi & Pencarian"; back has to land there, then on the hub,
+        // and only then close settings.
+        assertEquals(SettingsPage.APPS_SEARCH, SettingsPage.HIDDEN_APPS.backTarget())
+        assertEquals(SettingsPage.MAIN_HUB, SettingsPage.APPS_SEARCH.backTarget())
+        assertEquals(null, SettingsPage.MAIN_HUB.backTarget())
+    }
+
+    @Test
+    fun backFromEveryPageClosesSettingsWithinADepthOfThree() {
+        SettingsPage.entries.forEach { start ->
+            var page: SettingsPage? = start
+            var steps = 0
+            while (page != null) {
+                page = page.backTarget()
+                steps++
+                assertTrue("$start does not reach the hub", steps <= 3)
+            }
+        }
     }
 
     @Test

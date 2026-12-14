@@ -99,7 +99,7 @@ import com.velocity.launcher.ui.compose.components.AppListItem
 import com.velocity.launcher.ui.compose.components.AppOptionsBottomSheet
 import com.velocity.launcher.ui.compose.components.AppShortcutsPopup
 import com.velocity.launcher.ui.compose.components.PinnedShortcutRow
-import com.velocity.launcher.ui.compose.components.HiddenAppsScreen
+import com.velocity.launcher.ui.compose.components.SettingsPage
 import com.velocity.launcher.ui.compose.components.NirantaraHeader
 import com.velocity.launcher.ui.compose.components.NirantaraSearchSheet
 import com.velocity.launcher.ui.compose.components.NirantaraSettingsScreen
@@ -194,8 +194,7 @@ fun LauncherScreen(
     // Anything modal hides the list anyway, so there is nothing to gain by pausing widgets behind
     // it - and a sheet that is animating in is exactly when a hidden row would be noticed.
     val blockingUi = state.isSearchOpen ||
-        state.isSettingsOpen ||
-        state.isHiddenAppsOpen ||
+        state.settingsPage != null ||
         state.isWidgetPickerOpen ||
         state.activeBottomSheetApp != null ||
         state.activePopupApp != null ||
@@ -1006,20 +1005,6 @@ fun LauncherScreen(
             )
         }
 
-        // 7. Hidden Apps Management Screen
-        AnimatedVisibility(
-            visible = state.isHiddenAppsOpen,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
-            HiddenAppsScreen(
-                hiddenApps = state.hiddenApps,
-                getIconBitmap = viewModel::getIconBitmap,
-                onUnhideApp = viewModel::unhideApp,
-                onClose = viewModel::closeHiddenAppsScreen
-            )
-        }
-
         if (showGestureServiceHint) {
             AlertDialog(
                 onDismissRequest = { showGestureServiceHint = false },
@@ -1043,8 +1028,11 @@ fun LauncherScreen(
         }
 
         // 8. Settings Screen
+        // The last page shown, so the closing fade still draws it after settingsPage became null.
+        val shownSettingsPage = remember { mutableStateOf(SettingsPage.MAIN_HUB) }
+        state.settingsPage?.let { shownSettingsPage.value = it }
         AnimatedVisibility(
-            visible = state.isSettingsOpen,
+            visible = state.settingsPage != null,
             enter = fadeIn(),
             exit = fadeOut()
         ) {
@@ -1082,10 +1070,7 @@ fun LauncherScreen(
                 onOpenAccessibilitySettings = viewModel::openAccessibilitySettings,
                 onHapticFeedbackChange = viewModel::setHapticFeedbackEnabled,
                 onAllowWidgetResizeBelowMinChange = viewModel::setAllowWidgetResizeBelowMin,
-                onOpenHiddenApps = {
-                    viewModel.closeSettingsScreen()
-                    viewModel.openHiddenAppsScreen()
-                },
+                onOpenHiddenApps = { viewModel.navigateSettings(SettingsPage.HIDDEN_APPS) },
                 onClearSearchHistory = viewModel::clearSearchHistory,
                 onOpenNotificationAccessSettings = viewModel::openNotificationAccessSettings,
                 onAddTopWidgetClick = { viewModel.openWidgetPicker(null) },
@@ -1098,7 +1083,12 @@ fun LauncherScreen(
                 onSolidPresetChange = viewModel::setSolidPreset,
                 onSolidBackgroundColorChange = viewModel::setSolidBackgroundColor,
                 onSolidAccentColorChange = viewModel::setSolidAccentColor,
-                onClose = viewModel::closeSettingsScreen
+                currentPage = shownSettingsPage.value,
+                onNavigate = viewModel::navigateSettings,
+                onBack = viewModel::settingsBack,
+                hiddenApps = state.hiddenApps,
+                getIconBitmap = viewModel::getIconBitmap,
+                onUnhideApp = viewModel::unhideApp
             )
         }
 

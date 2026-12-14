@@ -87,6 +87,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import com.velocity.launcher.data.AppModel
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -116,7 +117,18 @@ enum class SettingsPage {
     REACHABILITY,
     SCROLLBAR,
     APPS_SEARCH,
-    SYSTEM
+    SYSTEM,
+    HIDDEN_APPS
+}
+
+/** How many backs lead from this page to the hub; orders the slide direction between pages. */
+private fun SettingsPage.depth(): Int = generateSequence(backTarget()) { it.backTarget() }.count()
+
+/** The page back leads to from this one, or null when back closes settings. */
+fun SettingsPage.backTarget(): SettingsPage? = when (this) {
+    SettingsPage.MAIN_HUB -> null
+    SettingsPage.HIDDEN_APPS -> SettingsPage.APPS_SEARCH
+    else -> SettingsPage.MAIN_HUB
 }
 
 // Curated Accent Palette for Quick Selection
@@ -202,19 +214,16 @@ fun NirantaraSettingsScreen(
     onSolidPresetChange: (SolidColorPreset) -> Unit = {},
     onSolidBackgroundColorChange: (Color) -> Unit = {},
     onSolidAccentColorChange: (Color) -> Unit = {},
-    onClose: () -> Unit,
+    currentPage: SettingsPage,
+    onNavigate: (SettingsPage) -> Unit,
+    onBack: () -> Unit,
+    hiddenApps: List<AppModel> = emptyList(),
+    getIconBitmap: (AppModel) -> ImageBitmap? = { null },
+    onUnhideApp: (AppModel) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var currentPage by remember { mutableStateOf(SettingsPage.MAIN_HUB) }
-
-    // Intercept Back Press: sub-page -> MAIN_HUB, MAIN_HUB -> onClose
-    BackHandler {
-        if (currentPage != SettingsPage.MAIN_HUB) {
-            currentPage = SettingsPage.MAIN_HUB
-        } else {
-            onClose()
-        }
-    }
+    // Back goes to the parent page (SettingsPage.backTarget), closing settings from the hub.
+    BackHandler(onBack = onBack)
 
     val configuration = LocalConfiguration.current
     val topReachabilitySpacer = (configuration.screenHeightDp.dp * 0.12f).coerceIn(60.dp, 120.dp)
@@ -226,7 +235,7 @@ fun NirantaraSettingsScreen(
         AnimatedContent(
             targetState = currentPage,
             transitionSpec = {
-                if (targetState == SettingsPage.MAIN_HUB) {
+                if (targetState.depth() < initialState.depth()) {
                     (slideInHorizontally(animationSpec = tween(280)) { width -> -width / 3 } + fadeIn(animationSpec = tween(280)))
                         .togetherWith(slideOutHorizontally(animationSpec = tween(280)) { width -> width } + fadeOut(animationSpec = tween(200)))
                 } else {
@@ -252,8 +261,9 @@ fun NirantaraSettingsScreen(
                         hiddenAppsCount = hiddenAppsCount,
                         topWidgetId = topWidgetId,
                         topReachabilitySpacer = topReachabilitySpacer,
-                        onNavigate = { targetPage -> currentPage = targetPage },
-                        onClose = onClose
+                        onNavigate = onNavigate,
+                        // On the hub, back closes settings.
+                        onClose = onBack
                     )
                 }
                 SettingsPage.LOOK_AND_FEEL -> {
@@ -301,7 +311,7 @@ fun NirantaraSettingsScreen(
                         onSolidPresetChange = onSolidPresetChange,
                         onSolidBackgroundColorChange = onSolidBackgroundColorChange,
                         onSolidAccentColorChange = onSolidAccentColorChange,
-                        onBack = { currentPage = SettingsPage.MAIN_HUB }
+                        onBack = onBack
                     )
                 }
                 SettingsPage.REACHABILITY -> {
@@ -315,7 +325,7 @@ fun NirantaraSettingsScreen(
                         onGestureSwipeDownChange = onGestureSwipeDownChange,
                         onGestureDoubleTapLockChange = onGestureDoubleTapLockChange,
                         onOpenAccessibilitySettings = onOpenAccessibilitySettings,
-                        onBack = { currentPage = SettingsPage.MAIN_HUB }
+                        onBack = onBack
                     )
                 }
                 SettingsPage.SCROLLBAR -> {
@@ -327,7 +337,7 @@ fun NirantaraSettingsScreen(
                         onScrollbarPositionChange = onScrollbarPositionChange,
                         onScrollbarVerticalAlignmentChange = onScrollbarVerticalAlignmentChange,
                         onHapticFeedbackChange = onHapticFeedbackChange,
-                        onBack = { currentPage = SettingsPage.MAIN_HUB }
+                        onBack = onBack
                     )
                 }
                 SettingsPage.APPS_SEARCH -> {
@@ -343,13 +353,21 @@ fun NirantaraSettingsScreen(
                         onClearSearchHistory = onClearSearchHistory,
                         onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
                         onAllowWidgetResizeBelowMinChange = onAllowWidgetResizeBelowMinChange,
-                        onBack = { currentPage = SettingsPage.MAIN_HUB }
+                        onBack = onBack
                     )
                 }
                 SettingsPage.SYSTEM -> {
                     SystemSubPage(
                         topReachabilitySpacer = topReachabilitySpacer,
-                        onBack = { currentPage = SettingsPage.MAIN_HUB }
+                        onBack = onBack
+                    )
+                }
+                SettingsPage.HIDDEN_APPS -> {
+                    HiddenAppsScreen(
+                        hiddenApps = hiddenApps,
+                        getIconBitmap = getIconBitmap,
+                        onUnhideApp = onUnhideApp,
+                        onClose = onBack
                     )
                 }
             }
