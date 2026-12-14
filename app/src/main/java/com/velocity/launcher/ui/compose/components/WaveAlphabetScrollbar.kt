@@ -77,7 +77,7 @@ import com.velocity.launcher.ui.theme.ArusTokens
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 
 private const val RAIL_FAVORITES_LETTER = "★"
 private const val RAIL_SEARCH_LETTER = "🔍"
@@ -779,41 +779,42 @@ private fun SingleSideWaveScrollbar(
                 position = targetDisplacementPx,
                 velocity = 0f
             )
-            var previousFrameNanos = 0L
-            var settledTouch = false
-            var settledDisplacement = false
-
-            snapshotFlow { touchY to targetDisplacementPx }
-                .collect { (targetTouchY, targetDisplacement) ->
-                    // A newly reported target invalidates the rest decision and the frame clock:
-                    // resuming from a long park must not be charged the elapsed wall time.
-                    settledTouch = false
-                    settledDisplacement = false
-                    previousFrameNanos = 0L
-                    while (isActive && !(settledTouch && settledDisplacement)) {
-                        val frameNanos = withFrameNanos { it }
-                        if (previousFrameNanos != 0L) {
-                            val dtSeconds = (frameNanos - previousFrameNanos) / 1_000_000_000f
-                            WavePhysicsEngine.stepCriticallyDampedSpring(
-                                state = springStateY,
-                                target = targetTouchY,
-                                dtSeconds = dtSeconds,
-                                angularFrequency = DRAG_SPRING_ANGULAR_FREQUENCY
-                            )
-                            WavePhysicsEngine.stepCriticallyDampedSpring(
-                                state = springStateDisp,
-                                target = targetDisplacement,
-                                dtSeconds = dtSeconds,
-                                angularFrequency = DISPLACEMENT_SPRING_ANGULAR_FREQUENCY
-                            )
-                            animatedTouchY.snapTo(springStateY.position)
-                            animatedDisplacementPx.snapTo(springStateDisp.position)
-                            settledTouch = springStateY.isAtRest(targetTouchY)
-                            settledDisplacement = springStateDisp.isAtRest(targetDisplacement)
-                        }
-                        previousFrameNanos = frameNanos
+            while (isActive) {
+                // Park until a target leaves the springs' rest basin. Only the wake-up goes through
+                // snapshotFlow: the frame loop below reads the targets itself, because a value
+                // captured per emission stays stale until the springs settle on it.
+                snapshotFlow { touchY to targetDisplacementPx }
+                    .first { (targetTouchY, targetDisplacement) ->
+                        !(springStateY.isAtRest(targetTouchY) && springStateDisp.isAtRest(targetDisplacement))
                     }
+                // Restart the frame clock: resuming from a long park must not be charged the
+                // elapsed wall time.
+                var previousFrameNanos = 0L
+                while (isActive) {
+                    val frameNanos = withFrameNanos { it }
+                    if (previousFrameNanos != 0L) {
+                        val dtSeconds = (frameNanos - previousFrameNanos) / 1_000_000_000f
+                        val targetTouchY = touchY
+                        val targetDisplacement = targetDisplacementPx
+                        WavePhysicsEngine.stepCriticallyDampedSpring(
+                            state = springStateY,
+                            target = targetTouchY,
+                            dtSeconds = dtSeconds,
+                            angularFrequency = DRAG_SPRING_ANGULAR_FREQUENCY
+                        )
+                        WavePhysicsEngine.stepCriticallyDampedSpring(
+                            state = springStateDisp,
+                            target = targetDisplacement,
+                            dtSeconds = dtSeconds,
+                            angularFrequency = DISPLACEMENT_SPRING_ANGULAR_FREQUENCY
+                        )
+                        animatedTouchY.snapTo(springStateY.position)
+                        animatedDisplacementPx.snapTo(springStateDisp.position)
+                        if (springStateY.isAtRest(targetTouchY) && springStateDisp.isAtRest(targetDisplacement)) break
+                    }
+                    previousFrameNanos = frameNanos
                 }
+            }
         }
 
         LaunchedEffect(focusedIndex, isDragging, itemHeightPx) {
