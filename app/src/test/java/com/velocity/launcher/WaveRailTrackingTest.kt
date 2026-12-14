@@ -103,6 +103,35 @@ class WaveRailTrackingTest {
         )
     }
 
+    @Test
+    fun withAnimationsOffTheRailDoesNotBendSideways() {
+        // docs/design Gerak: animator duration scale 0x drops the horizontal wave.
+        android.provider.Settings.Global.putFloat(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+            0f
+        )
+        setRail()
+        composeRule.mainClock.autoAdvance = false
+        val density = composeRule.density.density
+        composeRule.onNodeWithTag(RAIL_TAG).performTouchInput {
+            down(Offset(width - 40f * density, (891f - 24f - 18 * 22f + 9.5f * 22f) * density))
+        }
+        repeat(10) {
+            composeRule.onNodeWithTag(RAIL_TAG).performTouchInput { moveBy(Offset(0f, 0.01f)) }
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        val startBubbleX = bubbleBounds().center.x
+        repeat(20) {
+            composeRule.onNodeWithTag(RAIL_TAG).performTouchInput { moveBy(Offset(-4f, 0f)) }
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        val travel = abs(bubbleBounds().center.x - startBubbleX)
+        composeRule.onNodeWithTag(RAIL_TAG).performTouchInput { up() }
+
+        assertTrue("bubble moved ${travel}px sideways with animations off", travel < 1f)
+    }
+
     private fun bubbleBounds() =
         composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNode().boundsInRoot
 

@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.ui.theme.rememberAnimationsOff
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.Role
@@ -781,6 +782,11 @@ private fun SingleSideWaveScrollbar(
         var targetDisplacementPx by remember { mutableFloatStateOf(defaultDisplacementPx) }
         val animatedDisplacementPx = remember { Animatable(defaultDisplacementPx) }
         val animatedTouchY = remember { Animatable(0f) }
+        // docs/design Gerak: with system animations off the rail does not bend sideways, and the
+        // crest jumps to the finger instead of springing after it.
+        val animationsOff = rememberAnimationsOff()
+        val currentAnimationsOff by rememberUpdatedState(animationsOff)
+        val waveReachPx: () -> Float = { if (animationsOff) 0f else animatedDisplacementPx.value }
 
         // The loop steps both springs only while they are outside their rest basin. It parks as soon as
         // both settle and is woken by the pointer handler moving either target, so holding the rail
@@ -829,6 +835,12 @@ private fun SingleSideWaveScrollbar(
                         val dtSeconds = (frameNanos - previousFrameNanos) / 1_000_000_000f
                         val targetTouchY = touchY
                         val targetDisplacement = targetDisplacementPx
+                        if (currentAnimationsOff) {
+                            springStateY.position = targetTouchY
+                            springStateY.velocity = 0f
+                            springStateDisp.position = targetDisplacement
+                            springStateDisp.velocity = 0f
+                        }
                         WavePhysicsEngine.stepCriticallyDampedSpring(
                             state = springStateY,
                             target = targetTouchY,
@@ -943,7 +955,7 @@ private fun SingleSideWaveScrollbar(
                         animatedTouchY = animatedTouchY.value,
                         waveProgress = waveProgress,
                         sigmaPx = currentItemHeightPx * WAVE_SIGMA_ITEMS,
-                        maxDisplacementPx = animatedDisplacementPx.value,
+                        maxDisplacementPx = waveReachPx(),
                         isRightSide = isRightSide,
                         isCompact = isCompact,
                         isAnchor = layoutCache.isAnchor,
@@ -1202,7 +1214,7 @@ private fun SingleSideWaveScrollbar(
                                     sigma = letterItemHeightPx * WAVE_SIGMA_ITEMS,
                                     waveProgress = waveProgress
                                 ),
-                                maxDisplacementPx = animatedDisplacementPx.value,
+                                maxDisplacementPx = waveReachPx(),
                                 isRightSide = isRightSide
                             )
                             val curBubbleX = WavePhysicsEngine.calculateBubbleX(
