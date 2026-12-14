@@ -322,6 +322,22 @@ object WavePhysicsEngine {
         return best
     }
 
+    /**
+     * The rail action (search, settings) a released gesture runs, or null. [startIndex] is where the
+     * finger came down, [releaseIndex] where it lifted. Actions run only for a tap - down and up on
+     * the same action - because they sit at the rail's end, where a drag towards Y or # overshoots.
+     */
+    fun resolveReleasedAction(
+        alphabet: List<String>,
+        startIndex: Int,
+        releaseIndex: Int,
+        releasedNormally: Boolean
+    ): String? {
+        if (!releasedNormally || releaseIndex !in alphabet.indices || startIndex != releaseIndex) return null
+        val released = alphabet[releaseIndex]
+        return released.takeIf { it in ACTION_LETTERS }
+    }
+
     fun calculateDisplacement(waveFactor: Float, maxDisplacementPx: Float, isRightSide: Boolean): Float {
         val sign = if (isRightSide) -1f else 1f
         return sign * maxDisplacementPx * waveFactor
@@ -1024,6 +1040,7 @@ private fun SingleSideWaveScrollbar(
                                     )
                                 }
                                 val initialIdx = selectIndex(relativeTouchY, -1)
+                                val gestureStartIdx = initialIdx
 
                                 activeIndex = initialIdx
                                 val initialLetter = alphabet[initialIdx]
@@ -1074,10 +1091,14 @@ private fun SingleSideWaveScrollbar(
                                     }
                                 } finally {
                                     if (activeIndex in alphabet.indices) {
-                                        val releasedLetter = alphabet[activeIndex]
-                                        lastActiveLetter = releasedLetter
-                                        if (pointerReleasedNormally && releasedLetter in ACTION_LETTERS) {
-                                            currentOnLetterSelected(releasedLetter)
+                                        lastActiveLetter = alphabet[activeIndex]
+                                        WavePhysicsEngine.resolveReleasedAction(
+                                            alphabet = alphabet,
+                                            startIndex = gestureStartIdx,
+                                            releaseIndex = activeIndex,
+                                            releasedNormally = pointerReleasedNormally
+                                        )?.let { action ->
+                                            currentOnLetterSelected(action)
                                         }
                                     }
                                     isDragging = false

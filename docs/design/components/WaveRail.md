@@ -16,7 +16,7 @@ Rail huruf di tepi layar untuk melompat ke bagian daftar app dengan satu jempol.
 - **Pemilihan:** huruf aktif = huruf yang selnya berada di bawah jari. Huruf baru menggantikan yang lama hanya setelah jari melewati batas sel sejauh 0,15 h.
 - **Haptic:** satu tick setiap huruf aktif berganti.
 - **Garis fokus:** daftar di-scroll sampai header bagian aktif berada setinggi jari, dibatasi 35%–75% tinggi layar (zona jempol satu tangan). Jangan menaruhnya di atas layar.
-- **Aksi:** huruf memilih saat disentuh. Aksi (cari, pengaturan) dijalankan saat jari dilepas di atasnya.
+- **Aksi:** huruf memilih saat disentuh. Aksi (cari, pengaturan) hanya dijalankan untuk ketukan: jari turun dan dilepas di aksi yang sama. Geseran dari huruf yang kebablasan ke aksi tidak menjalankan apa pun.
 - **Gerak:** posisi puncak mengikuti jari dengan `spring-snap`. Muncul dan hilangnya gelombang memakai `spring-glide`. Dengan reduced motion, gelombang horizontal dimatikan.
 
 **Jangan**
