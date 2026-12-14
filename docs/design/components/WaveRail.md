@@ -10,15 +10,15 @@ Rail huruf di tepi layar untuk melompat ke bagian daftar app dengan satu jempol.
 - Bubble berukuran 56dp: `surface-raised` dengan `shadow-lift`, berisi huruf bergaya `rail-crest` berwarna `ink`, posisinya `space-3` di luar puncak.
 
 **Perilaku** (wajib, dan diverifikasi oleh property test):
-- **Bentuk gelombang:** pergeseran horizontal `−maxDx · w(u)`, dengan `w(u) = (1 − u²)²` untuk |u| < 1 dan `u = (posisi huruf − jari) / R`, R = 3,5 tinggi huruf.
-- **Efek lensa vertikal:** `spread · h · g(u)`, dengan `g(u) = 1,5 · u · (1 − u²)²`. Fungsi ini ganjil dan bernilai 0 tepat di jari, jadi tidak ada lompatan. Turunan posisi tergambar terhadap indeks ≥ 1 − 1,2/3,5 > 0, jadi urutan huruf tidak pernah tertukar.
-- **Pemilihan:** huruf aktif = huruf dengan posisi *tergambar* terdekat ke jari. Huruf baru menggantikan yang lama hanya jika lebih dekat 0,15 h.
+- **Bentuk gelombang:** seluruh rail melengkung jadi satu busur di sekitar jari. Pergeseran horizontal `−maxDx · w(u)`, dengan `w(u) = exp(−u²/2)` dan `u = (posisi huruf − jari) / σ`, σ = 7,6 tinggi huruf. Tidak ada huruf yang tertinggal menempel di tepi; huruf yang jauh hanya melengkung kembali mendekati tepi.
+- **Tanpa geser vertikal:** huruf tetap di selnya, jadi urutan tidak mungkin tertukar dan jaraknya tetap rata.
+- **Pemilihan:** huruf aktif = huruf yang selnya berada di bawah jari. Huruf baru menggantikan yang lama hanya setelah jari melewati batas sel sejauh 0,15 h.
 - **Haptic:** satu tick setiap huruf aktif berganti.
 - **Garis fokus:** daftar di-scroll sampai header bagian aktif berada setinggi jari, dibatasi 35%–75% tinggi layar (zona jempol satu tangan). Jangan menaruhnya di atas layar.
 - **Aksi:** huruf memilih saat disentuh. Aksi (cari, pengaturan) dijalankan saat jari dilepas di atasnya.
 - **Gerak:** posisi puncak mengikuti jari dengan `spring-snap`. Muncul dan hilangnya gelombang memakai `spring-glide`. Dengan reduced motion, gelombang horizontal dimatikan.
 
 **Jangan**
-- Memakai fungsi tanda `sign(Δy)` untuk pergeseran vertikal, karena menghasilkan lompatan 2 × spread di tengah huruf.
-- Melakukan hit-test di sel yang belum digeser.
+- Membatasi gelombang ke radius kecil (punuk lokal): sisa rail jadi diam menempel di tepi dan bentuknya terbaca sebagai "U terbalik", bukan satu busur.
+- Menggeser huruf secara vertikal (efek lensa): jarak antarhuruf jadi tidak rata.
 - Menaruh emoji sebagai item rail.

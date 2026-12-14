@@ -1,5 +1,6 @@
 package com.velocity.launcher
 
+import com.velocity.launcher.ui.compose.components.WAVE_SIGMA_ITEMS
 import com.velocity.launcher.ui.compose.components.WavePhysicsEngine
 import com.velocity.launcher.ui.compose.components.WaveRenderBuffer
 import io.kotest.property.Arb
@@ -14,20 +15,15 @@ import org.junit.Test
 import kotlin.math.abs
 
 /**
- * Wave rail invariants that the current rail violates (red until Fase 2 replaces the falloff,
- * see spec/wave). Same setup as [WaveRailPropertiesTest].
- *
- * Wave rail invariants from docs/design/components/WaveRail.md, checked against the rail's pure
- * maths with the values the screen uses (18 rail items of 22px, radius 3.5 items, lens spread 1 item).
- * The proofs for the target falloff live in the .smt2 files under spec/wave; these properties tie
- * the code to them.
+ * Wave rail shape invariants from docs/design/components/WaveRail.md (continuity and the whole-rail
+ * arc), checked against the rail's pure maths. Same setup as [WaveRailPropertiesTest].
  */
 class WaveRailTargetPropertiesTest {
 
     private val count = 18
     private val itemH = 22f
     private val railH = count * itemH
-    private val radius = 3.5f * itemH
+    private val sigma = WAVE_SIGMA_ITEMS * itemH
     private val maxDx = 72f
     private val config = PropTestConfig(seed = 20261213L)
 
@@ -36,8 +32,6 @@ class WaveRailTargetPropertiesTest {
         previousIndex = previous,
         itemCount = count,
         itemHeight = itemH,
-        radius = radius,
-        spreadPx = itemH,
         hysteresisPx = 0.15f * itemH
     )
 
@@ -49,7 +43,7 @@ class WaveRailTargetPropertiesTest {
             itemHeightPx = itemH,
             animatedTouchY = touchY,
             waveProgress = 1f,
-            radiusPx = radius,
+            sigmaPx = sigma,
             maxDisplacementPx = maxDx,
             isRightSide = true,
             isCompact = false,
@@ -61,7 +55,7 @@ class WaveRailTargetPropertiesTest {
     private fun displacements(touchY: Float): FloatArray {
         val buffer = WaveRenderBuffer(count)
         WavePhysicsEngine.computeTransforms(
-            buffer, count, itemH, touchY, 1f, radius, maxDx, true, false, BooleanArray(count)
+            buffer, count, itemH, touchY, 1f, sigma, maxDx, true, false, BooleanArray(count)
         )
         return buffer.displacements.copyOf()
     }
@@ -82,15 +76,24 @@ class WaveRailTargetPropertiesTest {
         }
     }
 
-    /** Rule 2: letters farther than R = 3.5 items from the finger do not move. */
+    /**
+     * Rule 2: the whole rail bends. Every letter leaves the edge, and a letter farther from the
+     * finger is never pushed out further than a nearer one, so the column reads as one arc.
+     */
     @Test
-    fun onlyLettersNearTheFingerAreDisplaced() = runBlocking<Unit> {
+    fun everyLetterBendsLessTheFartherItIs() = runBlocking<Unit> {
         checkAll(config, Arb.double(0.0, railH.toDouble())) { y ->
             val dx = displacements(y.toFloat())
+            val distance = FloatArray(count) { abs((it + 0.5f) * itemH - y.toFloat()) }
             for (j in 0 until count) {
-                val distanceInItems = abs((j + 0.5f) * itemH - y.toFloat()) / itemH
-                if (distanceInItems >= 3.5f) {
-                    assertEquals("letter $j is $distanceInItems items away", 0f, dx[j], 0.5f)
+                assertTrue("letter $j stayed at the edge with the finger at $y", abs(dx[j]) > 1f)
+                for (k in 0 until count) {
+                    if (distance[j] < distance[k]) {
+                        assertTrue(
+                            "letter $k (farther) is out ${abs(dx[k])}px, letter $j only ${abs(dx[j])}px",
+                            abs(dx[j]) >= abs(dx[k])
+                        )
+                    }
                 }
             }
         }

@@ -1,5 +1,11 @@
 # Wave rail: SMT proofs (z3)
 
+> **Historical.** The rail no longer uses the compact falloff or the vertical lens these files
+> prove things about: it now bends the whole column with a Gaussian `exp(−u²/2)` (σ = 7.6 items)
+> and moves letters only sideways, so order and selection hold by construction. The proofs are
+> kept as the record of why the lens was safe; the live invariants are the property tests in
+> `WaveRailPropertiesTest` and `WaveRailTargetPropertiesTest`.
+
 Units: one letter cell is `h = 1`. `u = (letter centre − finger) / R`.
 
 | File | Claim | Expected |

@@ -127,35 +127,37 @@ class WaveAlphabetScrollbarTest {
 
     @Test
     fun testFalloff_atCenter_returnsOne() {
-        assertEquals(1.0f, WavePhysicsEngine.calculateFalloff(distance = 0f, radius = 77f), delta)
+        assertEquals(1.0f, WavePhysicsEngine.calculateFalloff(distance = 0f, sigma = 77f), delta)
     }
 
     @Test
-    fun testFalloff_atHalfRadius_returnsExpectedDecay() {
-        // (1 - 0.5^2)^2 = 0.5625
-        assertEquals(0.5625f, WavePhysicsEngine.calculateFalloff(distance = 38.5f, radius = 77f), delta)
+    fun testFalloff_atOneSigma_returnsExpectedDecay() {
+        // exp(-1/2)
+        assertEquals(0.60653f, WavePhysicsEngine.calculateFalloff(distance = 77f, sigma = 77f), delta)
     }
 
     @Test
-    fun testFalloff_fromTheRadiusOn_isExactlyZero() {
-        assertEquals(0f, WavePhysicsEngine.calculateFalloff(distance = 77f, radius = 77f), 0f)
-        assertEquals(0f, WavePhysicsEngine.calculateFalloff(distance = 500f, radius = 77f), 0f)
+    fun testFalloff_farLetters_stillBendButLess() {
+        // A letter 18 items away on a 7.6-item sigma still moves: the rail is one long arc.
+        val far = WavePhysicsEngine.calculateFalloff(distance = 18f, sigma = 7.6f)
+        assertTrue("far letter falloff $far", far > 0.05f)
+        assertTrue(far < WavePhysicsEngine.calculateFalloff(distance = 10f, sigma = 7.6f))
     }
 
     @Test
-    fun testFalloff_invalidRadius_returnsZero() {
-        assertEquals(0f, WavePhysicsEngine.calculateFalloff(distance = 10f, radius = 0f), delta)
-        assertEquals(0f, WavePhysicsEngine.calculateFalloff(distance = 10f, radius = -10f), delta)
+    fun testFalloff_invalidSigma_returnsZero() {
+        assertEquals(0f, WavePhysicsEngine.calculateFalloff(distance = 10f, sigma = 0f), delta)
+        assertEquals(0f, WavePhysicsEngine.calculateFalloff(distance = 10f, sigma = -10f), delta)
     }
 
     @Test
     fun testWaveFactor_scaledByWaveProgress() {
         val distance = 0f
-        val radius = 77f
+        val sigma = 77f
 
-        val waveFactorZeroProgress = WavePhysicsEngine.calculateWaveFactor(distance, radius, waveProgress = 0f)
-        val waveFactorHalfProgress = WavePhysicsEngine.calculateWaveFactor(distance, radius, waveProgress = 0.5f)
-        val waveFactorFullProgress = WavePhysicsEngine.calculateWaveFactor(distance, radius, waveProgress = 1.0f)
+        val waveFactorZeroProgress = WavePhysicsEngine.calculateWaveFactor(distance, sigma, waveProgress = 0f)
+        val waveFactorHalfProgress = WavePhysicsEngine.calculateWaveFactor(distance, sigma, waveProgress = 0.5f)
+        val waveFactorFullProgress = WavePhysicsEngine.calculateWaveFactor(distance, sigma, waveProgress = 1.0f)
 
         assertEquals(0.0f, waveFactorZeroProgress, delta)
         assertEquals(0.5f, waveFactorHalfProgress, delta)
@@ -352,7 +354,7 @@ class WaveAlphabetScrollbarTest {
         val itemHeightPx = 20f
         val animatedTouchY = 10f // Centered on index 0
         val waveProgress = 1.0f
-        val radiusPx = 40f
+        val sigmaPx = 40f
         val maxDisplacementPx = 30f
 
         WavePhysicsEngine.computeTransforms(
@@ -361,7 +363,7 @@ class WaveAlphabetScrollbarTest {
             itemHeightPx = itemHeightPx,
             animatedTouchY = animatedTouchY,
             waveProgress = waveProgress,
-            radiusPx = radiusPx,
+            sigmaPx = sigmaPx,
             maxDisplacementPx = maxDisplacementPx,
             isRightSide = true,
             isCompact = true,
@@ -376,14 +378,12 @@ class WaveAlphabetScrollbarTest {
         assertTrue(buffer.isActive[0])
         assertFalse(buffer.isDot[0]) // Active is never dot
 
-        // Centroids for remaining items: the lens pushes items away from touchY
-        val expectedSpread1 = WavePhysicsEngine.calculateLensOffset(20f, radiusPx, itemHeightPx, waveProgress)
-        assertEquals(30f + expectedSpread1, buffer.centroids[1], delta)
-        assertTrue("Neighboring item should be repelled downwards away from touched index 0", buffer.centroids[1] > 30f)
+        // Letters only move sideways: every centroid stays in its own cell
+        assertEquals(30f, buffer.centroids[1], delta)
         assertFalse("waveFactor alone should not activate inactive items", buffer.isActive[1])
 
-        // Far index 4 (dist = 80px, twice the radius): outside the wave, not displaced at all
-        assertEquals(0f, buffer.displacements[4], 0f)
+        // Far index 4 (dist = 80px, two sigmas): still bent, by exp(-2) of the crest
+        assertEquals(-30f * kotlin.math.exp(-2f), buffer.displacements[4], delta)
         assertFalse(buffer.isDot[4]) // Anchor is never dot
         assertFalse(buffer.isActive[4])
     }
@@ -535,7 +535,7 @@ class WaveAlphabetScrollbarTest {
             itemHeightPx = 20f,
             animatedTouchY = 0f,
             waveProgress = 0f,
-            radiusPx = 40f,
+            sigmaPx = 40f,
             maxDisplacementPx = 30f,
             isRightSide = true,
             isCompact = false,
@@ -572,7 +572,7 @@ class WaveAlphabetScrollbarTest {
             itemHeightPx = 20f,
             animatedTouchY = 30f, // Touched on index 1 ("A")
             waveProgress = 1.0f,
-            radiusPx = 40f,
+            sigmaPx = 40f,
             maxDisplacementPx = 30f,
             isRightSide = true,
             isCompact = false,
@@ -891,24 +891,6 @@ class WaveAlphabetScrollbarTest {
     }
 
     @Test
-    fun testLensOffset_repelsAwayFromTouchAndVanishesAtFingerAndRadius() {
-        val radius = 80f
-        val spread = 20f
-
-        assertTrue("item below the finger moves down", WavePhysicsEngine.calculateLensOffset(25f, radius, spread, 1f) > 0f)
-        assertTrue("item above the finger moves up", WavePhysicsEngine.calculateLensOffset(-25f, radius, spread, 1f) < 0f)
-        assertEquals(0f, WavePhysicsEngine.calculateLensOffset(0f, radius, spread, 1f), 0f)
-        assertEquals(0f, WavePhysicsEngine.calculateLensOffset(radius, radius, spread, 1f), 0f)
-        assertEquals(0f, WavePhysicsEngine.calculateLensOffset(25f, radius, spread, 0f), 0f)
-        // Odd function: symmetric around the finger, so crossing a letter centre does not jump.
-        assertEquals(
-            -WavePhysicsEngine.calculateLensOffset(0.01f, radius, spread, 1f),
-            WavePhysicsEngine.calculateLensOffset(-0.01f, radius, spread, 1f),
-            1e-6f
-        )
-    }
-
-    @Test
     fun testCalculateBubbleX_followsWaveCrestDynamically() {
         val bubbleSizePx = 34f
         val bubbleGapPx = 12f
@@ -974,7 +956,7 @@ class WaveAlphabetScrollbarTest {
             itemHeightPx = 20f,
             animatedTouchY = 10f, // Center of index 0
             waveProgress = 1.0f,
-            radiusPx = 40f,
+            sigmaPx = 40f,
             maxDisplacementPx = 30f,
             isRightSide = true,
             isCompact = false,
@@ -1002,7 +984,7 @@ class WaveAlphabetScrollbarTest {
                 itemHeightPx = 20f,
                 animatedTouchY = touchY,
                 waveProgress = 1.0f,
-                radiusPx = 40f,
+                sigmaPx = 40f,
                 maxDisplacementPx = 50f,
                 isRightSide = true,
                 isCompact = false,

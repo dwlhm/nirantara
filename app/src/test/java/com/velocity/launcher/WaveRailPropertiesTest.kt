@@ -1,5 +1,6 @@
 package com.velocity.launcher
 
+import com.velocity.launcher.ui.compose.components.WAVE_SIGMA_ITEMS
 import com.velocity.launcher.ui.compose.components.WavePhysicsEngine
 import com.velocity.launcher.ui.compose.components.WaveRenderBuffer
 import io.kotest.property.Arb
@@ -13,16 +14,16 @@ import kotlin.math.abs
 
 /**
  * Wave rail invariants from docs/design/components/WaveRail.md, checked against the rail's pure
- * maths with the values the screen uses (18 rail items of 22px, radius 3.5 items, lens spread 1 item).
- * The proofs for the target falloff live in the .smt2 files under spec/wave; these properties tie
- * the code to them.
+ * maths with the values the screen uses (18 rail items of 22px, sigma WAVE_SIGMA_ITEMS).
+ * Letters only move sideways now, so order and selection hold by construction; these properties
+ * keep it that way.
  */
 class WaveRailPropertiesTest {
 
     private val count = 18
     private val itemH = 22f
     private val railH = count * itemH
-    private val radius = 3.5f * itemH
+    private val sigma = WAVE_SIGMA_ITEMS * itemH
     private val maxDx = 72f
     private val config = PropTestConfig(seed = 20261213L)
 
@@ -31,8 +32,6 @@ class WaveRailPropertiesTest {
         previousIndex = previous,
         itemCount = count,
         itemHeight = itemH,
-        radius = radius,
-        spreadPx = itemH,
         hysteresisPx = 0.15f * itemH
     )
 
@@ -44,7 +43,7 @@ class WaveRailPropertiesTest {
             itemHeightPx = itemH,
             animatedTouchY = touchY,
             waveProgress = 1f,
-            radiusPx = radius,
+            sigmaPx = sigma,
             maxDisplacementPx = maxDx,
             isRightSide = true,
             isCompact = false,
@@ -56,7 +55,7 @@ class WaveRailPropertiesTest {
     private fun displacements(touchY: Float): FloatArray {
         val buffer = WaveRenderBuffer(count)
         WavePhysicsEngine.computeTransforms(
-            buffer, count, itemH, touchY, 1f, radius, maxDx, true, false, BooleanArray(count)
+            buffer, count, itemH, touchY, 1f, sigma, maxDx, true, false, BooleanArray(count)
         )
         return buffer.displacements.copyOf()
     }

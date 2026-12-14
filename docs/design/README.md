@@ -86,9 +86,9 @@ Semua animasi memakai spring. Tiga tingkat:
 Ini tanda tangan Nirantara. Tujuh aturan:
 
 1. **Kontinu.** Pergeseran horizontal dan vertikal setiap huruf adalah fungsi kontinu dari posisi jari. Tidak boleh ada lompatan ketika jari melewati tengah sebuah huruf.
-2. **Lokal.** Gelombang hanya mengangkat huruf dalam radius `R` (sekitar 3,5 huruf) dari jari. Bentuknya `w(d) = (1 − (d/R)²)²` untuk |d| < R, dan 0 di luar radius. Huruf di luar radius diam di tempat.
-3. **Urutan terjaga.** Huruf tidak pernah saling menyalip atau menumpuk, berapa pun posisi jari.
-4. **Yang terlihat = yang terpilih.** Huruf aktif adalah huruf yang *tergambar* paling dekat dengan jari, bukan sel tak tergeser di bawahnya.
+2. **Satu busur.** Seluruh rail melengkung di sekitar jari dengan `w(d) = exp(−(d/σ)²/2)`, σ sekitar 7,6 huruf. Tidak ada huruf yang tertinggal menempel di tepi, dan huruf yang lebih jauh tidak pernah lebih menonjol daripada yang lebih dekat.
+3. **Urutan terjaga.** Huruf hanya bergeser ke samping, tidak pernah vertikal, jadi tidak pernah saling menyalip atau menumpuk.
+4. **Yang terlihat = yang terpilih.** Huruf aktif adalah huruf yang selnya di bawah jari; karena huruf tidak bergeser vertikal, itu juga huruf yang tergambar paling dekat.
 5. **Hysteresis.** Huruf aktif baru berganti setelah jari melewati batas tengah dua huruf sejauh 15% tinggi huruf. Jari yang bergetar di batas tidak memicu haptic berulang.
 6. **Satu haptic per pergantian huruf**, tidak lebih.
 7. **Aksi bukan huruf.** Favorit, cari dan pengaturan adalah tipe item tersendiri dengan ikon. Huruf memilih saat disentuh; aksi berjalan saat jari dilepas.
