@@ -784,29 +784,17 @@ fun LauncherScreen(
                     }
 
                     is LauncherListItem.NirantaraLabelItem -> {
-                        // Labelled like Favorit: the section's rail mark (a gear) and its name.
-                        Row(
+                        // Styled exactly like the section letters (docs/design AppRow).
+                        Text(
+                            text = "Nirantara",
+                            style = listTextStyle,
+                            color = ArusTokens.colors.arus,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp)
-                                .semantics(mergeDescendants = true) { heading() },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = null,
-                                tint = ArusTokens.colors.arus,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Nirantara",
-                                style = listTextStyle,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                                .padding(start = 24.dp, top = 12.dp, bottom = 4.dp)
+                                .semantics { heading() }
+                        )
                     }
 
                     is LauncherListItem.NirantaraRowItem -> {
