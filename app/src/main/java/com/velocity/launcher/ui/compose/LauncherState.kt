@@ -3,6 +3,7 @@ package com.velocity.launcher.ui.compose
 import com.velocity.launcher.data.ShortcutRef
 import com.velocity.launcher.data.WidgetPrefsSnapshot
 import com.velocity.launcher.ui.compose.components.SettingsPage
+import com.velocity.launcher.ui.theme.Legibility
 
 import android.content.pm.ShortcutInfo
 import androidx.compose.runtime.Immutable
@@ -33,6 +34,18 @@ sealed interface PendingUndo {
     /** The wallpaper file stays on disk until the undo is dismissed. */
     data class RemovedWallpaper(val path: String, val accent: Int?, override val token: Long) : PendingUndo
 }
+
+/** How text stays legible over this state's wallpaper (docs/design: 4.5:1 over the wallpaper). */
+fun LauncherState.legibility(systemDark: Boolean): Legibility.Resolved = Legibility.resolve(
+    tone = colorTone,
+    systemDark = systemDark,
+    wallpaper = pictureWallpaperColors.ifEmpty { systemWallpaperColors },
+    filter = wallpaperFilterColor,
+    filterAlpha = wallpaperFilterOpacity,
+    hasPicture = customWallpaperBitmap != null,
+    // The picture's colours are measured pixels; the system's are centroids.
+    centroids = pictureWallpaperColors.isEmpty()
+)
 
 @Immutable
 data class AppAlphabetSection(
@@ -107,6 +120,10 @@ data class LauncherState(
     // cannot be open without settings and back always has a page to return to.
     val settingsPage: SettingsPage? = null,
     val pendingUndo: PendingUndo? = null,
+    /** Darkest, middle and brightest colours of the in-app wallpaper picture; empty without one. */
+    val pictureWallpaperColors: List<Color> = emptyList(),
+    /** The system wallpaper's colours (WallpaperColors); empty when the system does not tell. */
+    val systemWallpaperColors: List<Color> = emptyList(),
     val customRadialPins: Map<String, List<String>> = emptyMap(),
 
     // Settings

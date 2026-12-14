@@ -77,7 +77,8 @@ fun isDarkUi(
     backgroundType: BackgroundType = BackgroundType.WALLPAPER,
     colorTone: ColorTone = ColorTone.ADAPTIVE,
     isSystemInDarkTheme: Boolean = false,
-    solidBackgroundColor: Int = 0xFF000000.toInt()
+    solidBackgroundColor: Int = 0xFF000000.toInt(),
+    adaptiveDarkText: Boolean = false
 ): Boolean {
     // On a solid background the scheme is built from that background (buildSolidColorScheme), so
     // it decides here too: icons drawn from the tone instead vanished on light colours.
@@ -86,7 +87,8 @@ fun isDarkUi(
         ColorTone.DARK -> true
         ColorTone.LIGHT -> false
         ColorTone.SYSTEM -> isSystemInDarkTheme
-        ColorTone.ADAPTIVE -> true
+        // Over the wallpaper Adaptive takes the text colour Legibility chose for it.
+        ColorTone.ADAPTIVE -> !adaptiveDarkText
     }
 }
 
@@ -192,12 +194,15 @@ private fun arusScheme(dark: Boolean, accent: Color?): ColorScheme {
     )
 }
 
-fun buildAdaptiveColorScheme(adaptiveAccentColor: Int?): ColorScheme {
-    // Drawn over the wallpaper: transparent ground, sheets on a slightly translucent surface.
-    val scheme = arusScheme(dark = true, accent = Color(adaptiveAccentColor ?: ARUS_ACCENT))
+fun buildAdaptiveColorScheme(adaptiveAccentColor: Int?, darkText: Boolean = false): ColorScheme {
+    // Drawn over the wallpaper: transparent ground, sheets on a slightly translucent surface. The
+    // transparent ground keeps its colour channels (black, or white for dark text) so that
+    // isDarkBackground, which reads only those, still picks the matching Arus tokens.
+    val scheme = arusScheme(dark = !darkText, accent = Color(adaptiveAccentColor ?: ARUS_ACCENT))
+    val ground = (if (darkText) Color.White else Color.Black).copy(alpha = 0f)
     return scheme.copy(
-        background = Color.Transparent,
-        surface = Color.Transparent,
+        background = ground,
+        surface = ground,
         surfaceVariant = scheme.surfaceVariant.copy(alpha = 0.92f)
     )
 }
@@ -235,6 +240,7 @@ fun NirantaraTheme(
     solidBackgroundColor: Int = 0xFF000000.toInt(),
     solidAccentColor: Int = ARUS_ACCENT,
     isSystemInDarkTheme: Boolean = isSystemInDarkTheme(),
+    adaptiveDarkText: Boolean = false,
     content: @Composable () -> Unit
 ) {
     // A fresh ColorScheme changes LocalColorScheme, which invalidates every consumer of
@@ -245,14 +251,15 @@ fun NirantaraTheme(
         adaptiveAccentColor,
         solidBackgroundColor,
         solidAccentColor,
-        isSystemInDarkTheme
+        isSystemInDarkTheme,
+        adaptiveDarkText
     ) {
         when (backgroundType) {
             // The background sets dark or light; settings offers no tone here, only the accent.
             BackgroundType.SOLID -> buildSolidColorScheme(solidBackgroundColor, adaptiveAccentColor ?: solidAccentColor)
             BackgroundType.WALLPAPER -> {
                 when (colorTone) {
-                    ColorTone.ADAPTIVE -> buildAdaptiveColorScheme(adaptiveAccentColor)
+                    ColorTone.ADAPTIVE -> buildAdaptiveColorScheme(adaptiveAccentColor, adaptiveDarkText)
                     ColorTone.DARK -> ArusDarkScheme
                     ColorTone.LIGHT -> ArusLightScheme
                     ColorTone.SYSTEM -> if (isSystemInDarkTheme) ArusDarkScheme else ArusLightScheme
@@ -261,12 +268,13 @@ fun NirantaraTheme(
         }
     }
 
-    val isDark = remember(backgroundType, colorTone, isSystemInDarkTheme, solidBackgroundColor) {
+    val isDark = remember(backgroundType, colorTone, isSystemInDarkTheme, solidBackgroundColor, adaptiveDarkText) {
         isDarkUi(
             backgroundType = backgroundType,
             colorTone = colorTone,
             isSystemInDarkTheme = isSystemInDarkTheme,
-            solidBackgroundColor = solidBackgroundColor
+            solidBackgroundColor = solidBackgroundColor,
+            adaptiveDarkText = adaptiveDarkText
         )
     }
 

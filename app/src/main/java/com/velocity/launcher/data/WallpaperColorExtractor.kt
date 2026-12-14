@@ -23,7 +23,9 @@ data class ExtractedColors(
     val darkVibrantColor: Int? = null,
     val lightMutedColor: Int? = null,
     val darkMutedColor: Int? = null,
-    val swatchColors: List<Int> = emptyList()
+    val swatchColors: List<Int> = emptyList(),
+    /** Pixels at the 1st, 50th and 99th luminance percentile: what text over the picture reads against. */
+    val luminanceExtremes: List<Int> = emptyList()
 ) {
     val primaryAccent: Int
         get() = vibrantColor
@@ -204,6 +206,20 @@ object WallpaperColorExtractor {
     /**
      * Extracts palette colors from a Bitmap using AndroidX Palette with Bitmap pixel sampling fallback.
      */
+    /** The darkest, middle and brightest pixels (1st, 50th, 99th luminance percentile) of [bitmap]. */
+    fun luminanceExtremes(bitmap: Bitmap): List<Int> {
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width <= 0 || height <= 0) return emptyList()
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        fun channel(v: Int): Double = (v / 255.0).let { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
+        fun luminance(p: Int): Double =
+            0.2126 * channel((p shr 16) and 0xFF) + 0.7152 * channel((p shr 8) and 0xFF) + 0.0722 * channel(p and 0xFF)
+        val sorted = pixels.sortedBy(::luminance)
+        return listOf(0.01, 0.5, 0.99).map { sorted[((sorted.size - 1) * it).toInt()] or 0xFF000000.toInt() }
+    }
+
     fun extractPalette(bitmap: Bitmap): ExtractedColors {
         return try {
             val palette = Palette.from(bitmap)
@@ -254,7 +270,8 @@ object WallpaperColorExtractor {
                 darkVibrantColor = darkVibrant,
                 lightMutedColor = lightMuted,
                 darkMutedColor = darkMuted,
-                swatchColors = finalSwatches
+                swatchColors = finalSwatches,
+                luminanceExtremes = luminanceExtremes(bitmap)
             )
         } catch (e: Exception) {
             e.printStackTrace()
@@ -264,7 +281,8 @@ object WallpaperColorExtractor {
             ExtractedColors(
                 dominantColor = colors.firstOrNull(),
                 vibrantColor = colors.firstOrNull(),
-                swatchColors = colors.take(8)
+                swatchColors = colors.take(8),
+                luminanceExtremes = luminanceExtremes(bitmap)
             )
         }
     }

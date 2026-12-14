@@ -1,5 +1,9 @@
 package com.velocity.launcher.ui.compose
 
+import android.os.Looper
+import android.os.Handler
+import android.os.Build
+import android.app.WallpaperManager
 import android.app.Application
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
@@ -152,7 +156,31 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _state.update { it.copy(badgeMutedApps = preferencesManager.badgeMutedApps) }
         initNotificationMonitoring()
         initPackageChangeMonitoring()
+        initSystemWallpaperColors()
         loadApps()
+    }
+
+    private var wallpaperColorsListener: Any? = null
+
+    /**
+     * The system wallpaper's colours, for keeping text legible over it (Legibility). WallpaperColors
+     * needs API 27 and no permission; below that, or when the wallpaper reports none, the list stays
+     * empty and the launcher assumes anything from black to white.
+     */
+    private fun initSystemWallpaperColors() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return
+        val manager = WallpaperManager.getInstance(getApplication())
+        fun publish(colors: android.app.WallpaperColors?) {
+            val list = listOfNotNull(colors?.primaryColor, colors?.secondaryColor, colors?.tertiaryColor)
+                .map { Color(it.toArgb()) }
+            _state.update { it.copy(systemWallpaperColors = list) }
+        }
+        runCatching { publish(manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)) }
+        val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
+            if (which and WallpaperManager.FLAG_SYSTEM != 0) publish(colors)
+        }
+        runCatching { manager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper())) }
+        wallpaperColorsListener = listener
     }
 
     /**
@@ -202,6 +230,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     override fun onCleared() {
         super.onCleared()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            (wallpaperColorsListener as? WallpaperManager.OnColorsChangedListener)?.let {
+                runCatching { WallpaperManager.getInstance(getApplication()).removeOnColorsChangedListener(it) }
+            }
+        }
         packageChangeReceiver?.let {
             try {
                 getApplication<Application>().unregisterReceiver(it)
@@ -286,6 +319,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         var wallpaperBitmap: ImageBitmap? = null
         var extractedColorsList: List<Color> = emptyList()
+        var pictureColors: List<Color> = emptyList()
         var adaptiveAccent: Color? = savedAdaptiveAccentInt?.let { Color(it) }
 
         val wallpaperFile = savedWallpaperPath?.let { File(it) }
@@ -303,6 +337,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     wallpaperPaletteCache = CachedWallpaperPalette(revision, it)
                 }
             extractedColorsList = extracted.swatchColors.map { Color(it) }
+            pictureColors = extracted.luminanceExtremes.map { Color(it) }
             if (adaptiveAccent == null) {
                 adaptiveAccent = Color(extracted.primaryAccent)
             }
@@ -420,6 +455,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 customWallpaperBitmap = wallpaperBitmap,
                 customWallpaperPath = if (wallpaperBitmap != null) savedWallpaperPath else null,
                 extractedPaletteColors = extractedColorsList,
+                pictureWallpaperColors = if (wallpaperBitmap != null) pictureColors else emptyList(),
                 wallpaperColors = extractedColorsList,
                 adaptiveAccentColor = adaptiveAccent,
                 solidColorPreset = solidPreset,
@@ -470,6 +506,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     customWallpaperBitmap = imageBitmap,
                     customWallpaperPath = file.absolutePath,
                     extractedPaletteColors = paletteColors,
+                    pictureWallpaperColors = extracted.luminanceExtremes.map { Color(it) },
                     wallpaperColors = paletteColors,
                     adaptiveAccentColor = accentColor
                 )
@@ -490,6 +527,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     customWallpaperBitmap = null,
                     customWallpaperPath = null,
                     extractedPaletteColors = emptyList(),
+                    pictureWallpaperColors = emptyList(),
                     wallpaperColors = emptyList(),
                     adaptiveAccentColor = null
                 )

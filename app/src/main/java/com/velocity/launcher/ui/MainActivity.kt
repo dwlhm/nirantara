@@ -1,5 +1,7 @@
 package com.velocity.launcher.ui
 
+import com.velocity.launcher.ui.compose.legibility
+import androidx.compose.foundation.isSystemInDarkTheme
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.content.Intent
@@ -42,7 +44,8 @@ private data class LauncherThemeState(
     val themeMode: ThemeMode,
     val adaptiveAccentColor: Int?,
     val solidBackgroundColor: Int,
-    val solidAccentColor: Int
+    val solidAccentColor: Int,
+    val adaptiveDarkText: Boolean
 )
 
 class MainActivity : ComponentActivity() {
@@ -99,7 +102,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val state by viewModel.state.collectAsState()
-            val themeState by remember {
+            val systemDark = isSystemInDarkTheme()
+            val themeState by remember(systemDark) {
                 derivedStateOf {
                     LauncherThemeState(
                         backgroundType = state.backgroundType,
@@ -107,7 +111,8 @@ class MainActivity : ComponentActivity() {
                         themeMode = state.themeMode,
                         adaptiveAccentColor = state.adaptiveAccentColor?.toArgb(),
                         solidBackgroundColor = state.solidBackgroundColor.toArgb(),
-                        solidAccentColor = state.solidAccentColor.toArgb()
+                        solidAccentColor = state.solidAccentColor.toArgb(),
+                        adaptiveDarkText = state.legibility(systemDark).darkText
                     )
                 }
             }
@@ -117,7 +122,8 @@ class MainActivity : ComponentActivity() {
                 themeMode = themeState.themeMode,
                 adaptiveAccentColor = themeState.adaptiveAccentColor,
                 solidBackgroundColor = themeState.solidBackgroundColor,
-                solidAccentColor = themeState.solidAccentColor
+                solidAccentColor = themeState.solidAccentColor,
+                adaptiveDarkText = themeState.adaptiveDarkText
             ) {
                 LauncherScreen(
                     viewModel = viewModel,

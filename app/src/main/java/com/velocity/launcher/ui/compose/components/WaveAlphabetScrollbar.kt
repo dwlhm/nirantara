@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.ui.theme.calculateLuminance
 import com.velocity.launcher.ui.theme.rememberAnimationsOff
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.onClick
@@ -216,7 +217,9 @@ class WaveAlphabetLayoutCache(
     val alphabet: List<String>,
     val baseFontSize: TextUnit = AppLabelFontSize,
     textMeasurer: TextMeasurer,
-    anchorLetters: Set<String> = DEFAULT_ANCHOR_LETTERS
+    anchorLetters: Set<String> = DEFAULT_ANCHOR_LETTERS,
+    /** Light letters get a dark shadow to lift them off the wallpaper; dark letters stay clean. */
+    val shadowed: Boolean = true
 ) {
     companion object {
         val NORMAL_FONT_WEIGHT = FontWeight.Medium
@@ -252,11 +255,11 @@ class WaveAlphabetLayoutCache(
         fontSize = baseFontSize,
         fontWeight = NORMAL_FONT_WEIGHT,
         textAlign = TextAlign.Center,
-        shadow = Shadow(
-            color = Color.Black.copy(alpha = 0.65f),
-            offset = Offset(0f, 2f),
-            blurRadius = 4f
-        )
+        shadow = if (shadowed) {
+            Shadow(color = Color.Black.copy(alpha = 0.65f), offset = Offset(0f, 2f), blurRadius = 4f)
+        } else {
+            null
+        }
     )
 
     private val letterLayouts: Array<TextLayoutResult> = Array(size) { i ->
@@ -881,12 +884,16 @@ private fun SingleSideWaveScrollbar(
         // One cache entry per rail glyph plus the compact dot: the default internal cache holds far fewer
         // slots than the back-to-back burst this cache measures, so it thrashed and reused nothing.
         val textMeasurer = rememberTextMeasurer(cacheSize = alphabet.size + 1)
-        val layoutCache = remember(alphabet, baseFontSize, textMeasurer) {
+        // docs/design: only light text over the wallpaper gets a shadow; a dark halo muddies dark
+        // letters (the same rule as shadowedTextStyle).
+        val lightGlyphs = calculateLuminance(ArusTokens.colors.ink) >= 0.5f
+        val layoutCache = remember(alphabet, baseFontSize, textMeasurer, lightGlyphs) {
             WaveAlphabetLayoutCache(
                 alphabet = alphabet,
                 baseFontSize = baseFontSize,
                 textMeasurer = textMeasurer,
-                anchorLetters = DEFAULT_ANCHOR_LETTERS
+                anchorLetters = DEFAULT_ANCHOR_LETTERS,
+                shadowed = lightGlyphs
             )
         }
 
@@ -994,8 +1001,8 @@ private fun SingleSideWaveScrollbar(
                             val iconSize = baseFontSize.toPx() * 1.15f * glyphScale
                             val topLeftX = letterCenterX - iconSize / 2f
                             val topLeftY = letterCenterY - iconSize / 2f
-                            // Shadow pass
-                            translate(left = topLeftX, top = topLeftY + 2f) {
+                            // Shadow pass, for light icons only (see lightGlyphs)
+                            if (layoutCache.shadowed) translate(left = topLeftX, top = topLeftY + 2f) {
                                 with(painter) {
                                     draw(
                                         size = Size(iconSize, iconSize),

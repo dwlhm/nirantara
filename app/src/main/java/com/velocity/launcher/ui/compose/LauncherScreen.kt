@@ -1,5 +1,8 @@
 package com.velocity.launcher.ui.compose
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
+import com.velocity.launcher.ui.theme.Legibility
 import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
@@ -139,12 +142,9 @@ private val APP_LIST_SCROLLBAR_GUTTER = 40.dp
 private val APP_LIST_TOP_PADDING = 8.dp
 private val APP_LIST_BOTTOM_PADDING = 16.dp
 
-// Scrim tints are fixed per color tone, so building them here keeps a Color allocation out of every
-// recomposition of the root.
-private val DarkToneScrim = Color.Black.copy(alpha = 0.45f)
-private val LightToneScrim = Color.White.copy(alpha = 0.60f)
-private val AdaptiveToneScrim = Color.Black.copy(alpha = 0.35f)
-private val AdaptiveToneScrimWithoutWallpaper = Color.Black.copy(alpha = 0.20f)
+// The mist behind a right-hand rail: the rail's width plus margin, faded in over 40dp.
+private val RAIL_MIST_WIDTH = 64.dp
+private val RAIL_MIST_FADE = 40.dp
 private val FavoriteStarTint = Color(0xFFFFD700).copy(alpha = 0.85f)
 
 @Composable
@@ -435,6 +435,9 @@ fun LauncherScreen(
     }
 
     val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val legibility = remember(state.colorTone, isSystemDark, state.pictureWallpaperColors, state.systemWallpaperColors, state.wallpaperFilterColor, state.wallpaperFilterOpacity, state.customWallpaperBitmap) {
+        state.legibility(isSystemDark)
+    }
     val wallpaper = state.customWallpaperBitmap
 
     Box(
@@ -475,44 +478,43 @@ fun LauncherScreen(
                         .fillMaxSize()
                         .background(state.wallpaperFilterColor.copy(alpha = state.wallpaperFilterOpacity))
                 )
-                when (state.colorTone) {
-                    ColorTone.DARK -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(DarkToneScrim)
-                        )
-                    }
-                    ColorTone.LIGHT -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(LightToneScrim)
-                        )
-                    }
-                    ColorTone.SYSTEM -> {
-                        val scrimColor = if (isSystemDark) DarkToneScrim else LightToneScrim
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(scrimColor)
-                        )
-                    }
-                    ColorTone.ADAPTIVE -> {
-                        if (wallpaper != null) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(AdaptiveToneScrim)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(AdaptiveToneScrimWithoutWallpaper)
-                            )
-                        }
-                    }
+                // Tone scrim, then a mist behind the text columns only, as strong as this
+                // wallpaper needs for 4.5:1 and absent over a dark one (Legibility).
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(legibility.scrim.copy(alpha = legibility.scrimAlpha))
+                )
+                if (legibility.mistAlpha > 0f) {
+                    val mist = Legibility.mistColor(legibility.darkText).copy(alpha = legibility.mistAlpha)
+                    val railRight = state.scrollbarPosition != ScrollbarPosition.LEFT
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawBehind {
+                                // Icons, section letters and labels: full under the text, fading out
+                                // across the middle so the wallpaper stays in view.
+                                drawRect(
+                                    Brush.horizontalGradient(
+                                        0f to mist, 0.45f to mist, 0.8f to Color.Transparent,
+                                        endX = size.width
+                                    )
+                                )
+                                if (railRight) {
+                                    val railStart = size.width - RAIL_MIST_WIDTH.toPx()
+                                    val fade = RAIL_MIST_FADE.toPx()
+                                    drawRect(
+                                        Brush.horizontalGradient(
+                                            0f to Color.Transparent, 1f to mist,
+                                            startX = railStart - fade, endX = railStart
+                                        ),
+                                        topLeft = Offset(railStart - fade, 0f),
+                                        size = Size(fade, size.height)
+                                    )
+                                    drawRect(mist, topLeft = Offset(railStart, 0f), size = Size(size.width - railStart, size.height))
+                                }
+                            }
+                    )
                 }
             }
         }
