@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.data.Suggestions
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -129,7 +130,7 @@ fun NirantaraSearchSheet(
     query: String,
     results: List<AppModel>,
     recentSearches: List<String>,
-    frequentlyUsedApps: List<AppModel>,
+    suggestions: Suggestions,
     getIconBitmap: (AppModel) -> ImageBitmap?,
     onQueryChange: (String) -> Unit,
     onAppSelected: (AppModel) -> Unit,
@@ -410,7 +411,7 @@ fun NirantaraSearchSheet(
                     }
 
                     // Suggested / Frequently Used
-                    if (frequentlyUsedApps.isNotEmpty()) {
+                    if (suggestions.apps.isNotEmpty()) {
                         item(key = "frequently_used_grid") {
                             FlowRow(
                                 modifier = Modifier
@@ -420,7 +421,7 @@ fun NirantaraSearchSheet(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 maxItemsInEachRow = 4
                             ) {
-                                val displayApps = frequentlyUsedApps.take(8)
+                                val displayApps = suggestions.apps
                                 displayApps.forEach { app ->
                                     FrequentAppItem(
                                         app = app,
@@ -432,7 +433,7 @@ fun NirantaraSearchSheet(
                         }
                         item(key = "frequently_used_header") {
                             Text(
-                                text = "Saran",
+                                text = if (suggestions.ranked) "Saran" else "Aplikasi",
                                 color = MaterialTheme.colorScheme.primary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,

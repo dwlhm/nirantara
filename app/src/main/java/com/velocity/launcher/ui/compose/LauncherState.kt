@@ -1,6 +1,7 @@
 package com.velocity.launcher.ui.compose
 
 import com.velocity.launcher.data.ShortcutRef
+import com.velocity.launcher.data.Suggestions
 import com.velocity.launcher.data.WidgetPrefsSnapshot
 import com.velocity.launcher.ui.compose.components.SettingsPage
 import com.velocity.launcher.ui.theme.Legibility
@@ -81,7 +82,7 @@ data class LauncherState(
     val searchQuery: String = "",
     val searchResults: List<AppModel> = emptyList(),
     val recentSearches: List<String> = emptyList(),
-    val frequentlyUsedApps: List<AppModel> = emptyList(),
+    val suggestions: Suggestions = Suggestions(ranked = false, apps = emptyList()),
 
     // Header & Battery
     val batteryState: BatteryState = BatteryState(),

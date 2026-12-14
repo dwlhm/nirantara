@@ -950,7 +950,7 @@ fun LauncherScreen(
                 query = state.searchQuery,
                 results = state.searchResults,
                 recentSearches = state.recentSearches,
-                frequentlyUsedApps = state.frequentlyUsedApps,
+                suggestions = state.suggestions,
                 getIconBitmap = viewModel::getIconBitmap,
                 onQueryChange = viewModel::onSearchQueryChanged,
                 onAppSelected = { app -> viewModel.launchApp(app, fromSearch = true) },

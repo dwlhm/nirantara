@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose
 
+import com.velocity.launcher.data.Suggestions
 import com.velocity.launcher.ui.compose.components.RAIL_NIRANTARA_ENTRY
 import android.os.Looper
 import android.os.Handler
@@ -407,7 +408,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             add(RAIL_NIRANTARA_ENTRY)
         }
 
-        val freqApps = repository.filterAndRankApps(apps, "", launchCounts).take(8)
+        val suggestions = Suggestions.of(apps, launchCounts)
 
         val customPins = preferencesManager.getCustomRadialPins()
         val pinnedRefs = preferencesManager.pinnedShortcuts
@@ -451,7 +452,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 hapticFeedbackEnabled = haptic,
                 allowWidgetResizeBelowMin = allowResizeBelowMin,
                 recentSearches = history,
-                frequentlyUsedApps = freqApps,
+                suggestions = suggestions,
                 customWallpaperBitmap = wallpaperBitmap,
                 customWallpaperPath = if (wallpaperBitmap != null) savedWallpaperPath else null,
                 extractedPaletteColors = extractedColorsList,
@@ -1086,7 +1087,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         searchRankingJob?.cancel()
         val launchCounts = preferencesManager.getSearchLaunchCounts()
         val history = preferencesManager.getSearchHistory()
-        val freq = repository.filterAndRankApps(_state.value.allApps, "", launchCounts).take(8)
+        val suggestions = Suggestions.of(_state.value.allApps, launchCounts)
 
         _state.update {
             it.copy(
@@ -1094,7 +1095,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 searchQuery = "",
                 searchResults = emptyList(),
                 recentSearches = history,
-                frequentlyUsedApps = freq
+                suggestions = suggestions
             )
         }
     }
