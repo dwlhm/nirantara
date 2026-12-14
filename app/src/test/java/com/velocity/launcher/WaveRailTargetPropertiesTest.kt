@@ -1,5 +1,6 @@
 package com.velocity.launcher
 
+import com.velocity.launcher.ui.compose.components.WAVE_CREST_SCALE
 import com.velocity.launcher.ui.compose.components.WAVE_SIGMA_ITEMS
 import com.velocity.launcher.ui.compose.components.WavePhysicsEngine
 import com.velocity.launcher.ui.compose.components.WaveRenderBuffer
@@ -93,6 +94,27 @@ class WaveRailTargetPropertiesTest {
                             "letter $k (farther) is out ${abs(dx[k])}px, letter $j only ${abs(dx[j])}px",
                             abs(dx[j]) >= abs(dx[k])
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    /** Depth: the crest letter is drawn largest, sizes fall off with distance and stay within [1, crest]. */
+    @Test
+    fun lettersShrinkAwayFromTheCrest() = runBlocking<Unit> {
+        checkAll(config, Arb.double(0.0, railH.toDouble())) { y ->
+            val buffer = WaveRenderBuffer(count)
+            WavePhysicsEngine.computeTransforms(
+                buffer, count, itemH, y.toFloat(), 1f, sigma, maxDx, true, false, BooleanArray(count)
+            )
+            val distance = FloatArray(count) { abs((it + 0.5f) * itemH - y.toFloat()) }
+            for (j in 0 until count) {
+                val sj = buffer.scales[j]
+                assertTrue("letter $j scale $sj out of range", sj >= 1f && sj <= WAVE_CREST_SCALE + 1e-4f)
+                for (k in 0 until count) {
+                    if (distance[j] < distance[k]) {
+                        assertTrue("letter $k (farther) is larger than letter $j", sj >= buffer.scales[k])
                     }
                 }
             }

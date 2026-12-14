@@ -11,6 +11,7 @@ Rail huruf di tepi layar untuk melompat ke bagian daftar app dengan satu jempol.
 
 **Perilaku** (wajib, dan diverifikasi oleh property test):
 - **Bentuk gelombang:** seluruh rail melengkung jadi satu busur di sekitar jari. Pergeseran horizontal `−maxDx · w(u)`, dengan `w(u) = exp(−u²/2)` dan `u = (posisi huruf − jari) / σ`, σ = 7,6 tinggi huruf. Tidak ada huruf yang tertinggal menempel di tepi; huruf yang jauh hanya melengkung kembali mendekati tepi.
+- **Kedalaman:** ukuran huruf `1 + 0,25 · w(u)`, jadi huruf di puncak 1,25× dan mengecil mengikuti busur. Saat diam semua huruf 1×.
 - **Tanpa geser vertikal:** huruf tetap di selnya, jadi urutan tidak mungkin tertukar dan jaraknya tetap rata.
 - **Pemilihan:** huruf aktif = huruf yang selnya berada di bawah jari. Huruf baru menggantikan yang lama hanya setelah jari melewati batas sel sejauh 0,15 h.
 - **Haptic:** satu tick setiap huruf aktif berganti.

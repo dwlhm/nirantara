@@ -145,6 +145,22 @@ class WaveAlphabetScrollbarTest {
     }
 
     @Test
+    fun testScale_restIsOneAndCrestIsCrestScale() {
+        assertEquals(1f, WavePhysicsEngine.calculateScale(0f), delta)
+        assertEquals(1.25f, WavePhysicsEngine.calculateScale(1f), delta)
+        assertEquals(1.125f, WavePhysicsEngine.calculateScale(0.5f), delta)
+    }
+
+    @Test
+    fun testComputeTransforms_atRest_drawsEveryLetterAtRestSize() {
+        val buffer = WaveRenderBuffer(4)
+        WavePhysicsEngine.computeTransforms(
+            buffer, 4, 20f, 10f, 0f, 40f, 30f, true, false, BooleanArray(4)
+        )
+        for (i in 0 until 4) assertEquals(1f, buffer.scales[i], delta)
+    }
+
+    @Test
     fun testFalloff_invalidSigma_returnsZero() {
         assertEquals(0f, WavePhysicsEngine.calculateFalloff(distance = 10f, sigma = 0f), delta)
         assertEquals(0f, WavePhysicsEngine.calculateFalloff(distance = 10f, sigma = -10f), delta)

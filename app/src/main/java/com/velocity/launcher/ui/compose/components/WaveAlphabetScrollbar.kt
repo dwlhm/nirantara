@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -116,6 +117,12 @@ private val SEARCH_ICON_SHADOW_FILTER = ColorFilter.tint(Color.Black)
  */
 const val WAVE_SIGMA_ITEMS = 7.6f
 
+/**
+ * Depth of the wave: a letter is drawn 1 + (WAVE_CREST_SCALE - 1) * waveFactor times its size, so
+ * the crest reads as nearer the eye and letters shrink back with the same Gaussian along the arc.
+ */
+const val WAVE_CREST_SCALE = 1.25f
+
 /** The active letter only changes once another drawn letter is this much (in item heights) nearer. */
 const val SELECTION_HYSTERESIS_FACTOR = 0.15f
 val MIN_WAVE_DISPLACEMENT_DP: Dp = 64.dp
@@ -147,6 +154,7 @@ class WaveRenderBuffer(val capacity: Int) {
     val centroids: FloatArray = FloatArray(capacity)
     val displacements: FloatArray = FloatArray(capacity)
     val alphas: FloatArray = FloatArray(capacity)
+    val scales: FloatArray = FloatArray(capacity)
     val isDot: BooleanArray = BooleanArray(capacity)
     val isActive: BooleanArray = BooleanArray(capacity)
 }
@@ -368,6 +376,11 @@ object WavePhysicsEngine {
         return if (isDot) rawAlpha * 0.75f else rawAlpha
     }
 
+    /** Depth scale of a letter: 1 at rest, [WAVE_CREST_SCALE] on the crest, following the falloff between. */
+    fun calculateScale(waveFactor: Float): Float {
+        return 1f + (WAVE_CREST_SCALE - 1f) * waveFactor.coerceIn(0f, 1f)
+    }
+
     fun calculateIndexFromTouchY(touchY: Float, totalHeight: Float, itemCount: Int): Int {
         if (itemCount <= 0 || totalHeight <= 0f) return 0
         val itemHeight = totalHeight / itemCount
@@ -506,6 +519,7 @@ object WavePhysicsEngine {
             buffer.isDot[i] = isDot
 
             buffer.alphas[i] = calculateAlpha(waveFactor, waveProgress, isActive, isDot)
+            buffer.scales[i] = calculateScale(waveFactor)
             buffer.displacements[i] = calculateDisplacement(waveFactor, maxDisplacementPx, isRightSide)
         }
     }
@@ -894,14 +908,14 @@ private fun SingleSideWaveScrollbar(
                         val alpha = renderBuffer.alphas[i]
                         val isDot = renderBuffer.isDot[i]
                         val isActive = renderBuffer.isActive[i]
+                        val glyphScale = renderBuffer.scales[i]
 
                         val color = if (isActive) primaryColor else defaultTextColor
                         val letterCenterX = defaultCenterX + displacement
                         val letterCenterY = centerY
 
-                        // No per-glyph transform: the rail scale is fixed at one, so a save, two
-                        // translates, a scale and a restore per glyph only produced an identity
-                        // matrix and broke paragraph batching.
+                        // Text only gets a scale transform while it is visibly raised: at rest the
+                        // scale is one, and an identity save/scale/restore per glyph broke batching.
                         val glyph = layoutCache.iconGlyph[i]
                         if (glyph != GLYPH_NONE) {
                             val painter = when (glyph) {
@@ -909,7 +923,7 @@ private fun SingleSideWaveScrollbar(
                                 GLYPH_FAVORITES -> favoritesPainter
                                 else -> searchPainter
                             }
-                            val iconSize = baseFontSize.toPx() * 1.15f
+                            val iconSize = baseFontSize.toPx() * 1.15f * glyphScale
                             val topLeftX = letterCenterX - iconSize / 2f
                             val topLeftY = letterCenterY - iconSize / 2f
                             // Shadow pass
@@ -944,12 +958,23 @@ private fun SingleSideWaveScrollbar(
                             val topLeftX = letterCenterX - textWidth / 2f
                             val topLeftY = letterCenterY - textHeight / 2f
 
-                            drawText(
-                                textLayoutResult = layoutResult,
-                                topLeft = Offset(topLeftX, topLeftY),
-                                color = color,
-                                alpha = alpha
-                            )
+                            if (glyphScale > 1.001f) {
+                                scale(glyphScale, pivot = Offset(letterCenterX, letterCenterY)) {
+                                    drawText(
+                                        textLayoutResult = layoutResult,
+                                        topLeft = Offset(topLeftX, topLeftY),
+                                        color = color,
+                                        alpha = alpha
+                                    )
+                                }
+                            } else {
+                                drawText(
+                                    textLayoutResult = layoutResult,
+                                    topLeft = Offset(topLeftX, topLeftY),
+                                    color = color,
+                                    alpha = alpha
+                                )
+                            }
                         }
                     }
                 }
