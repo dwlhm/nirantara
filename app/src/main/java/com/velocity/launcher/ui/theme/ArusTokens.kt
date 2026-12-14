@@ -70,5 +70,5 @@ object ArusTokens {
     val colors: ArusColors
         @Composable
         @ReadOnlyComposable
-        get() = if (calculateLuminance(MaterialTheme.colorScheme.background) < 0.5f) ArusDark else ArusLight
+        get() = if (isDarkBackground(MaterialTheme.colorScheme.background)) ArusDark else ArusLight
 }

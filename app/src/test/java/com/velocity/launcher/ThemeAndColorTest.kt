@@ -1,5 +1,6 @@
 package com.velocity.launcher
 
+import androidx.compose.ui.graphics.Color
 import com.velocity.launcher.data.BackgroundType
 import com.velocity.launcher.data.ColorTone
 import com.velocity.launcher.data.ExtractedColors
@@ -143,13 +144,14 @@ class ThemeAndColorTest {
 
         // 2. ColorTone.LIGHT -> false
         assertFalse(isDarkUi(BackgroundType.WALLPAPER, ColorTone.LIGHT))
-        assertFalse(isDarkUi(BackgroundType.SOLID, ColorTone.LIGHT))
+        // On a solid background the background decides, whatever the tone: black stays dark.
+        assertTrue(isDarkUi(BackgroundType.SOLID, ColorTone.LIGHT))
 
         // 3. ColorTone.SYSTEM -> follows isSystemInDarkTheme
         assertTrue(isDarkUi(BackgroundType.WALLPAPER, ColorTone.SYSTEM, isSystemInDarkTheme = true))
         assertFalse(isDarkUi(BackgroundType.WALLPAPER, ColorTone.SYSTEM, isSystemInDarkTheme = false))
         assertTrue(isDarkUi(BackgroundType.SOLID, ColorTone.SYSTEM, isSystemInDarkTheme = true))
-        assertFalse(isDarkUi(BackgroundType.SOLID, ColorTone.SYSTEM, isSystemInDarkTheme = false))
+        assertTrue(isDarkUi(BackgroundType.SOLID, ColorTone.SYSTEM, isSystemInDarkTheme = false))
 
         // 4. ColorTone.ADAPTIVE with WALLPAPER -> true (white status bar icons on dark scrim)
         assertTrue(isDarkUi(BackgroundType.WALLPAPER, ColorTone.ADAPTIVE))
@@ -165,6 +167,42 @@ class ThemeAndColorTest {
         assertFalse(isDarkUi(BackgroundType.SOLID, ColorTone.ADAPTIVE, solidBackgroundColor = SolidColorPreset.CLEAN_LIGHT.defaultBgColor))
         // Pure White -> light UI (false)
         assertFalse(isDarkUi(BackgroundType.SOLID, ColorTone.ADAPTIVE, solidBackgroundColor = 0xFFFFFFFF.toInt()))
+    }
+
+    @Test
+    fun aSolidBackgroundDecidesTheStatusBarIconsWhateverTheTone() {
+        // "Clean Light" with the "Gelap" tone drew white status bar icons on #F8F9FA (1.05:1).
+        val light = SolidColorPreset.CLEAN_LIGHT.defaultBgColor
+        val dark = SolidColorPreset.AMOLED_BLACK.defaultBgColor
+        ColorTone.entries.forEach { tone ->
+            listOf(true, false).forEach { systemDark ->
+                assertFalse("$tone/$systemDark on light", isDarkUi(BackgroundType.SOLID, tone, systemDark, light))
+                assertTrue("$tone/$systemDark on dark", isDarkUi(BackgroundType.SOLID, tone, systemDark, dark))
+            }
+        }
+    }
+
+    @Test
+    fun onAnySolidBackgroundTheIconsAndTheSchemeAgreeAndStayReadable() = runBlocking<Unit> {
+        checkAll(PropTestConfig(seed = 20261214L, iterations = 2000), Arb.int(0, 0xFFFFFF)) { rgb ->
+            val bg = (0xFF000000.toInt() or rgb)
+            val scheme = buildSolidColorScheme(bg, ARUS_ACCENT)
+            ColorTone.entries.forEach { tone ->
+                listOf(true, false).forEach { systemDark ->
+                    val dark = isDarkUi(BackgroundType.SOLID, tone, systemDark, bg)
+                    val icon = if (dark) Color.White else Color.Black
+                    assertTrue(
+                        "icons on #%06X".format(rgb),
+                        contrastRatio(icon, Color(bg)) >= 4.5
+                    )
+                    assertEquals(
+                        "scheme text and icons on the same side for #%06X".format(rgb),
+                        dark,
+                        calculateLuminance(scheme.onBackground) > 0.5f
+                    )
+                }
+            }
+        }
     }
 
     @Test

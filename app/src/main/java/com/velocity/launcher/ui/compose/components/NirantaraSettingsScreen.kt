@@ -403,7 +403,7 @@ private fun MainHubPage(
         ColorTone.LIGHT -> "Terang"
         ColorTone.SYSTEM -> "Ikuti Sistem"
     }
-    val themeSubtitle = "$bgSummary • $toneSummary"
+    val themeSubtitle = if (backgroundType == BackgroundType.SOLID) bgSummary else "$bgSummary • $toneSummary"
 
     val reachabilitySubtitle = when (topSpacingMode) {
         TopSpacingMode.NORMAL -> "Normal (Offset 22%)"
@@ -1095,8 +1095,9 @@ private fun LookAndFeelSubPage(
                 }
             }
 
-            // Color Tone Segmented Control
-            item(key = "color_tone_segmented_control") {
+            // Color Tone Segmented Control. On a solid background the background itself sets dark or
+            // light (isDarkUi), so the tones would all look the same there: only the accent is offered.
+            if (backgroundType != BackgroundType.SOLID) item(key = "color_tone_segmented_control") {
                 FlatSegmentedControl(
                     items = listOf(ColorTone.ADAPTIVE, ColorTone.DARK, ColorTone.LIGHT, ColorTone.SYSTEM),
                     selectedItem = colorTone,
@@ -1114,7 +1115,7 @@ private fun LookAndFeelSubPage(
 
             // Color Tone Detail / Adaptive Swatches
             item(key = "color_tone_content") {
-                when (colorTone) {
+                when (if (backgroundType == BackgroundType.SOLID) ColorTone.ADAPTIVE else colorTone) {
                     ColorTone.ADAPTIVE -> {
                         Column(
                             modifier = Modifier

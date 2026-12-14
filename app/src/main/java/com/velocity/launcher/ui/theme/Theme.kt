@@ -65,23 +65,28 @@ fun calculateLuminance(colorInt: Int): Float {
     return 0.299f * r + 0.587f * g + 0.114f * b
 }
 
+/**
+ * Whether [background] takes light content (text, system bar icons): white contrasts it at least as
+ * much as black. The one dark/light decision for a known background, so the scheme, the Arus tokens
+ * and the system bars cannot disagree; one of black or white always reaches 4.58:1.
+ */
+fun isDarkBackground(background: Color): Boolean =
+    contrastRatio(Color.White, background) >= contrastRatio(Color.Black, background)
+
 fun isDarkUi(
     backgroundType: BackgroundType = BackgroundType.WALLPAPER,
     colorTone: ColorTone = ColorTone.ADAPTIVE,
     isSystemInDarkTheme: Boolean = false,
     solidBackgroundColor: Int = 0xFF000000.toInt()
 ): Boolean {
+    // On a solid background the scheme is built from that background (buildSolidColorScheme), so
+    // it decides here too: icons drawn from the tone instead vanished on light colours.
+    if (backgroundType == BackgroundType.SOLID) return isDarkBackground(Color(solidBackgroundColor))
     return when (colorTone) {
         ColorTone.DARK -> true
         ColorTone.LIGHT -> false
         ColorTone.SYSTEM -> isSystemInDarkTheme
-        ColorTone.ADAPTIVE -> {
-            if (backgroundType == BackgroundType.SOLID) {
-                calculateLuminance(solidBackgroundColor) < 0.5f
-            } else {
-                true
-            }
-        }
+        ColorTone.ADAPTIVE -> true
     }
 }
 
@@ -94,7 +99,7 @@ fun isDarkUi(
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
         ThemeMode.SYSTEM -> isSystemInDarkTheme
-        ThemeMode.SOLID_COLOR -> calculateLuminance(solidBackgroundColor) < 0.5f
+        ThemeMode.SOLID_COLOR -> isDarkBackground(Color(solidBackgroundColor))
         ThemeMode.ADAPTIVE -> true
     }
 }
@@ -199,7 +204,7 @@ fun buildAdaptiveColorScheme(adaptiveAccentColor: Int?): ColorScheme {
 
 fun buildSolidColorScheme(solidBackgroundColor: Int, solidAccentColor: Int): ColorScheme {
     val bg = Color(solidBackgroundColor)
-    val dark = calculateLuminance(solidBackgroundColor) < 0.5f
+    val dark = isDarkBackground(bg)
     // The chosen background and accent stay; neutrals and kunyit come from Arus.
     return arusScheme(dark, Color(solidAccentColor)).copy(background = bg, surface = bg)
 }
@@ -243,14 +248,8 @@ fun NirantaraTheme(
         isSystemInDarkTheme
     ) {
         when (backgroundType) {
-            BackgroundType.SOLID -> {
-                when (colorTone) {
-                    ColorTone.ADAPTIVE -> buildSolidColorScheme(solidBackgroundColor, adaptiveAccentColor ?: solidAccentColor)
-                    ColorTone.DARK -> buildSolidColorScheme(solidBackgroundColor, solidAccentColor)
-                    ColorTone.LIGHT -> buildSolidColorScheme(solidBackgroundColor, solidAccentColor)
-                    ColorTone.SYSTEM -> if (isSystemInDarkTheme) buildSolidColorScheme(solidBackgroundColor, solidAccentColor) else buildSolidColorScheme(solidBackgroundColor, solidAccentColor)
-                }
-            }
+            // The background sets dark or light; settings offers no tone here, only the accent.
+            BackgroundType.SOLID -> buildSolidColorScheme(solidBackgroundColor, adaptiveAccentColor ?: solidAccentColor)
             BackgroundType.WALLPAPER -> {
                 when (colorTone) {
                     ColorTone.ADAPTIVE -> buildAdaptiveColorScheme(adaptiveAccentColor)
