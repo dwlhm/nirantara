@@ -44,6 +44,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -231,8 +234,9 @@ fun AppOptionsBottomSheet(
 }
 
 /**
- * A sheet's title that becomes a text field when tapped (docs/design ActionSheet): Done saves,
- * and nothing is saved when the text is unchanged.
+ * A sheet's title that becomes a text field when tapped (docs/design ActionSheet). The edit is saved
+ * however it ends - Done, the field losing focus, or the sheet closing with it open - and nothing
+ * is saved when the text is unchanged.
  */
 @Composable
 internal fun EditableSheetTitle(
@@ -248,6 +252,8 @@ internal fun EditableSheetTitle(
     var draft by remember(editKey) { mutableStateOf(TextFieldValue(text)) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    // Focus loss only counts after the field had focus: it starts unfocused before requestFocus.
+    var hadFocus by remember(editKey) { mutableStateOf(false) }
     val titleStyle = TextStyle(
         fontFamily = ArusFonts.display,
         fontSize = 22.sp,
@@ -255,11 +261,21 @@ internal fun EditableSheetTitle(
         fontWeight = FontWeight.SemiBold,
         color = colors.ink
     )
+    val currentText by rememberUpdatedState(text)
+    val currentOnRename by rememberUpdatedState(onRename)
+    // Ends the edit once, whichever of Done, focus loss or disposal comes first.
+    fun commit() {
+        if (!editing) return
+        editing = false
+        if (draft.text != currentText) currentOnRename(draft.text)
+    }
     if (editing) {
         LaunchedEffect(Unit) {
             draft = draft.copy(selection = TextRange(0, draft.text.length))
             focusRequester.requestFocus()
         }
+        // The sheet can close (back, scrim, swipe) while the field is open: keep what was typed.
+        DisposableEffect(Unit) { onDispose { commit() } }
         BasicTextField(
             value = draft,
             onValueChange = { draft = it },
@@ -271,11 +287,11 @@ internal fun EditableSheetTitle(
                 // Drop focus first: otherwise it moves to the next row as the field leaves, and a
                 // hardware Enter's key-up clicks that row.
                 focusManager.clearFocus()
-                editing = false
-                if (draft.text != text) onRename(draft.text)
+                commit()
             }),
             modifier = modifier
                 .focusRequester(focusRequester)
+                .onFocusChanged { state -> if (state.isFocused) hadFocus = true else if (hadFocus) commit() }
                 .semantics { contentDescription = fieldDescription }
         )
     } else {
@@ -284,6 +300,7 @@ internal fun EditableSheetTitle(
                 .clip(RoundedCornerShape(ArusTokens.radiusSm))
                 .clickable(onClickLabel = "Ubah nama") {
                     draft = TextFieldValue(text)
+                    hadFocus = false
                     editing = true
                 },
             verticalAlignment = Alignment.CenterVertically,
