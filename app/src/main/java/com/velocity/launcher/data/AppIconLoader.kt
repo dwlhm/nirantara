@@ -153,7 +153,8 @@ class AppIconLoader private constructor(context: Context) {
         }
         val info = infoList?.firstOrNull { it.name == app.className } ?: infoList?.firstOrNull()
         return try {
-            info?.getIcon(0)
+            // Badged: a work app carries the system's own work badge, the one every launcher shows.
+            info?.getBadgedIcon(0)
         } catch (e: Exception) {
             Log.w(TAG, "Icon unavailable for ${app.packageName}", e)
             null

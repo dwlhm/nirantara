@@ -661,7 +661,7 @@ private fun SearchAppItem(
         if (iconBitmap != null) {
             Image(
                 bitmap = iconBitmap,
-                contentDescription = app.label,
+                contentDescription = app.accessibilityLabel,
                 modifier = Modifier
                     .size(SEARCH_APP_ICON_SIZE)
                     .clip(RoundedCornerShape(SEARCH_APP_ICON_CORNER))
@@ -720,7 +720,7 @@ private fun FrequentAppItem(
         if (iconBitmap != null) {
             Image(
                 bitmap = iconBitmap,
-                contentDescription = app.label,
+                contentDescription = app.accessibilityLabel,
                 modifier = Modifier
                     .size(FREQUENT_APP_ICON_SIZE)
                     .clip(RoundedCornerShape(FREQUENT_APP_ICON_CORNER))

@@ -150,7 +150,7 @@ fun HiddenAppsScreen(
                                 if (iconBitmap != null) {
                                     Image(
                                         bitmap = iconBitmap,
-                                        contentDescription = app.label,
+                                        contentDescription = app.accessibilityLabel,
                                         modifier = Modifier.size(40.dp)
                                     )
                                 }

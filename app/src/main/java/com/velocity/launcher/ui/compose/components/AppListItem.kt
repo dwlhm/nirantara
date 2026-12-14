@@ -264,7 +264,7 @@ fun AppListItem(
                     if (iconBitmap != null) {
                         Image(
                             bitmap = iconBitmap,
-                            contentDescription = app.label,
+                            contentDescription = app.accessibilityLabel,
                             modifier = Modifier.size(38.dp)
                         )
                     } else {
@@ -273,17 +273,6 @@ fun AppListItem(
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f))
-                        )
-                    }
-
-                    // Work profile badge indicator
-                    if (app.isWorkProfile) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .size(12.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
                         )
                     }
                 }
