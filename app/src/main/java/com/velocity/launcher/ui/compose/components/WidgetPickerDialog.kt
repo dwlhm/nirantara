@@ -1,5 +1,13 @@
 package com.velocity.launcher.ui.compose.components
 
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
+import com.velocity.launcher.ui.theme.ArusTokens
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.window.DialogProperties
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.os.Build
@@ -67,6 +75,13 @@ import kotlin.math.roundToInt
 @Immutable
 /** A widget size chosen in the picker, in cells of the 4-column grid. */
 data class WidgetPickerSize(val spanX: Int, val spanY: Int)
+
+/**
+ * The size chips to offer: S, M and L with equal sizes merged (the first label kept), and none at
+ * all when only one size is left, since a single chip is no choice.
+ */
+fun pickerSizeOptions(s: WidgetPickerSize, m: WidgetPickerSize, l: WidgetPickerSize): List<Pair<String, WidgetPickerSize>> =
+    listOf("S" to s, "M" to m, "L" to l).distinctBy { it.second }.takeIf { it.size > 1 }.orEmpty()
 
 /** Screen space taken by the dialog, card and preview chrome, excluded from the preview raster cap. */
 private const val PREVIEW_CHROME_DP = 68f
@@ -169,12 +184,31 @@ fun WidgetPickerDialog(
         MaterialTheme.colorScheme.surfaceVariant
     }
 
-    Dialog(onDismissRequest = onDismissRequest) {
+    // A bottom sheet (docs/design: sheets rise from the thumb's side): full width, top corners
+    // radius-lg, scrim around it closes it, and search and close sit at its bottom, above the keyboard.
+    // The dialog window does not receive the navigation bar's inset, so it is read here, in the
+    // activity's composition, and applied inside: without it search and close sat under the bar.
+    val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismissRequest
+                ),
+            contentAlignment = Alignment.BottomCenter
+        ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 600.dp),
-            shape = RoundedCornerShape(28.dp),
+                .fillMaxHeight(0.85f)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+            shape = RoundedCornerShape(topStart = ArusTokens.radiusLg, topEnd = ArusTokens.radiusLg),
             color = backgroundColor,
             shadowElevation = 12.dp,
             tonalElevation = 6.dp
@@ -182,106 +216,29 @@ fun WidgetPickerDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp)
+                    .imePadding()
+                    .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 10.dp + navigationBarBottom)
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (targetApp != null) "Choose Widget for ${targetApp.label}" else "Choose Header Widget",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = onDismissRequest,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Search Bar
-                val searchPillShape = RoundedCornerShape(50)
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(40.dp),
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    decorationBox = { innerTextField ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(searchPillShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                .border(
-                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
-                                    shape = searchPillShape
-                                )
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = "Search",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (searchQuery.isEmpty()) {
-                                    Text(
-                                        text = "Search apps or widgets...",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                                    )
-                                }
-                                innerTextField()
-                            }
-                            if (searchQuery.isNotEmpty()) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { searchQuery = "" },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Clear",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
+                        .align(Alignment.CenterHorizontally)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
                 )
-
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = if (targetApp != null) "Pilih widget untuk ${targetApp.label}" else "Pilih widget header",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Spacer(modifier = Modifier.height(12.dp))
 
+                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                Column(modifier = Modifier.fillMaxSize()) {
                 // Content
                 if (filteredGroups.isEmpty()) {
                     Box(
@@ -302,7 +259,7 @@ fun WidgetPickerDialog(
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = if (searchQuery.isNotEmpty()) "No widgets found matching \"$searchQuery\"" else "No widgets available",
+                                text = if (searchQuery.isNotEmpty()) "Tidak ada widget untuk \"$searchQuery\"" else "Tidak ada widget",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                 textAlign = TextAlign.Center
@@ -351,7 +308,92 @@ fun WidgetPickerDialog(
                         }
                     }
                 }
+                }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                // Search Bar
+                val searchPillShape = RoundedCornerShape(50)
+                BasicTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp),
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    decorationBox = { innerTextField ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(searchPillShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                .border(
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+                                    shape = searchPillShape
+                                )
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Cari app atau widget…",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                    )
+                                }
+                                innerTextField()
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { searchQuery = "" },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Hapus pencarian",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+                    IconButton(onClick = onDismissRequest, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Tutup",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
+        }
         }
     }
 }
@@ -553,35 +595,26 @@ private fun WidgetPreviewCard(
                 }
             }
 
-            if (isHorizontallyResizable) {
+            // Sizes in cells of the 4-column grid: the provider's minimum, its default, full width.
+            val sSize = minimumWidgetCells(providerInfo, cellDp).let { (x, y) -> WidgetPickerSize(x, y) }
+            val mSize = WidgetPickerSize(spanWidth, spanHeight)
+            val lSize = WidgetPickerSize(WidgetGrid2D.DEFAULT_COLUMNS, spanHeight)
+            val sizeOptions = if (isHorizontallyResizable) pickerSizeOptions(sSize, mSize, lSize) else emptyList()
+            if (sizeOptions.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(6.dp))
-                // Sizes in cells of the 4-column grid: the provider's minimum, its default, full width.
-                val sSize = minimumWidgetCells(providerInfo, cellDp).let { (x, y) -> WidgetPickerSize(x, y) }
-                val mSize = WidgetPickerSize(spanWidth, spanHeight)
-                val lSize = WidgetPickerSize(WidgetGrid2D.DEFAULT_COLUMNS, spanHeight)
                 val effectiveSize = selectedSize ?: mSize
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    SizeChip(
-                        label = "S",
-                        selected = effectiveSize == sSize,
-                        onClick = { onSizeSelected(sSize) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    SizeChip(
-                        label = "M",
-                        selected = effectiveSize == mSize,
-                        onClick = { onSizeSelected(mSize) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    SizeChip(
-                        label = "L",
-                        selected = effectiveSize == lSize,
-                        onClick = { onSizeSelected(lSize) },
-                        modifier = Modifier.weight(1f)
-                    )
+                    sizeOptions.forEach { (chipLabel, size) ->
+                        SizeChip(
+                            label = chipLabel,
+                            selected = effectiveSize == size,
+                            onClick = { onSizeSelected(size) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
 
