@@ -64,6 +64,7 @@ import com.velocity.launcher.data.AppModel
 import com.velocity.launcher.ui.compose.FolderModel
 import com.velocity.launcher.ui.theme.AppLabelFontSize
 import com.velocity.launcher.ui.theme.ArusTokens
+import com.velocity.launcher.ui.theme.arusFocusRing
 import com.velocity.launcher.ui.theme.SoftTextShadow
 import com.velocity.launcher.ui.theme.shadowedTextStyle
 
@@ -116,6 +117,7 @@ fun FolderListItem(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(ArusTokens.radiusSm))
+            .arusFocusRing()
             .combinedClickable(onClickLabel = "Buka folder", onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 8.dp, vertical = 8.dp)
             .semantics { contentDescription = "Folder ${folder.name}, ${folder.apps.size} aplikasi" },

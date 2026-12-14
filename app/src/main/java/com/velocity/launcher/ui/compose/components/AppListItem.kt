@@ -20,6 +20,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Widgets
@@ -50,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.velocity.launcher.data.AppModel
 import com.velocity.launcher.ui.theme.ArusTokens
+import com.velocity.launcher.ui.theme.arusFocusRing
 import com.velocity.launcher.ui.theme.AppLabelFontSize
 import com.velocity.launcher.ui.theme.SoftTextShadow
 import com.velocity.launcher.ui.theme.shadowedTextStyle
@@ -103,6 +117,11 @@ fun AppListItem(
     val primaryContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
     val errorContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
 
+    val currentEditingKey by rememberUpdatedState(activeEditingContainerKey)
+    val currentOnSetEditing by rememberUpdatedState(onSetActiveEditingContainer)
+    // A tap, Enter or TalkBack's double tap: each first leaves widget editing, as a tap always did.
+    val activate = { if (currentEditingKey != null) currentOnSetEditing(null) else currentOnClick.value() }
+
     Column(
         modifier = modifier.fillMaxWidth()
     ) {
@@ -110,6 +129,22 @@ fun AppListItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 2.dp)
+                // docs/design AppRow: keyboard and D-pad focus shows a 2dp arus ring, Enter opens the
+                // app, and TalkBack gets the gestures as actions, since the row has no clickable.
+                .arusFocusRing()
+                .onKeyEvent { event ->
+                    val opens = event.type == KeyEventType.KeyUp &&
+                        (event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.DirectionCenter)
+                    if (opens) activate()
+                    opens
+                }
+                .focusable()
+                .semantics(mergeDescendants = true) {
+                    onClick(label = "Buka") { activate(); true }
+                    onLongClick(label = "Opsi") { currentOnSwipeLeftOrLongPress.value(); true }
+                    customActions = listOf(CustomAccessibilityAction("Shortcut") { currentOnSwipeRight.value(); true })
+                    if (hasNotification) stateDescription = "Ada notifikasi"
+                }
                 // PointerInputScope deliberately does not expose CoroutineScope, so the gesture's
                 // child jobs are launched from a scope derived from this block's own job. That job is
                 // cancelled when the pointerInput node resets or the row recycles out of the
@@ -218,11 +253,7 @@ fun AppListItem(
                                 abs(totalDeltaX) <= viewConfiguration.touchSlop &&
                                 abs(totalDeltaY) <= viewConfiguration.touchSlop
                             ) {
-                                if (activeEditingContainerKey != null) {
-                                    onSetActiveEditingContainer(null)
-                                } else {
-                                    currentOnClick.value()
-                                }
+                                activate()
                             }
                         }
                     } finally {
@@ -264,7 +295,8 @@ fun AppListItem(
                     if (iconBitmap != null) {
                         Image(
                             bitmap = iconBitmap,
-                            contentDescription = app.accessibilityLabel,
+                            // The row reads the label below; naming the icon too would read it twice.
+                            contentDescription = null,
                             modifier = Modifier.size(38.dp)
                         )
                     } else {
@@ -288,7 +320,9 @@ fun AppListItem(
                     fontWeight = if (isFavoriteItem) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = app.accessibilityLabel }
                 )
 
                 // Attached Pop-up Widget Indicator

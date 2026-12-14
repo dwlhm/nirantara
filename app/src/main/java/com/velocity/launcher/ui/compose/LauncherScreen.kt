@@ -51,6 +51,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -603,7 +605,8 @@ fun LauncherScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 4.dp),
+                                .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 4.dp)
+                                .semantics(mergeDescendants = true) { heading() },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -709,6 +712,8 @@ fun LauncherScreen(
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
                                 .padding(start = 24.dp, top = 12.dp, bottom = 4.dp)
+                                // A heading, so TalkBack can jump between sections as the rail does.
+                                .semantics { heading() }
                         )
                     }
 

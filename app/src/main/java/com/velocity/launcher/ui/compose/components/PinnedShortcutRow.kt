@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.velocity.launcher.ui.theme.AppLabelFontSize
 import com.velocity.launcher.ui.theme.ArusTokens
+import com.velocity.launcher.ui.theme.arusFocusRing
 import com.velocity.launcher.ui.theme.SoftTextShadow
 import com.velocity.launcher.ui.theme.shadowedTextStyle
 
@@ -49,6 +50,7 @@ fun PinnedShortcutRow(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(ArusTokens.radiusSm))
+            .arusFocusRing()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically

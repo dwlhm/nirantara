@@ -45,13 +45,13 @@ class AppRowSwipeSettleTest {
                 onSwipeLeftOrLongPress = {}
             )
         }
-        val rest = compose.onNodeWithText("Calendar").getBoundsInRoot().left
+        val rest = compose.onNodeWithText("Calendar", useUnmergedTree = true).getBoundsInRoot().left
 
-        compose.onNodeWithText("Calendar").performTouchInput { swipeRight(startX = left + 10f, endX = right, durationMillis = 300) }
+        compose.onNodeWithText("Calendar", useUnmergedTree = true).performTouchInput { swipeRight(startX = left + 10f, endX = right, durationMillis = 300) }
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
 
         assertEquals("the swipe must reach the threshold", 1, swipes)
-        assertEquals(rest, compose.onNodeWithText("Calendar").getBoundsInRoot().left)
+        assertEquals(rest, compose.onNodeWithText("Calendar", useUnmergedTree = true).getBoundsInRoot().left)
     }
 }
