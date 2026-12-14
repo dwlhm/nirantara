@@ -104,12 +104,14 @@ fun buildLauncherListItems(
     activeEditingContainerKey: String?,
     versionName: String,
     pinnedShortcuts: List<android.content.pm.ShortcutInfo> = emptyList(),
-    favoriteFolders: List<FolderModel> = emptyList()
+    favoriteFolders: List<FolderModel> = emptyList(),
+    /** False in landscape, where the header has its own pane beside the list. */
+    includeHeader: Boolean = true
 ): List<LauncherListItem> {
     val items = mutableListOf<LauncherListItem>()
 
     // Placeholder only: the caller supplies the live battery reading to NirantaraHeader.
-    items.add(LauncherListItem.HeaderItem(BatteryState()))
+    if (includeHeader) items.add(LauncherListItem.HeaderItem(BatteryState()))
 
     if (favoriteApps.isNotEmpty() || pinnedShortcuts.isNotEmpty() || favoriteFolders.isNotEmpty()) {
         items.add(LauncherListItem.FavoritesLabelItem)

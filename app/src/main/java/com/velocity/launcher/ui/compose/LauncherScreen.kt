@@ -1,5 +1,8 @@
 package com.velocity.launcher.ui.compose
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.res.stringResource
 import com.velocity.launcher.util.appVersionName
 import com.velocity.launcher.ui.compose.components.RAIL_NIRANTARA_ENTRY
@@ -170,14 +173,19 @@ fun LauncherScreen(
     // batteryState is deliberately absent from this key: it changes on every battery broadcast, and
     // rebuilding the list for it would allocate one item per app and re-run every visible row. The
     // header item below is a placeholder, and the header is given the live battery state directly.
-    val listItems = remember(state.favoriteApps, state.favoriteFolders, state.pinnedShortcuts, state.alphabetSections, state.activeEditingContainerKey, versionName) {
+    // Landscape: two panes, the header (clock, date, header widgets) on the left and the list on
+    // the right, instead of one narrow list with the rest of the screen empty.
+    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val headerPaneWidth = (configuration.screenWidthDp * LANDSCAPE_HEADER_PANE_FRACTION).dp
+    val listItems = remember(isLandscape, state.favoriteApps, state.favoriteFolders, state.pinnedShortcuts, state.alphabetSections, state.activeEditingContainerKey, versionName) {
         buildLauncherListItems(
             favoriteApps = state.favoriteApps,
             alphabetSections = state.alphabetSections,
             favoriteFolders = state.favoriteFolders,
             activeEditingContainerKey = state.activeEditingContainerKey,
             versionName = versionName,
-            pinnedShortcuts = state.pinnedShortcuts
+            pinnedShortcuts = state.pinnedShortcuts,
+            includeHeader = !isLandscape
         )
     }
 
@@ -223,7 +231,7 @@ fun LauncherScreen(
             }
     }
 
-    ViewportTracker(listState, listItems, state.topWidgetIds)
+    ViewportTracker(listState, listItems, state.topWidgetIds, headerAlwaysShown = isLandscape)
 
     // Debug-only performance overlay. The delegate is consulted once for the whole
     // composition and is null in release builds, so both uses below collapse to a
@@ -323,12 +331,23 @@ fun LauncherScreen(
         }
     }
 
+    // The letter last picked on the rail: its section lands at the focal line, below sections still
+    // in view above it, so it stays the marked letter until a finger scrolls the list itself.
+    var railPick by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is androidx.compose.foundation.interaction.DragInteraction.Start) railPick = null
+        }
+    }
     val focusedLetterState = remember(scrollLookup, state.availableAlphabet) {
         derivedStateOf {
             val (indices, letters) = scrollLookup
             val fallback = state.availableAlphabet.firstOrNull()
+            val picked = railPick
             if (indices.isEmpty()) {
                 fallback
+            } else if (picked != null && picked in letters) {
+                picked
             } else if (!listState.canScrollForward && listState.canScrollBackward) {
                 // At the list's end the last sections cannot rise to the focal line; the one shown
                 // last is the one the user reached (tapping the rail's gear lands here).
@@ -440,6 +459,48 @@ fun LauncherScreen(
         return
     }
 
+    // The clock, date, battery and header widgets: drawn as the list's first item in portrait and
+    // in the left pane in landscape.
+    val headerContent: @Composable () -> Unit = {
+                    val headerTextStyle = shadowedTextStyle(SoftTextShadow)
+                    val headerClockTextStyle = shadowedTextStyle(ClockTextShadow)
+                    val onClockClick = remember(viewModel) { { viewModel.openClock() } }
+                    val onCalendarClick = remember(viewModel) { { viewModel.openCalendar() } }
+                    val onAddTopWidgetClick = remember(viewModel) {
+                        { viewModel.openWidgetPicker(null) }
+                    }
+                    val onRemoveTopWidgetClick = remember(viewModel, appWidgetHost) {
+                        { widgetId: Int -> viewModel.removeTopWidget(widgetId, appWidgetHost) }
+                    }
+                    val onSetActiveEditingContainer = remember(viewModel) {
+                        { key: String? -> viewModel.setActiveEditingContainer(key) }
+                    }
+                    val onConfigureWidgetClick = remember(handleConfigureExistingWidget) {
+                        { widgetId: Int, providerInfo: AppWidgetProviderInfo ->
+                            handleConfigureExistingWidget(widgetId, providerInfo)
+                        }
+                    }
+                    NirantaraHeader(
+                        batteryState = state.batteryState,
+                        topWidgetIds = state.topWidgetIds,
+                        topWidgetId = state.topWidgetId,
+                        activeEditingContainerKey = state.activeEditingContainerKey,
+                        widgetsRevision = state.widgetsRevision,
+                        allowResizeBelowMin = state.allowWidgetResizeBelowMin,
+                        appWidgetHost = appWidgetHost,
+                        appWidgetManager = appWidgetManager,
+                        widgetViewCache = widgetViewCache,
+                        onClockClick = onClockClick,
+                        onCalendarClick = onCalendarClick,
+                        onAddTopWidgetClick = onAddTopWidgetClick,
+                        onRemoveTopWidgetClick = onRemoveTopWidgetClick,
+                        onSetActiveEditingContainer = onSetActiveEditingContainer,
+                        onConfigureWidgetClick = onConfigureWidgetClick,
+                        resolveWidgetCells = viewModel::resolveWidgetCells,
+                        onSaveWidgetCells = viewModel::saveWidgetCells
+                    )
+    }
+
     val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
     val legibility = remember(state.colorTone, isSystemDark, state.pictureWallpaperColors, state.systemWallpaperColors, state.wallpaperFilterColor, state.wallpaperFilterOpacity, state.customWallpaperBitmap) {
         state.legibility(isSystemDark)
@@ -530,12 +591,33 @@ fun LauncherScreen(
             }
         }
 
+        if (isLandscape) {
+            Column(
+                modifier = Modifier
+                    .width(headerPaneWidth)
+                    .fillMaxHeight()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = ArusTokens.space6)
+                    // A rail on the left edge would run over the clock: keep the list's gutter.
+                    .padding(
+                        start = if (state.scrollbarPosition == ScrollbarPosition.LEFT ||
+                            state.scrollbarPosition == ScrollbarPosition.BOTH
+                        ) APP_LIST_SCROLLBAR_GUTTER else 0.dp
+                    )
+            ) {
+                headerContent()
+            }
+        }
+
         // Main Vertical Ergonomic Apps List
         LazyColumn(
             state = listState,
             userScrollEnabled = true,
             modifier = Modifier
                 .fillMaxSize()
+                .padding(start = if (isLandscape) headerPaneWidth else 0.dp)
                 .onGloballyPositioned { listWindowTop[0] = it.positionInWindow().y }
                 .nestedScroll(bottomOverscrollConnection)
                 .pointerInput(pullDownDetector) {
@@ -573,43 +655,7 @@ fun LauncherScreen(
                             if (topSpacerHeight > 0.dp) {
                                 Spacer(modifier = Modifier.height(topSpacerHeight))
                             }
-                            val headerTextStyle = shadowedTextStyle(SoftTextShadow)
-                            val headerClockTextStyle = shadowedTextStyle(ClockTextShadow)
-                            val onClockClick = remember(viewModel) { { viewModel.openClock() } }
-                            val onCalendarClick = remember(viewModel) { { viewModel.openCalendar() } }
-                            val onAddTopWidgetClick = remember(viewModel) {
-                                { viewModel.openWidgetPicker(null) }
-                            }
-                            val onRemoveTopWidgetClick = remember(viewModel, appWidgetHost) {
-                                { widgetId: Int -> viewModel.removeTopWidget(widgetId, appWidgetHost) }
-                            }
-                            val onSetActiveEditingContainer = remember(viewModel) {
-                                { key: String? -> viewModel.setActiveEditingContainer(key) }
-                            }
-                            val onConfigureWidgetClick = remember(handleConfigureExistingWidget) {
-                                { widgetId: Int, providerInfo: AppWidgetProviderInfo ->
-                                    handleConfigureExistingWidget(widgetId, providerInfo)
-                                }
-                            }
-                            NirantaraHeader(
-                                batteryState = state.batteryState,
-                                topWidgetIds = state.topWidgetIds,
-                                topWidgetId = state.topWidgetId,
-                                activeEditingContainerKey = state.activeEditingContainerKey,
-                                widgetsRevision = state.widgetsRevision,
-                                allowResizeBelowMin = state.allowWidgetResizeBelowMin,
-                                appWidgetHost = appWidgetHost,
-                                appWidgetManager = appWidgetManager,
-                                widgetViewCache = widgetViewCache,
-                                onClockClick = onClockClick,
-                                onCalendarClick = onCalendarClick,
-                                onAddTopWidgetClick = onAddTopWidgetClick,
-                                onRemoveTopWidgetClick = onRemoveTopWidgetClick,
-                                onSetActiveEditingContainer = onSetActiveEditingContainer,
-                                onConfigureWidgetClick = onConfigureWidgetClick,
-                                resolveWidgetCells = viewModel::resolveWidgetCells,
-                                onSaveWidgetCells = viewModel::saveWidgetCells
-                            )
+                            headerContent()
                             Spacer(modifier = Modifier.height(8.dp))
                         }
                     }
@@ -823,6 +869,7 @@ fun LauncherScreen(
             onFingerWindowY = { y -> fingerWindowY[0] = y },
             onSearch = viewModel::openSearch,
             onLetterSelected = { letter ->
+                railPick = letter
                 val targetIndex = if (letter == RAIL_NIRANTARA_ENTRY) {
                     listItems.indexOfFirst { it is LauncherListItem.NirantaraLabelItem }
                 } else {
@@ -1185,19 +1232,23 @@ private fun extractViewportWidgetIds(
 private fun ViewportTracker(
     listState: LazyListState,
     listItems: List<LauncherListItem>,
-    topWidgetIds: List<Int>
+    topWidgetIds: List<Int>,
+    /** The header has its own pane (landscape), so its widgets are always on screen. */
+    headerAlwaysShown: Boolean = false
 ) {
     val pauser = remember { WidgetIdlePausers.current() }
     if (pauser == null) return
-    LaunchedEffect(listState, listItems, topWidgetIds) {
+    LaunchedEffect(listState, listItems, topWidgetIds, headerAlwaysShown) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo }
             .collect { visibleItems ->
-                val widgetIds = extractViewportWidgetIds(visibleItems, listItems, topWidgetIds)
+                val inList = extractViewportWidgetIds(visibleItems, listItems, topWidgetIds)
+                val widgetIds = if (headerAlwaysShown) inList + topWidgetIds else inList
                 pauser.setViewportWidgets(widgetIds)
             }
     }
 }
 
+private const val LANDSCAPE_HEADER_PANE_FRACTION = 0.45f
 private const val SEARCH_ENTER_DURATION_MS = 220
 private const val SEARCH_EXIT_DURATION_MS = 180
 private const val SEARCH_SLIDE_DIVISOR = 6

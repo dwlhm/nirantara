@@ -61,6 +61,7 @@ object ArusTokens {
     val space2 = 8.dp
     val space3 = 12.dp
     val space4 = 16.dp
+    val space6 = 24.dp
     val space12 = 48.dp
 
     val radiusXs = 6.dp

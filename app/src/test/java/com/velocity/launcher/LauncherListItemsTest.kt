@@ -218,4 +218,13 @@ class LauncherListItemsTest {
         assertEquals("not mid-word", emptyList<String>(), withFolderMatches(emptyList(), listOf(folder, other), "ntor").map { it.label })
     }
 
+
+    @Test
+    fun inLandscapeTheHeaderLeavesTheListForItsOwnPane() {
+        val portrait = buildLauncherListItems(emptyList(), emptyList(), null, TEST_VERSION_NAME)
+        val landscape = buildLauncherListItems(emptyList(), emptyList(), null, TEST_VERSION_NAME, includeHeader = false)
+        assertTrue(portrait.first() is LauncherListItem.HeaderItem)
+        assertTrue(landscape.none { it is LauncherListItem.HeaderItem })
+        assertEquals(portrait.drop(1), landscape)
+    }
 }
