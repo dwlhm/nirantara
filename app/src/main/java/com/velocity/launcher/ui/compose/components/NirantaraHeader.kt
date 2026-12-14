@@ -1,5 +1,7 @@
 package com.velocity.launcher.ui.compose.components
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -87,14 +89,29 @@ private fun rememberMinuteTick(): Long {
     return currentTime
 }
 
+/** The header clock: 24-hour or 12-hour as the system is set, without AM/PM (docs/design `clock`). */
+internal fun clockText(time: Long, is24Hour: Boolean): String =
+    SimpleDateFormat(if (is24Hour) "HH:mm" else "h:mm", Locale.getDefault()).format(Date(time))
+
+/** The header date in the device's language and order, e.g. "Senin, 14 Desember". */
+internal fun dateText(time: Long, locale: Locale): String =
+    SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd"), locale).format(Date(time))
+
+/** docs/design HomeHeader: the battery shows only while charging or at 15% or less. */
+internal fun showsBattery(battery: BatteryState): Boolean =
+    battery.isCharging || battery.isPlugged || battery.level <= 15
+
 @Composable
 fun DigitalClock(
     currentTime: Long,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    val formattedTime = remember(currentTime) { timeFormat.format(Date(currentTime)) }
+    val context = LocalContext.current
+    // Read per minute tick: the 24-hour setting can change while home is open.
+    val formattedTime = remember(currentTime) {
+        clockText(currentTime, android.text.format.DateFormat.is24HourFormat(context))
+    }
     val clockTextStyle = shadowedTextStyle(ClockTextShadow)
 
     Text(
@@ -119,8 +136,8 @@ fun DateBadge(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dateFormat = remember { SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()) }
-    val formattedDate = remember(currentTime) { dateFormat.format(Date(currentTime)) }
+    val locale = LocalConfiguration.current.locales[0]
+    val formattedDate = remember(currentTime, locale) { dateText(currentTime, locale) }
     val dateTextStyle = shadowedTextStyle(SoftTextShadow)
 
     Row(
@@ -255,9 +272,10 @@ fun NirantaraHeader(
             ) {
                 DateBadge(currentTime = currentTime, onClick = onCalendarClick)
 
-                Spacer(modifier = Modifier.width(16.dp))
-
-                BatteryBadge(batteryState = batteryState)
+                if (showsBattery(batteryState)) {
+                    Spacer(modifier = Modifier.width(16.dp))
+                    BatteryBadge(batteryState = batteryState)
+                }
             }
         }
 
