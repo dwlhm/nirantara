@@ -35,6 +35,18 @@ class PullDownDetectorTest {
     }
 
     @Test
+    fun aGestureThatStartedBelowTheTopNeverFires() {
+        // A drag from mid-list scrolls the list to its top and keeps pulling: the rest of that same
+        // drag is not a pull on a list at its top, so it must not open the shade.
+        val d = PullDownDetector(100f)
+        d.reset(armed = false)
+        assertFalse(d.onDrag(0f, 150f))
+        assertFalse(d.onDrag(0f, 400f))
+        d.reset(armed = true)
+        assertTrue("the next gesture, started at the top, still fires", d.onDrag(0f, 150f))
+    }
+
+    @Test
     fun aSidewaysSwipeThatDriftsDownDoesNotFire() {
         val d = PullDownDetector(100f)
         assertFalse(d.onDrag(300f, 120f))

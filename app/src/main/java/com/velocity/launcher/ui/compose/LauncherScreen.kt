@@ -524,7 +524,8 @@ fun LauncherScreen(
                 .pointerInput(pullDownDetector) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        pullDownDetector.reset()
+                        // Armed only when the list is already at its top as the finger goes down.
+                        pullDownDetector.reset(armed = !listState.canScrollBackward)
                         do {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.singleOrNull()
