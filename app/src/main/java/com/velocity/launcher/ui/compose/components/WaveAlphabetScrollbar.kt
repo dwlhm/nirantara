@@ -98,9 +98,11 @@ import kotlinx.coroutines.flow.first
 private const val RAIL_FAVORITES_LETTER = "★"
 /**
  * The rail entry for the list's last section, "Nirantara" (search and settings rows): drawn as a
- * gear, the bottom counterpart of the favourites star. Selecting it scrolls there, like a letter.
+ * small dot at the rail's end, the bottom counterpart of the favourites star; the bubble shows a
+ * gear while it is selected. Selecting it scrolls there, like a letter.
  */
 const val RAIL_NIRANTARA_ENTRY = "⚙"
+private val RAIL_NIRANTARA_DOT_RADIUS = 3.dp
 
 val DEFAULT_ANCHOR_LETTERS: Set<String> = setOf(
     RAIL_FAVORITES_LETTER, "A", "E", "I", "M", "Q", "U", "Z", "#", RAIL_NIRANTARA_ENTRY
@@ -909,7 +911,6 @@ private fun SingleSideWaveScrollbar(
         val primaryColor = arus.kunyit
         val defaultTextColor = arus.ink.copy(alpha = 0.95f)
         val favoritesPainter = rememberVectorPainter(Icons.Default.Star)
-        val nirantaraPainter = rememberVectorPainter(Icons.Default.Settings)
         val activeGlyphFilter = remember(primaryColor) { ColorFilter.tint(primaryColor) }
         val inactiveGlyphFilter = remember(defaultTextColor) { ColorFilter.tint(defaultTextColor) }
 
@@ -994,8 +995,16 @@ private fun SingleSideWaveScrollbar(
                         // Text only gets a scale transform while it is visibly raised: at rest the
                         // scale is one, and an identity save/scale/restore per glyph broke batching.
                         val glyph = layoutCache.iconGlyph[i]
-                        if (glyph != GLYPH_NONE) {
-                            val painter = if (glyph == GLYPH_NIRANTARA) nirantaraPainter else favoritesPainter
+                        if (glyph == GLYPH_NIRANTARA) {
+                            // The Nirantara section is a quiet dot at the rail's end, not an icon.
+                            drawCircle(
+                                color = color,
+                                radius = RAIL_NIRANTARA_DOT_RADIUS.toPx() * glyphScale,
+                                center = Offset(letterCenterX, letterCenterY),
+                                alpha = alpha
+                            )
+                        } else if (glyph != GLYPH_NONE) {
+                            val painter = favoritesPainter
                             val iconSize = baseFontSize.toPx() * 1.15f * glyphScale
                             val topLeftX = letterCenterX - iconSize / 2f
                             val topLeftY = letterCenterY - iconSize / 2f
