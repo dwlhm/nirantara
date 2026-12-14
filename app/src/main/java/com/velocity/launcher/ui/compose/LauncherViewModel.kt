@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose
 
+import com.velocity.launcher.data.WallpaperCrop
 import com.velocity.launcher.R
 import com.velocity.launcher.data.Suggestions
 import com.velocity.launcher.ui.compose.components.RAIL_NIRANTARA_ENTRY
@@ -473,7 +474,33 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Custom Wallpaper & Color Management
-    fun onWallpaperPicked(uri: Uri) = setCustomWallpaper(uri)
+    /** The picked picture is framed first (WallpaperFramer); it is set by [confirmWallpaperDraft]. */
+    fun onWallpaperPicked(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val bitmap = WallpaperColorExtractor.decodeForFraming(getApplication(), uri) ?: return@launch
+            wallpaperDraftBitmap = bitmap
+            _state.update { it.copy(wallpaperDraft = bitmap.asImageBitmap()) }
+        }
+    }
+
+    private var wallpaperDraftBitmap: android.graphics.Bitmap? = null
+
+    /** Sets the [rect] part of the framed picture as the wallpaper. */
+    fun confirmWallpaperDraft(rect: WallpaperCrop.Rect) {
+        val bitmap = wallpaperDraftBitmap ?: return
+        if (_state.value.pendingUndo is PendingUndo.RemovedWallpaper) _state.update { it.copy(pendingUndo = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val file = WallpaperColorExtractor.saveCrop(getApplication(), bitmap, rect)
+            wallpaperDraftBitmap = null
+            _state.update { it.copy(wallpaperDraft = null) }
+            if (file != null) applyWallpaperFile(file)
+        }
+    }
+
+    fun cancelWallpaperDraft() {
+        wallpaperDraftBitmap = null
+        _state.update { it.copy(wallpaperDraft = null) }
+    }
 
     fun setCustomWallpaper(uri: Uri) {
         // The new picture replaces the file an undo would bring back, and finishing that undo must

@@ -233,4 +233,9 @@
     <string name="caption_badge">Badge</string>
     <string name="caption_hide">Sembunyi</string>
     <string name="caption_info">Info</string>
+    <!-- Framing a gallery picture -->
+    <string name="framer_picture">Gambar wallpaper. Geser dan cubit untuk mengatur bagian yang tampil.</string>
+    <string name="framer_hint">Geser dan cubit untuk mengatur bagian yang tampil</string>
+    <string name="framer_cancel">Batal</string>
+    <string name="framer_set">Pasang</string>
 </resources>

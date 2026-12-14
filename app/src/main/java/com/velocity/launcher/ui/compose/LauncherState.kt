@@ -121,6 +121,8 @@ data class LauncherState(
     // cannot be open without settings and back always has a page to return to.
     val settingsPage: SettingsPage? = null,
     val pendingUndo: PendingUndo? = null,
+    /** A gallery picture being framed before it becomes the wallpaper; null when none. */
+    val wallpaperDraft: ImageBitmap? = null,
     /** Darkest, middle and brightest colours of the in-app wallpaper picture; empty without one. */
     val pictureWallpaperColors: List<Color> = emptyList(),
     /** The system wallpaper's colours (WallpaperColors); empty when the system does not tell. */

@@ -93,6 +93,37 @@ object WallpaperColorExtractor {
     /**
      * Safely copies an image from a content URI to internal app storage, downscaling to prevent OOM.
      */
+    /** [uri] decoded for framing, at most [MAX_WALLPAPER_DIMENSION] on its long side; null when it cannot be read. */
+    suspend fun decodeForFraming(context: Context, uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            var sample = 1
+            while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_WALLPAPER_DIMENSION) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        }.getOrNull()
+    }
+
+    /** Saves the [rect] part of [bitmap] (its own pixels) as the in-app wallpaper file. */
+    suspend fun saveCrop(context: Context, bitmap: Bitmap, rect: WallpaperCrop.Rect): File? = withContext(Dispatchers.IO) {
+        runCatching {
+            val left = rect.left.roundToInt().coerceIn(0, bitmap.width - 1)
+            val top = rect.top.roundToInt().coerceIn(0, bitmap.height - 1)
+            val width = rect.width.roundToInt().coerceIn(1, bitmap.width - left)
+            val height = rect.height.roundToInt().coerceIn(1, bitmap.height - top)
+            val cropped = Bitmap.createBitmap(bitmap, left, top, width, height)
+            val targetFile = getCustomWallpaperFile(context)
+            val tempFile = File(context.filesDir, "${WALLPAPER_FILE_NAME}.tmp")
+            FileOutputStream(tempFile).use { cropped.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            if (cropped !== bitmap) cropped.recycle()
+            if (targetFile.exists()) targetFile.delete()
+            tempFile.renameTo(targetFile)
+            targetFile.takeIf { it.exists() && it.length() > 0 }
+        }.getOrNull()
+    }
+
     suspend fun copyUriToInternalStorage(context: Context, uri: Uri): File? = withContext(Dispatchers.IO) {
         try {
             // First decode bounds

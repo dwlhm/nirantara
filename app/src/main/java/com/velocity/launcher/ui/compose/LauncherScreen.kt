@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose
 
+import com.velocity.launcher.ui.compose.components.WallpaperFramer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -1122,6 +1123,15 @@ fun LauncherScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = ArusTokens.space4, vertical = ArusTokens.space2)
         )
+
+        // 12. Framing a gallery picture before it becomes the wallpaper.
+        state.wallpaperDraft?.let { picture ->
+            WallpaperFramer(
+                picture = picture,
+                onConfirm = viewModel::confirmWallpaperDraft,
+                onCancel = viewModel::cancelWallpaperDraft
+            )
+        }
 
         // 11. Debug-Only Performance Overlay (no-op in release builds)
         perfOverlay?.Render()
