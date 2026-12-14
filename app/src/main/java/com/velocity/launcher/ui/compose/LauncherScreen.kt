@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose
 
+import com.velocity.launcher.util.appVersionName
 import com.velocity.launcher.ui.compose.components.RAIL_NIRANTARA_ENTRY
 import com.velocity.launcher.ui.compose.components.NirantaraRow
 import androidx.compose.material.icons.filled.Search
@@ -163,13 +164,7 @@ fun LauncherScreen(
     val density = LocalDensity.current
     val context = LocalContext.current
 
-    val versionName = remember(context) {
-        try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: FALLBACK_VERSION_NAME
-        } catch (e: Exception) {
-            FALLBACK_VERSION_NAME
-        }
-    }
+    val versionName = remember(context) { context.appVersionName() }
 
     // batteryState is deliberately absent from this key: it changes on every battery broadcast, and
     // rebuilding the list for it would allocate one item per app and re-run every visible row. The
@@ -1205,5 +1200,4 @@ private fun ViewportTracker(
 private const val SEARCH_ENTER_DURATION_MS = 220
 private const val SEARCH_EXIT_DURATION_MS = 180
 private const val SEARCH_SLIDE_DIVISOR = 6
-private const val FALLBACK_VERSION_NAME = "0.0.0"
 

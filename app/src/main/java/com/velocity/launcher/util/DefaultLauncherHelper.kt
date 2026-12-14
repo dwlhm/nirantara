@@ -119,3 +119,7 @@ object DefaultLauncherHelper {
         }
     }
 }
+
+/** This app's version name from the package manager, e.g. "0.3.1"; "0.0.0" when it cannot be read. */
+fun Context.appVersionName(): String =
+    runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "0.0.0"

@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.util.appVersionName
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -427,7 +428,11 @@ private fun MainHubPage(
 
     val widgetSummary = if (topWidgetId != -1) "Widget header aktif" else "Atur widget header"
     val appsSubtitle = "$widgetSummary • $hiddenAppsCount aplikasi tersembunyi"
-    val systemSubtitle = "Jadikan default • Versi 1.0"
+    val context = LocalContext.current
+    val isDefaultLauncher by rememberIsDefaultLauncher()
+    val versionName = remember(context) { context.appVersionName() }
+    // What is true now: "Jadikan default" only while it is not, and the real version.
+    val systemSubtitle = (if (isDefaultLauncher) "Peluncur default" else "Jadikan default") + " • Versi $versionName"
 
     Column(
         modifier = Modifier
@@ -2652,15 +2657,12 @@ private fun AppsSearchSubPage(
 // ---------------------------------------------------------------------------
 // 6. Sistem & Peluncur Default Sub-page (System)
 // ---------------------------------------------------------------------------
+/** Whether Nirantara is the default home app, re-read whenever the screen resumes (the user may have just changed it). */
 @Composable
-private fun SystemSubPage(
-    topReachabilitySpacer: Dp,
-    onBack: () -> Unit
-) {
+private fun rememberIsDefaultLauncher(): androidx.compose.runtime.MutableState<Boolean> {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val isDefault = remember { mutableStateOf(DefaultLauncherHelper.isDefaultLauncher(context)) }
-
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -2668,10 +2670,18 @@ private fun SystemSubPage(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    return isDefault
+}
+
+@Composable
+private fun SystemSubPage(
+    topReachabilitySpacer: Dp,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val isDefault = rememberIsDefaultLauncher()
 
     Column(
         modifier = Modifier
@@ -2822,7 +2832,7 @@ private fun SystemSubPage(
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                             )
                             Text(
-                                text = "Versi 1.0 • Minimal & Ergonomic",
+                                text = "Versi ${remember(context) { context.appVersionName() }}",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
