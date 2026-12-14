@@ -1,5 +1,7 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.R
+import androidx.compose.ui.res.stringResource
 import android.content.pm.ShortcutInfo
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -108,13 +110,13 @@ fun AppShortcutsPopup(
                 .padding(ArusTokens.space2)
         ) {
             if (!hasShortcutHostPermission) {
-                PopupRow(label = "Jadikan launcher default untuk melihat shortcut", onClick = onOpenDefaultLauncherSettings) {
+                PopupRow(label = stringResource(R.string.shortcuts_need_default), onClick = onOpenDefaultLauncherSettings) {
                     Icon(Icons.Outlined.Tune, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(20.dp))
                 }
             }
             PinnedShortcuts.pinnedFirst(shortcuts, isShortcutPinned).take(MAX_POPUP_SHORTCUTS).forEach { shortcut ->
                 val icon = rememberShortcutIconBitmap(shortcut, getShortcutIconBitmap(shortcut))
-                val title = shortcut.shortLabel?.toString() ?: shortcut.longLabel?.toString() ?: "Shortcut"
+                val title = shortcut.shortLabel?.toString() ?: shortcut.longLabel?.toString() ?: stringResource(R.string.shortcut_fallback)
                 PopupRow(
                     label = title,
                     onClick = { onShortcutClick(shortcut) },

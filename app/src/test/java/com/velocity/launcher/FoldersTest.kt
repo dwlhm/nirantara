@@ -31,7 +31,7 @@ class FoldersTest {
         fun apply(f: List<Folder>): List<Folder>
     }
     private data class Create(val id: String, val name: String, val key: AppKey) : Op {
-        override fun apply(f: List<Folder>) = Folders.create(f, id, name, key)
+        override fun apply(f: List<Folder>) = Folders.create(f, id, name, key, "Folder baru")
     }
     private data class Add(val id: String, val key: AppKey) : Op {
         override fun apply(f: List<Folder>) = Folders.add(f, id, key)
@@ -121,9 +121,9 @@ class FoldersTest {
     @Test
     fun blankNameKeepsTheOldOneAndNewFoldersGetADefault() {
         val k = keys[0]
-        val created = Folders.create(emptyList(), "f1", "   ", k)
-        assertEquals(Folders.DEFAULT_NAME, created.single().name)
-        assertEquals(Folders.DEFAULT_NAME, Folders.rename(created, "f1", " ").single().name)
+        val created = Folders.create(emptyList(), "f1", "   ", k, "Folder baru")
+        assertEquals("Folder baru", created.single().name)
+        assertEquals("Folder baru", Folders.rename(created, "f1", " ").single().name)
         assertEquals("Kerja", Folders.rename(created, "f1", " Kerja ").single().name)
     }
 }

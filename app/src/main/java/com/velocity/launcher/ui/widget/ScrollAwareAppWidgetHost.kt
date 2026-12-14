@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.widget
 
+import com.velocity.launcher.R
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetProviderInfo
@@ -304,12 +305,12 @@ fun buildWidgetErrorView(context: Context, widgetLabel: CharSequence?): View {
             cornerRadius = 28 * density
         }
         addView(TextView(context).apply {
-            text = if (name != null) "Widget $name tidak bisa dimuat." else "Widget ini tidak bisa dimuat."
+            text = if (name != null) context.getString(R.string.widget_error_named, name) else context.getString(R.string.widget_error)
             setTextColor(ink)
             textSize = 15f
         })
         addView(TextView(context).apply {
-            text = "Tahan untuk mengatur ulang atau menghapusnya."
+            text = context.getString(R.string.widget_error_hint)
             setTextColor(inkMuted)
             textSize = 13f
             setPadding(0, (4 * density).toInt(), 0, 0)

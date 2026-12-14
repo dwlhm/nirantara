@@ -1,5 +1,7 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import android.appwidget.AppWidgetHost
@@ -190,7 +192,7 @@ fun BatteryBadge(
         )
         Spacer(modifier = Modifier.width(4.dp))
         Text(
-            text = "${batteryState.level}%",
+            text = stringResource(R.string.battery_level, batteryState.level),
             style = batteryTextStyle,
             color = if (batteryState.isCharging) {
                 MaterialTheme.colorScheme.primary

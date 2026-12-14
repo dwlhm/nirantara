@@ -1,5 +1,7 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.R
+import androidx.compose.ui.res.stringResource
 import com.velocity.launcher.data.AppSubtitles
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -67,12 +69,12 @@ fun HiddenAppsScreen(
                 title = {
                     Column {
                         Text(
-                            text = "Hidden Apps",
+                            text = stringResource(R.string.hidden_apps_title),
                             fontWeight = FontWeight.Bold,
                             fontSize = 22.sp
                         )
                         Text(
-                            text = "Hidden from home screen drawer",
+                            text = stringResource(R.string.hidden_apps_subtitle),
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                         )
@@ -82,7 +84,7 @@ fun HiddenAppsScreen(
                     IconButton(onClick = onClose) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = stringResource(R.string.action_back)
                         )
                     }
                 },
@@ -112,14 +114,14 @@ fun HiddenAppsScreen(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "No hidden apps",
+                            text = stringResource(R.string.hidden_apps_empty),
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Medium
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Swipe left or long press any app to hide it",
+                            text = stringResource(R.string.hidden_apps_empty_hint),
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
                             fontSize = 13.sp
                         )
@@ -152,7 +154,7 @@ fun HiddenAppsScreen(
                                 if (iconBitmap != null) {
                                     Image(
                                         bitmap = iconBitmap,
-                                        contentDescription = app.accessibilityLabel,
+                                        contentDescription = app.spokenLabel(),
                                         modifier = Modifier.size(40.dp)
                                     )
                                 }
@@ -182,7 +184,7 @@ fun HiddenAppsScreen(
                                     onClick = { onUnhideApp(app) },
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text(text = "Unhide", fontSize = 13.sp)
+                                    Text(text = stringResource(R.string.hidden_apps_unhide), fontSize = 13.sp)
                                 }
                             }
                         }

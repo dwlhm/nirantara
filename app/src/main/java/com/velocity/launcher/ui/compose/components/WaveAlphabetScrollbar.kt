@@ -1,5 +1,7 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.offset
@@ -120,12 +122,20 @@ private val RAIL_ACTION_ICON = 16.dp
 /** Where the rail draws its letters: this far in from the screen edge (see defaultCenterX). */
 private val RAIL_LETTER_AXIS = 18.dp
 
-/** What TalkBack reads for a rail entry: the favourites icon by name, letters as themselves. */
-private fun railEntryDescription(letter: String): String = when (letter) {
-    RAIL_FAVORITES_LETTER -> "Favorit"
-    RAIL_NIRANTARA_ENTRY -> "Nirantara"
-    "#" -> "Angka dan simbol"
-    else -> letter
+/** What TalkBack reads for a rail entry: the marks by name, letters as themselves. */
+@Composable
+private fun railEntryDescriptions(): (String) -> String {
+    val favorites = stringResource(R.string.rail_favorites)
+    val nirantara = stringResource(R.string.rail_nirantara)
+    val symbols = stringResource(R.string.rail_symbols)
+    return { letter ->
+        when (letter) {
+            RAIL_FAVORITES_LETTER -> favorites
+            RAIL_NIRANTARA_ENTRY -> nirantara
+            "#" -> symbols
+            else -> letter
+        }
+    }
 }
 
 /**
@@ -1064,6 +1074,7 @@ private fun SingleSideWaveScrollbar(
                 // also a node of its own, in rail order, that a double tap selects as a tap does.
                 // Semantics only: the touch strip above still receives every finger.
                 if (touchEnabled) {
+                    val railEntryDescription = railEntryDescriptions()
                     Column(modifier = Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
                         alphabet.forEach { letter ->
                             Box(
@@ -1195,14 +1206,15 @@ private fun SingleSideWaveScrollbar(
             val currentOnSearch by rememberUpdatedState(onSearch)
             val actionsTop = with(density) { (railTopY + railHeightPx).toDp() }
             val pastEdge = RAIL_ACTION_SIZE / 2 - RAIL_LETTER_AXIS
+            val searchLabel = stringResource(R.string.search)
             Box(
                 modifier = Modifier
                     .align(if (isRightSide) Alignment.TopEnd else Alignment.TopStart)
                     .offset(x = if (isRightSide) pastEdge else -pastEdge, y = actionsTop)
                     .size(RAIL_ACTION_SIZE)
                     .clip(CircleShape)
-                    .clickable(enabled = touchEnabled, onClickLabel = "Cari", onClick = { currentOnSearch() })
-                    .semantics { contentDescription = "Cari" },
+                    .clickable(enabled = touchEnabled, onClickLabel = searchLabel, onClick = { currentOnSearch() })
+                    .semantics { contentDescription = searchLabel },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1274,7 +1286,7 @@ private fun SingleSideWaveScrollbar(
                         } else if (letterToShow == RAIL_FAVORITES_LETTER) {
                             Icon(
                                 imageVector = Icons.Default.Star,
-                                contentDescription = "Favorit",
+                                contentDescription = stringResource(R.string.rail_favorites),
                                 tint = arus.ink,
                                 modifier = Modifier.size(bubbleIconSizeDp)
                             )

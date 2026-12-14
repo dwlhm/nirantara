@@ -1,5 +1,6 @@
 package com.velocity.launcher.data
 
+import com.velocity.launcher.R
 import java.net.URLDecoder
 import java.net.URLEncoder
 
@@ -37,7 +38,7 @@ data class Folder(val id: String, val name: String, val members: List<AppKey>)
  */
 object Folders {
 
-    const val DEFAULT_NAME = "Folder baru"
+    /** Used for a blank name; the caller passes the localized default (R.string.folder_default_name). */
     private const val FAVORITE_PREFIX = "folder:"
 
     /** The entry a favourite folder has in the favourites set, beside package names. */
@@ -46,9 +47,9 @@ object Folders {
     fun folderOf(folders: List<Folder>, key: AppKey): Folder? = folders.firstOrNull { key in it.members }
 
     /** A new folder [id] holding [first], taken out of any folder it was in. */
-    fun create(folders: List<Folder>, id: String, name: String, first: AppKey): List<Folder> {
+    fun create(folders: List<Folder>, id: String, name: String, first: AppKey, fallbackName: String): List<Folder> {
         if (folders.any { it.id == id }) return folders
-        val folderName = name.trim().ifEmpty { DEFAULT_NAME }
+        val folderName = name.trim().ifEmpty { fallbackName }
         return normalize(folders.map { it.copy(members = it.members - first) } + Folder(id, folderName, listOf(first)))
     }
 

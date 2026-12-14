@@ -30,8 +30,6 @@ data class AppModel(
 ) {
     val popupWidgetId: Int? get() = popupWidgetIds.firstOrNull()
 
-    /** What a screen reader says: a work app is named as such, since its label equals the personal one. */
-    val accessibilityLabel: String get() = if (isWorkProfile) "$label (kerja)" else label
 }
 
 

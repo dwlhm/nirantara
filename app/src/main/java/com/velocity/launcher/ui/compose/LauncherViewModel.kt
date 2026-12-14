@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose
 
+import com.velocity.launcher.R
 import com.velocity.launcher.data.Suggestions
 import com.velocity.launcher.ui.compose.components.RAIL_NIRANTARA_ENTRY
 import android.os.Looper
@@ -128,6 +129,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
      * a process death they are swept, which completes the removal.
      */
     private val heldWidgetIds = mutableSetOf<Int>()
+    private val defaultFolderName: String get() = getApplication<Application>().getString(R.string.folder_default_name)
     private var undoTokens = 0L
 
     private val _state = MutableStateFlow(LauncherState())
@@ -649,7 +651,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val id = UUID.randomUUID().toString()
         closeBottomSheet()
         _state.update { it.copy(activeFolderSheetId = id, folderSheetStartsEditing = true) }
-        updateFolders { Folders.create(it, id, Folders.DEFAULT_NAME, appKey(app)) }
+        updateFolders { Folders.create(it, id, defaultFolderName, appKey(app), defaultFolderName) }
     }
 
     fun moveAppToFolder(app: AppModel, folderId: String) = updateFolders { Folders.add(it, folderId, appKey(app)) }

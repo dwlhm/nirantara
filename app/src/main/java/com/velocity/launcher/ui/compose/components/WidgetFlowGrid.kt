@@ -1,5 +1,7 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.R
+import androidx.compose.ui.res.stringResource
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -368,9 +370,9 @@ fun WidgetFlowGrid(
                 val selectedInfo = selected?.let { appWidgetManager.getAppWidgetInfo(it) }
                 if (selected != null && selectedInfo != null) {
                     if (WidgetConfigurePolicy.canReconfigure(selectedInfo)) {
-                        GridAction(Icons.Default.Edit, "Atur ulang", colors.ink) { onConfigureWidgetClick(selected, selectedInfo) }
+                        GridAction(Icons.Default.Edit, stringResource(R.string.widget_reconfigure), colors.ink) { onConfigureWidgetClick(selected, selectedInfo) }
                     }
-                    GridAction(Icons.Default.RestartAlt, "Ukuran awal", colors.ink) {
+                    GridAction(Icons.Default.RestartAlt, stringResource(R.string.widget_default_size), colors.ink) {
                         val current = cells[selected]
                         if (current != null && measuredCellDp > 0f) {
                             val (sx, sy) = defaultWidgetCells(selectedInfo, measuredCellDp)
@@ -378,17 +380,17 @@ fun WidgetFlowGrid(
                                 ?.let(currentOnSaveCells)
                         }
                     }
-                    GridAction(Icons.Default.DeleteOutline, "Hapus", colors.danger) {
+                    GridAction(Icons.Default.DeleteOutline, stringResource(R.string.widget_remove), colors.danger) {
                         selectedId = null
                         onRemoveWidgetClick(selected)
                     }
                     Spacer(modifier = Modifier.weight(1f))
                 } else if (onAddWidgetClick != null) {
-                    GridAction(Icons.Default.Add, "Tambah widget", colors.ink, onAddWidgetClick)
+                    GridAction(Icons.Default.Add, stringResource(R.string.widget_add), colors.ink, onAddWidgetClick)
                     Spacer(modifier = Modifier.weight(1f))
                 }
                 if (isContainerEditing && onFinishEditing != null) {
-                    GridAction(Icons.Default.Check, "Selesai", colors.arus, onFinishEditing)
+                    GridAction(Icons.Default.Check, stringResource(R.string.action_done), colors.arus, onFinishEditing)
                 }
             }
         }
@@ -475,7 +477,7 @@ private fun ResizeHandles(
             }
         }
         Text(
-            text = "${rect.spanX} × ${rect.spanY} sel",
+            text = stringResource(R.string.widget_cells, rect.spanX, rect.spanY),
             color = colors.onKunyit,
             fontSize = 13.sp,
             fontFamily = ArusFonts.mono,

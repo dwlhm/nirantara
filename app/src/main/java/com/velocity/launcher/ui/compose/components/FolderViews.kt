@@ -1,5 +1,7 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.R
+import androidx.compose.ui.res.stringResource
 import com.velocity.launcher.ui.compose.folderCandidatesMatching
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.ui.graphics.SolidColor
@@ -117,15 +119,16 @@ fun FolderListItem(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val description = stringResource(R.string.folder_description, folder.name, folder.apps.size)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(ArusTokens.radiusSm))
             .arusFocusRing()
-            .combinedClickable(onClickLabel = "Buka folder", onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(onClickLabel = stringResource(R.string.folder_open), onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 8.dp, vertical = 8.dp)
-            .semantics { contentDescription = "Folder ${folder.name}, ${folder.apps.size} aplikasi" },
+            .semantics { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box {
@@ -188,7 +191,7 @@ fun FolderPopup(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = ArusTokens.space2)
                 )
-                IconAction(icon = Icons.Outlined.Tune, label = "Atur folder", onClick = onEditFolder)
+                IconAction(icon = Icons.Outlined.Tune, label = stringResource(R.string.folder_edit), onClick = onEditFolder)
             }
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 folder.apps.forEach { app ->
@@ -251,14 +254,14 @@ fun FolderSheet(
                 EditableSheetTitle(
                     text = folder.name,
                     editKey = folder.id,
-                    fieldDescription = "Nama folder",
+                    fieldDescription = stringResource(R.string.folder_name),
                     onRename = onRename,
                     startEditing = startEditing,
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            SectionLabel("Isi")
+            SectionLabel(stringResource(R.string.folder_contents))
             Column(modifier = Modifier.heightIn(max = 288.dp).verticalScroll(rememberScrollState())) {
                 folder.apps.forEach { app ->
                     SheetRow(
@@ -266,17 +269,18 @@ fun FolderSheet(
                         label = app.label,
                         onClick = { onAppClick(app) },
                         trailing = {
-                            IconAction(icon = Icons.Outlined.RemoveCircleOutline, label = "Keluarkan ${app.label}", onClick = { onRemoveApp(app) })
+                            IconAction(icon = Icons.Outlined.RemoveCircleOutline, label = stringResource(R.string.folder_remove_app, app.label), onClick = { onRemoveApp(app) })
                         }
                     )
                 }
             }
             SheetRow(
                 leading = { Icon(Icons.Outlined.Add, contentDescription = null, tint = colors.arus, modifier = Modifier.size(20.dp)) },
-                label = "Tambah aplikasi",
+                label = stringResource(R.string.folder_add_app),
                 onClick = { adding = !adding }
             )
             if (adding) {
+                val addSearchDescription = stringResource(R.string.folder_add_search_description)
                 // A query narrows the apps to add, instead of scrolling every installed app.
                 BasicTextField(
                     value = addQuery,
@@ -287,7 +291,7 @@ fun FolderSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = ArusTokens.space1)
-                        .semantics { contentDescription = "Cari aplikasi untuk ditambahkan" },
+                        .semantics { contentDescription = addSearchDescription },
                     decorationBox = { field ->
                         Row(
                             modifier = Modifier
@@ -301,7 +305,7 @@ fun FolderSheet(
                             Icon(Icons.Outlined.Search, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(ArusTokens.space2))
                             Box(modifier = Modifier.weight(1f)) {
-                                if (addQuery.isEmpty()) Text("Cari aplikasi", color = colors.inkMuted, fontSize = 15.sp)
+                                if (addQuery.isEmpty()) Text(stringResource(R.string.search_apps_hint), color = colors.inkMuted, fontSize = 15.sp)
                                 field()
                             }
                         }
@@ -319,19 +323,19 @@ fun FolderSheet(
                 }
             }
 
-            SectionLabel("Atur")
+            SectionLabel(stringResource(R.string.section_manage))
             Row(
                 modifier = Modifier.fillMaxWidth().height(ArusTokens.space12),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconAction(
                     icon = if (folder.isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                    label = if (folder.isFavorite) "Hapus dari favorit" else "Tambah ke favorit",
+                    label = if (folder.isFavorite) stringResource(R.string.favorite_remove) else stringResource(R.string.favorite_add),
                     active = folder.isFavorite,
                     onClick = onToggleFavorite
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                IconAction(icon = Icons.Outlined.Delete, label = "Hapus folder", tint = colors.danger, onClick = onDelete)
+                IconAction(icon = Icons.Outlined.Delete, label = stringResource(R.string.folder_delete), tint = colors.danger, onClick = onDelete)
             }
         }
     }
@@ -362,13 +366,13 @@ internal fun AppFolderSection(
     val colors = ArusTokens.colors
     var choosing by remember(currentFolderId) { mutableStateOf(false) }
     val current = folders.firstOrNull { it.id == currentFolderId }
-    SectionLabel("Folder")
+    SectionLabel(stringResource(R.string.section_folder))
     SheetRow(
         leading = { Icon(Icons.Outlined.Add, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(20.dp)) },
-        label = if (current != null) "Di folder ${current.name}" else "Masukkan ke folder",
+        label = if (current != null) stringResource(R.string.folder_in, current.name) else stringResource(R.string.folder_move_into),
         onClick = { choosing = !choosing },
         trailing = if (current != null) {
-            { IconAction(icon = Icons.Outlined.RemoveCircleOutline, label = "Keluarkan dari folder", onClick = onRemoveFromFolder) }
+            { IconAction(icon = Icons.Outlined.RemoveCircleOutline, label = stringResource(R.string.folder_take_out), onClick = onRemoveFromFolder) }
         } else null
     )
     if (choosing) {
@@ -381,7 +385,7 @@ internal fun AppFolderSection(
         }
         SheetRow(
             leading = { Box(modifier = Modifier.size(20.dp)) },
-            label = "Folder baru",
+            label = stringResource(R.string.folder_default_name),
             onClick = onCreateFolder
         )
     }

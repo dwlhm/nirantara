@@ -1,68 +1,114 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Indonesian is the default language (docs/design "Konten"): short, plain sentences, no Title Case. -->
 <resources>
-    <!-- App & General -->
+    <!-- Used by the manifest, the accessibility service and the legacy SettingsActivity layout -->
     <string name="app_name">Nirantara</string>
-    <string name="search_hint">Search apps…</string>
-    <string name="search_web">Search web for \"%1$s\"</string>
-    <string name="cancel">Cancel</string>
-    <string name="close">Close</string>
-    <string name="done">Done</string>
-    <string name="save">Save</string>
-    <string name="remove">Remove</string>
-    <string name="launch_app">Launch App</string>
-    <string name="unhide">Unhide</string>
-    <string name="work_profile_tag">Work</string>
-
-    <!-- Sections -->
-    <string name="favorites_title">Favorites</string>
-    <string name="all_apps_title">All Apps</string>
-    <string name="recent_searches">Recent Searches</string>
-    <string name="frequently_used">Frequently Used</string>
-    <string name="clear_history">Clear</string>
-
-    <!-- App Options Bottom Sheet -->
-    <string name="options_title">App Options</string>
-    <string name="pin_to_favorites">Add to Favorites</string>
-    <string name="unpin_from_favorites">Remove from Favorites</string>
-    <string name="attach_widget">Attach Pop-up Widget</string>
-    <string name="change_widget">Change Pop-up Widget</string>
-    <string name="remove_widget">Remove Pop-up Widget</string>
-    <string name="app_info">App Info</string>
-    <string name="uninstall">Uninstall</string>
-    <string name="hide_app">Hide App</string>
-
-    <!-- Widgets -->
-    <string name="add_widget">Add Widget</string>
-    <string name="top_widget">Header Widget</string>
-    <string name="choose_widget">Choose Widget</string>
-    <string name="no_widgets_available">No widgets available for this app</string>
-
-    <!-- Hidden Apps -->
-    <string name="hidden_apps">Hidden Apps</string>
-    <string name="hidden_apps_title">Manage Hidden Apps</string>
-    <string name="no_hidden_apps">No hidden apps</string>
-    <string name="hidden_apps_summary">%1$d app(s) hidden from drawer</string>
-
-    <!-- Settings -->
     <string name="title_settings">Pengaturan Nirantara</string>
     <string name="settings_title">Pengaturan Nirantara</string>
-    <string name="theme_title">Theme Mode</string>
-    <string name="theme_adaptive">Adaptive (Wallpaper)</string>
-    <string name="theme_wallpaper">Wallpaper (Transparent Scrim)</string>
-    <string name="theme_dark">Dark Mode</string>
-    <string name="theme_light">Light Mode</string>
-    <string name="theme_system">System Default</string>
-    <string name="theme_solid_color">Solid Color</string>
-    <string name="theme_amoled">AMOLED Pure Black</string>
-    <string name="scrollbar_position_title">Scrollbar Position</string>
-    <string name="scrollbar_right">Right (Default)</string>
-    <string name="scrollbar_left">Left</string>
-    <string name="scrollbar_both">Both</string>
-    <string name="haptics_title">Haptic Feedback</string>
-    <string name="haptics_summary">Vibrate when scrolling the alphabet</string>
-    <string name="set_as_default_launcher">Set as Default Launcher</string>
-    <string name="manage_hidden_apps">Manage Hidden Apps</string>
-    <!-- Gesture accessibility service -->
     <string name="accessibility_service_label">Nirantara: gestur layar</string>
+    <string name="theme_title">Tema</string>
+    <string name="theme_adaptive">Adaptif</string>
+    <string name="theme_dark">Gelap</string>
+    <string name="theme_light">Terang</string>
+    <string name="theme_system">Ikuti sistem</string>
+    <string name="theme_solid_color">Warna solid</string>
+    <string name="scrollbar_position_title">Posisi rail</string>
+    <string name="scrollbar_right">Kanan</string>
+    <string name="scrollbar_left">Kiri</string>
+    <string name="scrollbar_both">Keduanya</string>
+    <string name="haptics_title">Getar haptik</string>
+    <string name="set_as_default_launcher">Jadikan peluncur default</string>
     <string name="accessibility_service_description">Dipakai hanya untuk dua gestur di layar utama: ketuk dua kali untuk mengunci layar dan geser ke bawah untuk membuka notifikasi. Layanan ini tidak membaca isi layar, ketikan, atau data apa pun.</string>
+
+    <!-- Launcher UI -->
+    <string name="action_back">Kembali</string>
+    <string name="action_close">Tutup</string>
+    <string name="action_collapse">Ciutkan</string>
+    <string name="action_done">Selesai</string>
+    <string name="action_expand">Bentangkan</string>
+    <string name="action_later">Nanti</string>
+    <string name="app_hide">Sembunyikan</string>
+    <string name="app_info">Info aplikasi</string>
+    <string name="app_name_field">Nama aplikasi</string>
+    <string name="app_uninstall">Copot</string>
+    <string name="app_work">%1$s (kerja)</string>
+    <string name="badge_off">Matikan badge</string>
+    <string name="badge_on">Nyalakan badge</string>
+    <string name="battery_level">%1$d%%</string>
+    <string name="favorite_add">Tambah ke favorit</string>
+    <string name="favorite_remove">Hapus dari favorit</string>
+    <string name="folder_add_app">Tambah aplikasi</string>
+    <string name="folder_add_search_description">Cari aplikasi untuk ditambahkan</string>
+    <string name="folder_contents">Isi</string>
+    <string name="folder_default_name">Folder baru</string>
+    <string name="folder_delete">Hapus folder</string>
+    <string name="folder_description">Folder %1$s, %2$d aplikasi</string>
+    <string name="folder_edit">Atur folder</string>
+    <string name="folder_in">Di folder %1$s</string>
+    <string name="folder_move_into">Masukkan ke folder</string>
+    <string name="folder_name">Nama folder</string>
+    <string name="folder_open">Buka folder</string>
+    <string name="folder_remove_app">Keluarkan %1$s</string>
+    <string name="folder_take_out">Keluarkan dari folder</string>
+    <string name="gesture_service_body">Untuk mengunci layar dengan ketuk dua kali, Nirantara butuh layanan aksesibilitasnya. Layanan ini hanya mengunci layar dan membuka notifikasi; ia tidak membaca isi layar atau ketikan.</string>
+    <string name="gesture_service_open">Buka Aksesibilitas</string>
+    <string name="gesture_service_title">Nyalakan layanan gestur</string>
+    <string name="hidden_apps_empty">Belum ada aplikasi tersembunyi</string>
+    <string name="hidden_apps_empty_hint">Tahan sebuah aplikasi di daftar, lalu ketuk Sembunyikan.</string>
+    <string name="hidden_apps_subtitle">Tidak tampil di daftar dan pencarian</string>
+    <string name="hidden_apps_title">Aplikasi tersembunyi</string>
+    <string name="hidden_apps_unhide">Tampilkan</string>
+    <string name="list_widget_add">Tambah widget di daftar</string>
+    <string name="list_widget_manage">Atur widget di daftar</string>
+    <string name="rail_favorites">Favorit</string>
+    <string name="rail_nirantara">Nirantara</string>
+    <string name="rail_symbols">Angka dan simbol</string>
+    <string name="rename">Ubah nama</string>
+    <string name="row_favorite">Favorit</string>
+    <string name="row_has_notification">Ada notifikasi</string>
+    <string name="row_list_widget">Ada widget di daftar</string>
+    <string name="row_open">Buka</string>
+    <string name="row_options">Opsi</string>
+    <string name="search">Cari</string>
+    <string name="search_apps">Aplikasi</string>
+    <string name="search_apps_hint">Cari aplikasi</string>
+    <string name="search_clear">Hapus pencarian</string>
+    <string name="search_hint">Cari aplikasi…</string>
+    <string name="search_history_clear">Hapus</string>
+    <string name="search_history_remove">Hapus dari riwayat</string>
+    <string name="search_no_apps">Tidak ada aplikasi untuk \"%1$s\"</string>
+    <string name="search_recent">Pencarian terakhir</string>
+    <string name="search_suggestions">Saran</string>
+    <string name="search_web">Cari di web</string>
+    <string name="search_web_query">\"%1$s\"</string>
+    <string name="section_favorites">Favorit</string>
+    <string name="section_folder">Folder</string>
+    <string name="section_manage">Atur</string>
+    <string name="section_nirantara">Nirantara</string>
+    <string name="section_shortcuts">Shortcut</string>
+    <string name="settings">Pengaturan</string>
+    <string name="shortcut_fallback">Shortcut</string>
+    <string name="shortcut_of_app">%1$s, shortcut %2$s</string>
+    <string name="shortcut_pin">Sematkan ke favorit</string>
+    <string name="shortcut_unpin">Lepas dari favorit</string>
+    <string name="shortcuts_need_default">Jadikan Nirantara peluncur default untuk melihat shortcut</string>
+    <string name="undo">Urungkan</string>
+    <string name="undo_hidden">%1$s disembunyikan</string>
+    <string name="undo_wallpaper">Wallpaper dihapus</string>
+    <string name="undo_widget">Widget dihapus</string>
+    <string name="version">Versi %1$s</string>
+    <string name="widget_add">Tambah widget</string>
+    <string name="widget_cells">%1$d × %2$d sel</string>
+    <string name="widget_default_size">Ukuran awal</string>
+    <string name="widget_error">Widget ini tidak bisa dimuat.</string>
+    <string name="widget_error_hint">Tahan untuk mengatur ulang atau menghapusnya.</string>
+    <string name="widget_error_named">Widget %1$s tidak bisa dimuat.</string>
+    <string name="widget_fallback_name">Widget</string>
+    <string name="widget_picker_for_app">Pilih widget untuk %1$s</string>
+    <string name="widget_picker_header">Pilih widget header</string>
+    <string name="widget_picker_none">Tidak ada widget</string>
+    <string name="widget_picker_none_for">Tidak ada widget untuk \"%1$s\"</string>
+    <string name="widget_picker_search_hint">Cari aplikasi atau widget…</string>
+    <string name="widget_reconfigure">Atur ulang</string>
+    <string name="widget_remove">Hapus</string>
 </resources>

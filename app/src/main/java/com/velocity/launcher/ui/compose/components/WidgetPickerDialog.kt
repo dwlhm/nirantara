@@ -1,5 +1,7 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.WindowInsets
@@ -228,7 +230,7 @@ fun WidgetPickerDialog(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = if (targetApp != null) "Pilih widget untuk ${targetApp.label}" else "Pilih widget header",
+                    text = if (targetApp != null) stringResource(R.string.widget_picker_for_app, targetApp.label) else stringResource(R.string.widget_picker_header),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -259,7 +261,7 @@ fun WidgetPickerDialog(
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = if (searchQuery.isNotEmpty()) "Tidak ada widget untuk \"$searchQuery\"" else "Tidak ada widget",
+                                text = if (searchQuery.isNotEmpty()) stringResource(R.string.widget_picker_none_for, searchQuery) else stringResource(R.string.widget_picker_none),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                 textAlign = TextAlign.Center
@@ -355,7 +357,7 @@ fun WidgetPickerDialog(
                             ) {
                                 if (searchQuery.isEmpty()) {
                                     Text(
-                                        text = "Cari app atau widget…",
+                                        text = stringResource(R.string.widget_picker_search_hint),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                                     )
@@ -373,7 +375,7 @@ fun WidgetPickerDialog(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
-                                        contentDescription = "Hapus pencarian",
+                                        contentDescription = stringResource(R.string.search_clear),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                         modifier = Modifier.size(14.dp)
                                     )
@@ -387,7 +389,7 @@ fun WidgetPickerDialog(
                     IconButton(onClick = onDismissRequest, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Tutup",
+                            contentDescription = stringResource(R.string.action_close),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -478,7 +480,7 @@ private fun AppGroupHeader(
 
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
-                contentDescription = if (isExpanded) "Collapse" else "Expand",
+                contentDescription = if (isExpanded) stringResource(R.string.action_collapse) else stringResource(R.string.action_expand),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .size(20.dp)
@@ -497,8 +499,9 @@ private fun WidgetPreviewCard(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val label = remember(providerInfo) {
-        providerInfo.loadLabel(context.packageManager).ifBlank { "Widget" }
+    val fallbackName = stringResource(R.string.widget_fallback_name)
+    val label = remember(providerInfo, fallbackName) {
+        providerInfo.loadLabel(context.packageManager).ifBlank { fallbackName }
     }
 
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
@@ -520,7 +523,7 @@ private fun WidgetPreviewCard(
         providerInfo.resizeMode == AppWidgetProviderInfo.RESIZE_HORIZONTAL
     val cellDp = widgetCellDpForScreen(screenWidthDp)
     val (spanWidth, spanHeight) = defaultWidgetCells(providerInfo, cellDp)
-    val spanText = "$spanWidth × $spanHeight sel"
+    val spanText = stringResource(R.string.widget_cells, spanWidth, spanHeight)
 
     Surface(
         modifier = Modifier

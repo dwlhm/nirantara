@@ -1,5 +1,7 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
@@ -142,6 +144,11 @@ fun AppListItem(
     val primaryContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
     val errorContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
 
+    val openLabel = stringResource(R.string.row_open)
+    val optionsLabel = stringResource(R.string.row_options)
+    val shortcutsLabel = stringResource(R.string.section_shortcuts)
+    val notificationLabel = stringResource(R.string.row_has_notification)
+    val spokenLabel = app.spokenLabel()
     val currentEditingKey by rememberUpdatedState(activeEditingContainerKey)
     val currentOnSetEditing by rememberUpdatedState(onSetActiveEditingContainer)
     // A tap, Enter or TalkBack's double tap: each first leaves widget editing, as a tap always did.
@@ -170,10 +177,10 @@ fun AppListItem(
                 }
                 .focusable()
                 .semantics(mergeDescendants = true) {
-                    onClick(label = "Buka") { activate(); true }
-                    onLongClick(label = "Opsi") { currentOnSwipeLeftOrLongPress.value(); true }
-                    customActions = listOf(CustomAccessibilityAction("Shortcut") { currentOnSwipeRight.value(); true })
-                    if (hasNotification) stateDescription = "Ada notifikasi"
+                    onClick(label = openLabel) { activate(); true }
+                    onLongClick(label = optionsLabel) { currentOnSwipeLeftOrLongPress.value(); true }
+                    customActions = listOf(CustomAccessibilityAction(shortcutsLabel) { currentOnSwipeRight.value(); true })
+                    if (hasNotification) stateDescription = notificationLabel
                 }
                 // PointerInputScope deliberately does not expose CoroutineScope, so the gesture's
                 // child jobs are launched from a scope derived from this block's own job. That job is
@@ -353,14 +360,14 @@ fun AppListItem(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .semantics { contentDescription = app.accessibilityLabel }
+                        .semantics { contentDescription = spokenLabel }
                 )
 
                 // Attached Pop-up Widget Indicator
                 if (app.popupWidgetId != null && app.popupWidgetId != -1) {
                     Icon(
                         imageVector = Icons.Default.Widgets,
-                        contentDescription = "Widget attached",
+                        contentDescription = stringResource(R.string.row_list_widget),
                         tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                         modifier = Modifier
                             .size(16.dp)
@@ -372,7 +379,7 @@ fun AppListItem(
                 if (app.isFavorite && !isFavoriteItem) {
                     Icon(
                         imageVector = Icons.Default.Star,
-                        contentDescription = "Favorite",
+                        contentDescription = stringResource(R.string.row_favorite),
                         tint = FAVORITE_STAR_TINT,
                         modifier = Modifier.size(14.dp)
                     )

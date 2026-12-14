@@ -1,5 +1,7 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,6 +58,7 @@ fun PinnedShortcutRow(
 ) {
     val icon = rememberShortcutIconBitmap(shortcut, getShortcutIconBitmap(shortcut))
     val label = shortcut.shortLabel?.toString() ?: shortcut.longLabel?.toString() ?: shortcut.id
+    val description = app?.let { stringResource(R.string.shortcut_of_app, label, it.spokenLabel()) }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -63,7 +66,7 @@ fun PinnedShortcutRow(
             .clip(RoundedCornerShape(ArusTokens.radiusSm))
             .arusFocusRing()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .semantics { if (app != null) contentDescription = "$label, shortcut ${app.accessibilityLabel}" }
+            .semantics { if (description != null) contentDescription = description }
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

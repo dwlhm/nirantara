@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose
 
+import androidx.compose.ui.res.stringResource
 import com.velocity.launcher.util.appVersionName
 import com.velocity.launcher.ui.compose.components.RAIL_NIRANTARA_ENTRY
 import com.velocity.launcher.ui.compose.components.NirantaraRow
@@ -616,7 +617,7 @@ fun LauncherScreen(
                     is LauncherListItem.FavoritesLabelItem -> {
                         // Styled exactly like the section letters (docs/design AppRow).
                         Text(
-                            text = "Favorit",
+                            text = stringResource(R.string.section_favorites),
                             style = listTextStyle,
                             color = ArusTokens.colors.arus,
                             fontSize = 13.sp,
@@ -777,7 +778,7 @@ fun LauncherScreen(
                     is LauncherListItem.NirantaraLabelItem -> {
                         // Styled exactly like the section letters (docs/design AppRow).
                         Text(
-                            text = "Nirantara",
+                            text = stringResource(R.string.section_nirantara),
                             style = listTextStyle,
                             color = ArusTokens.colors.arus,
                             fontSize = 13.sp,
@@ -790,15 +791,15 @@ fun LauncherScreen(
 
                     is LauncherListItem.NirantaraRowItem -> {
                         when (listItem.entry) {
-                            NirantaraEntry.SEARCH -> NirantaraRow(Icons.Default.Search, "Cari", onClick = viewModel::openSearch)
-                            NirantaraEntry.SETTINGS -> NirantaraRow(Icons.Default.Settings, "Pengaturan", onClick = viewModel::openSettingsScreen)
+                            NirantaraEntry.SEARCH -> NirantaraRow(Icons.Default.Search, stringResource(R.string.search), onClick = viewModel::openSearch)
+                            NirantaraEntry.SETTINGS -> NirantaraRow(Icons.Default.Settings, stringResource(R.string.settings), onClick = viewModel::openSettingsScreen)
                         }
                     }
 
                     is LauncherListItem.AppInfoItem -> {
                         // A caption under the section's rows, on their label column (24 + 40 + 16dp).
                         Text(
-                            text = "Versi ${listItem.versionName}",
+                            text = stringResource(R.string.version, listItem.versionName),
                             style = listTextStyle,
                             color = ArusTokens.colors.inkMuted,
                             fontSize = 12.sp,
@@ -967,21 +968,20 @@ fun LauncherScreen(
         if (showGestureServiceHint) {
             AlertDialog(
                 onDismissRequest = { showGestureServiceHint = false },
-                title = { Text("Nyalakan layanan gestur") },
+                title = { Text(stringResource(R.string.gesture_service_title)) },
                 text = {
                     Text(
-                        "Untuk mengunci layar dengan ketuk dua kali, Nirantara butuh layanan aksesibilitasnya. " +
-                            "Layanan ini hanya mengunci layar dan membuka notifikasi; ia tidak membaca isi layar atau ketikan."
+                        stringResource(R.string.gesture_service_body)
                     )
                 },
                 confirmButton = {
                     TextButton(onClick = {
                         showGestureServiceHint = false
                         viewModel.openAccessibilitySettings()
-                    }) { Text("Buka Aksesibilitas") }
+                    }) { Text(stringResource(R.string.gesture_service_open)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showGestureServiceHint = false }) { Text("Nanti") }
+                    TextButton(onClick = { showGestureServiceHint = false }) { Text(stringResource(R.string.action_later)) }
                 }
             )
         }
@@ -1095,14 +1095,15 @@ private fun UndoSnackbar(
     val hostState = remember { SnackbarHostState() }
     val currentOnUndo by rememberUpdatedState(onUndo)
     val currentOnFinish by rememberUpdatedState(onFinish)
+    val resources = LocalContext.current.resources
     LaunchedEffect(pending?.token) {
         val offer = pending ?: return@LaunchedEffect
         val message = when (offer) {
-            is PendingUndo.HiddenApp -> "${offer.app.label} disembunyikan"
-            is PendingUndo.RemovedWidget -> "Widget dihapus"
-            is PendingUndo.RemovedWallpaper -> "Wallpaper dihapus"
+            is PendingUndo.HiddenApp -> resources.getString(R.string.undo_hidden, offer.app.label)
+            is PendingUndo.RemovedWidget -> resources.getString(R.string.undo_widget)
+            is PendingUndo.RemovedWallpaper -> resources.getString(R.string.undo_wallpaper)
         }
-        val result = hostState.showSnackbar(message, actionLabel = "Urungkan", duration = SnackbarDuration.Long)
+        val result = hostState.showSnackbar(message, actionLabel = resources.getString(R.string.undo), duration = SnackbarDuration.Long)
         if (result == SnackbarResult.ActionPerformed) currentOnUndo(offer.token) else currentOnFinish(offer.token)
     }
     val colors = ArusTokens.colors

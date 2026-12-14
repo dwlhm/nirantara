@@ -1,5 +1,7 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.R
+import androidx.compose.ui.res.stringResource
 import com.velocity.launcher.data.AppSubtitles
 import com.velocity.launcher.data.Suggestions
 import androidx.activity.compose.BackHandler
@@ -376,7 +378,7 @@ fun NirantaraSearchSheet(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Close,
-                                                    contentDescription = "Remove",
+                                                    contentDescription = stringResource(R.string.search_history_remove),
                                                     tint = onBg.copy(alpha = 0.5f),
                                                     modifier = Modifier.size(12.dp)
                                                 )
@@ -395,14 +397,14 @@ fun NirantaraSearchSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Pencarian terakhir",
+                                    text = stringResource(R.string.search_recent),
                                     color = MaterialTheme.colorScheme.primary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 TextButton(onClick = onClearHistory) {
                                     Text(
-                                        text = "Hapus",
+                                        text = stringResource(R.string.search_history_clear),
                                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
                                         fontSize = 13.sp
                                     )
@@ -434,7 +436,7 @@ fun NirantaraSearchSheet(
                         }
                         item(key = "frequently_used_header") {
                             Text(
-                                text = if (suggestions.ranked) "Saran" else "Aplikasi",
+                                text = if (suggestions.ranked) stringResource(R.string.search_suggestions) else stringResource(R.string.search_apps),
                                 color = MaterialTheme.colorScheme.primary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
@@ -492,7 +494,7 @@ fun NirantaraSearchSheet(
                                 }
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text(
-                                    text = "Tidak ada aplikasi untuk \"$query\"",
+                                    text = stringResource(R.string.search_no_apps, query),
                                     color = onBg.copy(alpha = 0.7f),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
@@ -536,7 +538,7 @@ fun NirantaraSearchSheet(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = stringResource(R.string.action_back),
                         tint = onBg.copy(alpha = 0.8f),
                         modifier = Modifier.size(20.dp)
                     )
@@ -604,7 +606,7 @@ fun NirantaraSearchSheet(
                             Box(modifier = Modifier.weight(1f)) {
                                 if (query.isEmpty()) {
                                     Text(
-                                        text = "Cari aplikasi\u2026",
+                                        text = stringResource(R.string.search_hint),
                                         color = onBg.copy(alpha = 0.4f),
                                         fontSize = 15.sp
                                     )
@@ -624,7 +626,7 @@ fun NirantaraSearchSheet(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
-                                        contentDescription = "Clear",
+                                        contentDescription = stringResource(R.string.search_clear),
                                         tint = onBg.copy(alpha = 0.7f),
                                         modifier = Modifier.size(14.dp)
                                     )
@@ -672,7 +674,7 @@ private fun SearchAppItem(
         if (iconBitmap != null) {
             Image(
                 bitmap = iconBitmap,
-                contentDescription = app.accessibilityLabel,
+                contentDescription = app.spokenLabel(),
                 modifier = Modifier
                     .size(SEARCH_APP_ICON_SIZE)
                     .clip(RoundedCornerShape(SEARCH_APP_ICON_CORNER))
@@ -734,7 +736,7 @@ private fun FrequentAppItem(
         if (iconBitmap != null) {
             Image(
                 bitmap = iconBitmap,
-                contentDescription = app.accessibilityLabel,
+                contentDescription = app.spokenLabel(),
                 modifier = Modifier
                     .size(FREQUENT_APP_ICON_SIZE)
                     .clip(RoundedCornerShape(FREQUENT_APP_ICON_CORNER))
@@ -804,13 +806,13 @@ private fun WebSearchCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Cari di web",
+                    text = stringResource(R.string.search_web),
                     color = primaryColor,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "\"$query\"",
+                    text = stringResource(R.string.search_web_query, query),
                     color = onBg.copy(alpha = 0.65f),
                     fontSize = 13.sp,
                     maxLines = 1,

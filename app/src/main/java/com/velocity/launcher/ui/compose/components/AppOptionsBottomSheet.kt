@@ -1,5 +1,7 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.R
+import androidx.compose.ui.res.stringResource
 import android.content.pm.ShortcutInfo
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -145,24 +147,24 @@ fun AppOptionsBottomSheet(
                 EditableSheetTitle(
                     text = app.label,
                     editKey = app.id,
-                    fieldDescription = "Nama aplikasi",
+                    fieldDescription = stringResource(R.string.app_name_field),
                     onRename = onRename,
                     modifier = Modifier.weight(1f)
                 )
             }
 
             if (shortcuts.isNotEmpty() || !hasShortcutHostPermission) {
-                SectionLabel("Shortcut")
+                SectionLabel(stringResource(R.string.section_shortcuts))
                 if (!hasShortcutHostPermission) {
                     SheetRow(
                         leading = { Icon(Icons.Outlined.Tune, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(20.dp)) },
-                        label = "Jadikan launcher default untuk melihat shortcut",
+                        label = stringResource(R.string.shortcuts_need_default),
                         onClick = onOpenDefaultLauncherSettings
                     )
                 }
                 PinnedShortcuts.pinnedFirst(shortcuts, isShortcutPinned).take(MAX_SHEET_SHORTCUTS).forEach { shortcut ->
                     val shortcutIcon = rememberShortcutIconBitmap(shortcut, getShortcutIconBitmap(shortcut))
-                    val title = shortcut.shortLabel?.toString() ?: shortcut.longLabel?.toString() ?: "Shortcut"
+                    val title = shortcut.shortLabel?.toString() ?: shortcut.longLabel?.toString() ?: stringResource(R.string.shortcut_fallback)
                     SheetRow(
                         leading = {
                             if (shortcutIcon != null) {
@@ -186,7 +188,7 @@ fun AppOptionsBottomSheet(
                 onRemoveFromFolder = onRemoveFromFolder
             )
 
-            SectionLabel("Atur")
+            SectionLabel(stringResource(R.string.section_manage))
             val hasWidgets = app.popupWidgetIds.isNotEmpty()
             Row(
                 modifier = Modifier
@@ -208,26 +210,26 @@ fun AppOptionsBottomSheet(
             ) {
                 IconAction(
                     icon = if (app.isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                    label = if (app.isFavorite) "Hapus dari favorit" else "Tambah ke favorit",
+                    label = if (app.isFavorite) stringResource(R.string.favorite_remove) else stringResource(R.string.favorite_add),
                     active = app.isFavorite,
                     onClick = onToggleFavorite
                 )
                 IconAction(
                     icon = Icons.Outlined.Widgets,
-                    label = if (hasWidgets) "Atur widget di daftar" else "Tambah widget di daftar",
+                    label = if (hasWidgets) stringResource(R.string.list_widget_manage) else stringResource(R.string.list_widget_add),
                     active = hasWidgets,
                     onClick = if (hasWidgets) onEditWidgets else onAttachOrChangeWidget
                 )
                 IconAction(
                     icon = Icons.Outlined.NotificationsOff,
-                    label = if (isBadgeMuted) "Nyalakan badge" else "Matikan badge",
+                    label = if (isBadgeMuted) stringResource(R.string.badge_on) else stringResource(R.string.badge_off),
                     active = isBadgeMuted,
                     onClick = onToggleBadge
                 )
-                IconAction(icon = Icons.Outlined.VisibilityOff, label = "Sembunyikan", onClick = onHideAppClick)
+                IconAction(icon = Icons.Outlined.VisibilityOff, label = stringResource(R.string.app_hide), onClick = onHideAppClick)
                 Spacer(modifier = Modifier.weight(1f))
-                IconAction(icon = Icons.Outlined.Info, label = "Info aplikasi", onClick = onAppInfoClick)
-                IconAction(icon = Icons.Outlined.Delete, label = "Uninstall", tint = colors.danger, onClick = onUninstallClick)
+                IconAction(icon = Icons.Outlined.Info, label = stringResource(R.string.app_info), onClick = onAppInfoClick)
+                IconAction(icon = Icons.Outlined.Delete, label = stringResource(R.string.app_uninstall), tint = colors.danger, onClick = onUninstallClick)
             }
         }
     }
@@ -298,7 +300,7 @@ internal fun EditableSheetTitle(
         Row(
             modifier = modifier
                 .clip(RoundedCornerShape(ArusTokens.radiusSm))
-                .clickable(onClickLabel = "Ubah nama") {
+                .clickable(onClickLabel = stringResource(R.string.rename)) {
                     draft = TextFieldValue(text)
                     hadFocus = false
                     editing = true
@@ -365,12 +367,13 @@ internal fun SheetRow(
 @Composable
 internal fun ShortcutPinToggle(pinned: Boolean, onToggle: () -> Unit) {
     val colors = ArusTokens.colors
+    val pinLabel = stringResource(if (pinned) R.string.shortcut_unpin else R.string.shortcut_pin)
     Box(
         modifier = Modifier
             .size(ArusTokens.space12)
             .clip(CircleShape)
             .clickable(role = Role.Switch, onClick = onToggle)
-            .semantics { contentDescription = if (pinned) "Lepas dari favorit" else "Sematkan ke favorit" },
+            .semantics { contentDescription = pinLabel },
         contentAlignment = Alignment.Center
     ) {
         Icon(
