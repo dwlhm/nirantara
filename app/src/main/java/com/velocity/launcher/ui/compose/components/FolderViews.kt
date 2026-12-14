@@ -70,7 +70,7 @@ import com.velocity.launcher.ui.theme.shadowedTextStyle
 
 /** A folder's icon: up to four of its apps' icons, 2x2, in a `surface-raised` circle. */
 @Composable
-fun FolderIcon(apps: List<AppModel>, getIconBitmap: (AppModel) -> ImageBitmap?, size: Dp = 38.dp) {
+fun FolderIcon(apps: List<AppModel>, getIconBitmap: (AppModel) -> ImageBitmap?, size: Dp = APP_ICON_DP) {
     val mini = size * 0.34f
     val gap = size * 0.04f
     Box(
@@ -123,7 +123,10 @@ fun FolderListItem(
             .semantics { contentDescription = "Folder ${folder.name}, ${folder.apps.size} aplikasi" },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        FolderIcon(folder.apps, getIconBitmap)
+        Box {
+            FolderIcon(folder.apps, getIconBitmap)
+            if (hasNotification) NotificationDot(Modifier.align(Alignment.TopEnd))
+        }
         Spacer(modifier = Modifier.width(16.dp))
         Text(
             text = folder.name,
@@ -135,9 +138,6 @@ fun FolderListItem(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        if (hasNotification) {
-            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(ArusTokens.colors.kunyit))
-        }
     }
 }
 

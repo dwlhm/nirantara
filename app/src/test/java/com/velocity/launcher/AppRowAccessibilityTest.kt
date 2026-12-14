@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
@@ -39,7 +40,7 @@ class AppRowAccessibilityTest {
     private var options = 0
     private var shortcuts = 0
 
-    private fun show(work: Boolean = false): SemanticsNodeInteraction {
+    private fun show(work: Boolean = false, notified: Boolean = false): SemanticsNodeInteraction {
         val app = AppModel(
             label = "Calendar",
             packageName = "com.example.calendar",
@@ -53,7 +54,8 @@ class AppRowAccessibilityTest {
                 getIconBitmap = { null },
                 onClick = { clicks++ },
                 onSwipeRight = { shortcuts++ },
-                onSwipeLeftOrLongPress = { options++ }
+                onSwipeLeftOrLongPress = { options++ },
+                hasNotification = notified
             )
         }
         return compose.onNodeWithText("Calendar")
@@ -87,5 +89,15 @@ class AppRowAccessibilityTest {
         val row = show(work = true)
         val description = row.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
         assertTrue("read: $description", "Calendar (kerja)" in description)
+    }
+    @Test
+    fun theDotSitsOnTheIconsTopRightAndTheIconIs40dp() {
+        show(notified = true)
+        val density = compose.density.density
+        val icon = compose.onNodeWithTag("app-icon", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val dot = compose.onNodeWithTag("notification-dot", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals(40f, icon.width / density, 0.5f)
+        assertTrue("dot $dot on icon $icon", dot.right <= icon.right + 0.5f && dot.top >= icon.top - 0.5f)
+        assertTrue("dot $dot not in the icon's top right", dot.center.x > icon.center.x && dot.center.y < icon.center.y)
     }
 }

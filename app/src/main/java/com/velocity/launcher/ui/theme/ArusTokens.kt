@@ -11,6 +11,8 @@ import androidx.compose.ui.unit.dp
  * the rest of the app still runs on the Material scheme in Theme.kt.
  */
 data class ArusColors(
+    /** The page ground (tokens.json `ground`): rings that separate a mark from what it sits on. */
+    val ground: Color,
     val surface: Color,
     val surfaceRaised: Color,
     val ink: Color,
@@ -25,6 +27,7 @@ data class ArusColors(
 )
 
 private val ArusDark = ArusColors(
+    ground = Color(0xFF0B0F10),
     surface = Color(0xFF141A1C),
     surfaceRaised = Color(0xFF1C2427),
     ink = Color(0xFFECF1EF),
@@ -39,6 +42,7 @@ private val ArusDark = ArusColors(
 )
 
 private val ArusLight = ArusColors(
+    ground = Color(0xFFEDF0EE),
     surface = Color(0xFFF7F9F8),
     surfaceRaised = Color(0xFFFFFFFF),
     ink = Color(0xFF101719),

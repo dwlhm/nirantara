@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose.components
 
+import androidx.compose.ui.platform.testTag
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -76,6 +77,28 @@ import kotlin.math.abs
 
 private val FAVORITE_STAR_TINT = Color(0xFFFFD700).copy(alpha = 0.7f)
 private val SWIPE_HIGHLIGHT_CORNER_RADIUS_DP = 12.dp
+
+/** docs/design AppRow: app icons in the list are 40dp. */
+internal val APP_ICON_DP = 40.dp
+
+/**
+ * docs/design AppRow: the notification dot is 8dp kunyit on the icon's top right, ringed 2dp in
+ * `ground` so it stays apart from the icon under it. No number.
+ */
+@Composable
+internal fun NotificationDot(modifier: Modifier = Modifier) {
+    val colors = ArusTokens.colors
+    Box(
+        modifier = modifier
+            .testTag("notification-dot")
+            .size(12.dp)
+            .clip(CircleShape)
+            .background(colors.ground)
+            .padding(2.dp)
+            .clip(CircleShape)
+            .background(colors.kunyit)
+    )
+}
 
 @Composable
 fun AppListItem(
@@ -287,9 +310,9 @@ fun AppListItem(
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // App Icon (38dp)
+                // App icon, 40dp (docs/design AppRow), with the notification dot on its top right.
                 Box(
-                    modifier = Modifier.size(38.dp),
+                    modifier = Modifier.size(APP_ICON_DP).testTag("app-icon"),
                     contentAlignment = Alignment.Center
                 ) {
                     if (iconBitmap != null) {
@@ -297,16 +320,17 @@ fun AppListItem(
                             bitmap = iconBitmap,
                             // The row reads the label below; naming the icon too would read it twice.
                             contentDescription = null,
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(APP_ICON_DP)
                         )
                     } else {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(APP_ICON_DP)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f))
                         )
                     }
+                    if (hasNotification) NotificationDot(Modifier.align(Alignment.TopEnd))
                 }
 
                 Spacer(modifier = Modifier.width(16.dp))
@@ -334,16 +358,6 @@ fun AppListItem(
                         modifier = Modifier
                             .size(16.dp)
                             .padding(end = 4.dp)
-                    )
-                }
-
-                // Unread Notification Dot
-                if (hasNotification) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(ArusTokens.colors.kunyit)
                     )
                 }
 

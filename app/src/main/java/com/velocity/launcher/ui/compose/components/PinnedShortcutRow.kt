@@ -55,13 +55,13 @@ fun PinnedShortcutRow(
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(APP_ICON_DP), contentAlignment = Alignment.Center) {
             if (icon != null) {
-                Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(38.dp))
+                Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(APP_ICON_DP))
             } else {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(APP_ICON_DP)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f))
                 )
