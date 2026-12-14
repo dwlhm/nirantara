@@ -45,6 +45,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -1106,8 +1112,55 @@ fun LauncherScreen(
             )
         }
 
-        // 10. Debug-Only Performance Overlay (no-op in release builds)
+        // 10. Undo snackbar for a removal (docs/design: "Hapus widget", then "Widget dihapus").
+        UndoSnackbar(
+            pending = state.pendingUndo,
+            onUndo = viewModel::undo,
+            onFinish = { token -> viewModel.finishUndo(token, appWidgetHost) },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = ArusTokens.space4, vertical = ArusTokens.space2)
+        )
+
+        // 11. Debug-Only Performance Overlay (no-op in release builds)
         perfOverlay?.Render()
+    }
+}
+
+/**
+ * Shows one snackbar per [PendingUndo]. A newer offer cancels the shown one (the view model has
+ * already made that one final); otherwise the snackbar ends in [onUndo] or [onFinish].
+ */
+@Composable
+private fun UndoSnackbar(
+    pending: PendingUndo?,
+    onUndo: (Long) -> Unit,
+    onFinish: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val hostState = remember { SnackbarHostState() }
+    val currentOnUndo by rememberUpdatedState(onUndo)
+    val currentOnFinish by rememberUpdatedState(onFinish)
+    LaunchedEffect(pending?.token) {
+        val offer = pending ?: return@LaunchedEffect
+        val message = when (offer) {
+            is PendingUndo.HiddenApp -> "${offer.app.label} disembunyikan"
+            is PendingUndo.RemovedWidget -> "Widget dihapus"
+            is PendingUndo.RemovedWallpaper -> "Wallpaper dihapus"
+        }
+        val result = hostState.showSnackbar(message, actionLabel = "Urungkan", duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) currentOnUndo(offer.token) else currentOnFinish(offer.token)
+    }
+    val colors = ArusTokens.colors
+    SnackbarHost(hostState, modifier = modifier) { data ->
+        Snackbar(
+            snackbarData = data,
+            shape = RoundedCornerShape(ArusTokens.radiusSm),
+            containerColor = colors.surfaceRaised,
+            contentColor = colors.ink,
+            actionColor = colors.arus
+        )
     }
 }
 

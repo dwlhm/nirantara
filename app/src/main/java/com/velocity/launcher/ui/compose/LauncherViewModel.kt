@@ -116,6 +116,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var wallpaperBitmapCache: CachedWallpaperBitmap? = null
     private var wallpaperPaletteCache: CachedWallpaperPalette? = null
 
+    /**
+     * Widget ids taken off the screen whose undo is still offered. AppWidgetService keeps them until
+     * the undo is dismissed, so the sweep counts them as in use (widgetAddLedger). Memory only: after
+     * a process death they are swept, which completes the removal.
+     */
+    private val heldWidgetIds = mutableSetOf<Int>()
+    private var undoTokens = 0L
+
     private val _state = MutableStateFlow(LauncherState())
     val state: StateFlow<LauncherState> = _state.asStateFlow()
 
@@ -429,41 +437,52 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun onWallpaperPicked(uri: Uri) = setCustomWallpaper(uri)
 
     fun setCustomWallpaper(uri: Uri) {
+        // The new picture replaces the file an undo would bring back, and finishing that undo must
+        // not delete the new one: the offer simply ends here.
+        if (_state.value.pendingUndo is PendingUndo.RemovedWallpaper) _state.update { it.copy(pendingUndo = null) }
         viewModelScope.launch(Dispatchers.IO) {
             val file = WallpaperColorExtractor.copyUriToInternalStorage(getApplication(), uri)
-            if (file != null && file.exists()) {
-                val revision = wallpaperRevisionOf(file)
-                // The palette is sampled from a 200 px copy, not from the display sized raster.
-                val extracted = WallpaperColorExtractor.extractPaletteFromFile(file).also {
-                    wallpaperPaletteCache = CachedWallpaperPalette(revision, it)
-                }
-                val primaryAccent = extracted.primaryAccent
-                preferencesManager.setCustomWallpaper(file.absolutePath, primaryAccent)
-                preferencesManager.backgroundType = BackgroundType.WALLPAPER
-                val imageBitmap = WallpaperColorExtractor.loadWallpaperBitmap(file)
-                    ?.asImageBitmap()
-                    ?.also { wallpaperBitmapCache = CachedWallpaperBitmap(revision, it) }
-                val paletteColors = extracted.swatchColors.map { Color(it) }
-                val accentColor = Color(primaryAccent)
+            if (file != null) applyWallpaperFile(file)
+        }
+    }
 
-                _state.update {
-                    it.copy(
-                        backgroundType = BackgroundType.WALLPAPER,
-                        themeMode = preferencesManager.themeMode,
-                        customWallpaperBitmap = imageBitmap,
-                        customWallpaperPath = file.absolutePath,
-                        extractedPaletteColors = paletteColors,
-                        wallpaperColors = paletteColors,
-                        adaptiveAccentColor = accentColor
-                    )
-                }
+    /** Makes [file] the in-app wallpaper: palette, accent, raster and state. Runs off the main thread. */
+    private suspend fun applyWallpaperFile(file: File) {
+        if (file.exists()) {
+            val revision = wallpaperRevisionOf(file)
+            // The palette is sampled from a 200 px copy, not from the display sized raster.
+            val extracted = WallpaperColorExtractor.extractPaletteFromFile(file).also {
+                wallpaperPaletteCache = CachedWallpaperPalette(revision, it)
+            }
+            val primaryAccent = extracted.primaryAccent
+            preferencesManager.setCustomWallpaper(file.absolutePath, primaryAccent)
+            preferencesManager.backgroundType = BackgroundType.WALLPAPER
+            val imageBitmap = WallpaperColorExtractor.loadWallpaperBitmap(file)
+                ?.asImageBitmap()
+                ?.also { wallpaperBitmapCache = CachedWallpaperBitmap(revision, it) }
+            val paletteColors = extracted.swatchColors.map { Color(it) }
+            val accentColor = Color(primaryAccent)
+
+            _state.update {
+                it.copy(
+                    backgroundType = BackgroundType.WALLPAPER,
+                    themeMode = preferencesManager.themeMode,
+                    customWallpaperBitmap = imageBitmap,
+                    customWallpaperPath = file.absolutePath,
+                    extractedPaletteColors = paletteColors,
+                    wallpaperColors = paletteColors,
+                    adaptiveAccentColor = accentColor
+                )
             }
         }
     }
 
     fun removeCustomWallpaper() {
+        val path = preferencesManager.customWallpaperPath ?: return
+        val accent = preferencesManager.adaptiveAccentColor
+        offerUndo(PendingUndo.RemovedWallpaper(path, accent, ++undoTokens), appWidgetHost = null)
         viewModelScope.launch(Dispatchers.IO) {
-            WallpaperColorExtractor.deleteCustomWallpaper(getApplication())
+            // The file stays until the undo is dismissed (finishUndo).
             preferencesManager.clearCustomWallpaper()
             clearWallpaperCaches()
             _state.update {
@@ -643,6 +662,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         preferencesManager.setAppHidden(app.packageName, nextHidden)
         reloadAppsAfterMutation()
         closeBottomSheet()
+        if (nextHidden) offerUndo(PendingUndo.HiddenApp(app, ++undoTokens), appWidgetHost = null)
     }
 
     fun unhideApp(app: AppModel) {
@@ -674,12 +694,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun removeAppPopupWidget(packageName: String, widgetId: Int, appWidgetHost: AppWidgetHost? = null) {
-        appWidgetHost?.deleteAppWidgetId(widgetId)
-        preferencesManager.removePopupWidgetForApp(packageName, widgetId)
-        preferencesManager.setWidgetCustomHeight(widgetId, null)
-        preferencesManager.setWidgetCustomSpan(widgetId, null)
-        preferencesManager.removeWidgetGridPlacement(widgetId)
-        preferencesManager.removeWidgetCell(widgetId)
+        val snapshot = preferencesManager.removeWidget(widgetId)
+        heldWidgetIds += widgetId
+        syncAppWidgets(packageName)
+        offerUndo(PendingUndo.RemovedWidget(snapshot, ++undoTokens), appWidgetHost)
+    }
+
+    /** Copies one app's widget list from prefs into the open popup or sheet and reloads the list. */
+    private fun syncAppWidgets(packageName: String) {
         val updatedIds = preferencesManager.getPopupWidgetsForApp(packageName)
         _state.update { current ->
             val updatedPopupApp = if (current.activePopupApp?.packageName == packageName) {
@@ -771,12 +793,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun removeTopWidget(widgetId: Int, appWidgetHost: AppWidgetHost? = null) {
-        appWidgetHost?.deleteAppWidgetId(widgetId)
-        preferencesManager.removeTopWidgetId(widgetId)
-        preferencesManager.setWidgetCustomSpan(widgetId, null)
-        preferencesManager.setWidgetCustomHeight(widgetId, null)
-        preferencesManager.removeWidgetGridPlacement(widgetId)
-        preferencesManager.removeWidgetCell(widgetId)
+        val snapshot = preferencesManager.removeWidget(widgetId)
+        heldWidgetIds += widgetId
+        syncTopWidgets()
+        offerUndo(PendingUndo.RemovedWidget(snapshot, ++undoTokens), appWidgetHost)
+    }
+
+    private fun syncTopWidgets() {
         val ids = preferencesManager.getTopWidgetIds()
         _state.update { current ->
             current.copy(
@@ -824,7 +847,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             override var pending: PendingWidgetAdd?
                 get() = preferencesManager.pendingWidgetAdd
                 set(value) { preferencesManager.pendingWidgetAdd = value }
-            override fun storedWidgetIds(): Set<Int> = preferencesManager.allStoredWidgetIds()
+            // Held ids count as shown: their removal can still be undone.
+            override fun storedWidgetIds(): Set<Int> = preferencesManager.allStoredWidgetIds() + heldWidgetIds
             override fun place(add: PendingWidgetAdd) {
                 val target = add.targetAppPackage
                 if (target != null) addAppPopupWidget(target, add.appWidgetId) else addTopWidget(add.appWidgetId)
@@ -1166,6 +1190,61 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun closeWidgetPicker() {
         _state.update { it.copy(isWidgetPickerOpen = false, widgetPickerTargetApp = null) }
+    }
+
+    // Undo
+    private fun offerUndo(next: PendingUndo, appWidgetHost: AppWidgetHost?) {
+        _state.value.pendingUndo?.let { finish(it, appWidgetHost) }
+        _state.update { it.copy(pendingUndo = next) }
+    }
+
+    /** The snackbar closed without "Urungkan": the removal [token] offered becomes final. */
+    fun finishUndo(token: Long, appWidgetHost: AppWidgetHost?) {
+        val pending = _state.value.pendingUndo?.takeIf { it.token == token } ?: return
+        _state.update { it.copy(pendingUndo = null) }
+        finish(pending, appWidgetHost)
+    }
+
+    private fun finish(pending: PendingUndo, appWidgetHost: AppWidgetHost?) {
+        when (pending) {
+            is PendingUndo.HiddenApp -> Unit
+            is PendingUndo.RemovedWidget -> {
+                val id = pending.snapshot.id
+                heldWidgetIds -= id
+                // Without a host the next sweep releases the id, as it is no longer held.
+                appWidgetHost?.deleteAppWidgetId(id)
+            }
+            is PendingUndo.RemovedWallpaper -> viewModelScope.launch(Dispatchers.IO) {
+                if (preferencesManager.customWallpaperPath == null) {
+                    WallpaperColorExtractor.deleteCustomWallpaper(getApplication())
+                }
+            }
+        }
+    }
+
+    /** "Urungkan": puts back what [token] removed. */
+    fun undo(token: Long) {
+        val pending = _state.value.pendingUndo?.takeIf { it.token == token } ?: return
+        _state.update { it.copy(pendingUndo = null) }
+        when (pending) {
+            is PendingUndo.HiddenApp -> {
+                preferencesManager.setAppHidden(pending.app.packageName, false)
+                reloadAppsAfterMutation()
+            }
+            is PendingUndo.RemovedWidget -> {
+                val snapshot = pending.snapshot
+                preferencesManager.restoreWidget(snapshot)
+                heldWidgetIds -= snapshot.id
+                if (snapshot.popupOwner != null) syncAppWidgets(snapshot.popupOwner) else syncTopWidgets()
+            }
+            is PendingUndo.RemovedWallpaper -> viewModelScope.launch(Dispatchers.IO) {
+                applyWallpaperFile(File(pending.path))
+                pending.accent?.let { accent ->
+                    preferencesManager.adaptiveAccentColor = accent
+                    _state.update { it.copy(adaptiveAccentColor = Color(accent)) }
+                }
+            }
+        }
     }
 
     // Settings Screen

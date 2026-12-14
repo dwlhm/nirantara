@@ -1,6 +1,7 @@
 package com.velocity.launcher.ui.compose
 
 import com.velocity.launcher.data.ShortcutRef
+import com.velocity.launcher.data.WidgetPrefsSnapshot
 import com.velocity.launcher.ui.compose.components.SettingsPage
 
 import android.content.pm.ShortcutInfo
@@ -16,6 +17,22 @@ import com.velocity.launcher.data.ScrollbarVerticalAlignment
 import com.velocity.launcher.data.SolidColorPreset
 import com.velocity.launcher.data.ThemeMode
 import com.velocity.launcher.data.TopSpacingMode
+
+/**
+ * A removal the snackbar still offers to undo. At most one at a time: offering the next one makes
+ * this one final. [token] tells apart two offers of the same kind.
+ */
+sealed interface PendingUndo {
+    val token: Long
+
+    data class HiddenApp(val app: AppModel, override val token: Long) : PendingUndo
+
+    /** The widget's prefs are gone but its host id is held until the undo is dismissed. */
+    data class RemovedWidget(val snapshot: WidgetPrefsSnapshot, override val token: Long) : PendingUndo
+
+    /** The wallpaper file stays on disk until the undo is dismissed. */
+    data class RemovedWallpaper(val path: String, val accent: Int?, override val token: Long) : PendingUndo
+}
 
 @Immutable
 data class AppAlphabetSection(
@@ -88,6 +105,7 @@ data class LauncherState(
     // The open settings page, or null when settings is closed. One value, so the hidden-apps page
     // cannot be open without settings and back always has a page to return to.
     val settingsPage: SettingsPage? = null,
+    val pendingUndo: PendingUndo? = null,
     val customRadialPins: Map<String, List<String>> = emptyMap(),
 
     // Settings

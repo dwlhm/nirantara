@@ -3,6 +3,7 @@ package com.velocity.launcher.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.velocity.launcher.ui.widget.CellRect
+import com.velocity.launcher.ui.widget.WidgetGrid2D
 import java.util.concurrent.atomic.AtomicLong
 
 enum class ScrollbarPosition {
@@ -138,6 +139,20 @@ object WidgetPerfRecordCodec {
         )
     }
 }
+
+/** Everything stored about one widget id, so that removing it can be undone exactly. */
+data class WidgetPrefsSnapshot(
+    val id: Int,
+    /** Position in the top grid's order, or null when the widget is not there. */
+    val topIndex: Int?,
+    /** The app the widget is attached to in the list, and its position among that app's widgets. */
+    val popupOwner: String?,
+    val popupIndex: Int?,
+    val cell: CellRect?,
+    val span: Int?,
+    val height: Int?,
+    val placement: WidgetGridPlacement?
+)
 
 data class WidgetGridPlacement(
     val row: Int = 0,
@@ -990,6 +1005,63 @@ class PreferencesManager(context: Context) {
         cells.forEach { (id, r) -> editor.putString("$KEY_WIDGET_CELL_PREFIX$id", "${r.x}_${r.y}_${r.spanX}_${r.spanY}") }
         editor.apply()
         onBlobWrite()
+    }
+
+    /**
+     * Forgets [widgetId] from its container and its size keys, and returns what was stored so
+     * [restoreWidget] can put it back. The host id itself is the caller's to release.
+     */
+    fun removeWidget(widgetId: Int): WidgetPrefsSnapshot {
+        val owner = getPopupWidgets().entries.firstOrNull { widgetId in it.value }
+        val snapshot = WidgetPrefsSnapshot(
+            id = widgetId,
+            topIndex = getTopWidgetIds().indexOf(widgetId).takeIf { it >= 0 },
+            popupOwner = owner?.key,
+            popupIndex = owner?.value?.indexOf(widgetId),
+            cell = getWidgetCell(widgetId),
+            span = getWidgetCustomSpan(widgetId),
+            height = getWidgetCustomHeight(widgetId),
+            placement = getWidgetGridPlacement(widgetId)
+        )
+        if (snapshot.topIndex != null) removeTopWidgetId(widgetId)
+        if (owner != null) removePopupWidgetForApp(owner.key, widgetId)
+        setWidgetCustomSpan(widgetId, null)
+        setWidgetCustomHeight(widgetId, null)
+        removeWidgetGridPlacement(widgetId)
+        removeWidgetCell(widgetId)
+        return snapshot
+    }
+
+    /**
+     * Puts a [removeWidget] snapshot back at its old position. When another widget took its cells in
+     * the meantime, the cell is left out so placement finds it a free one: two widgets never share a cell.
+     */
+    fun restoreWidget(snapshot: WidgetPrefsSnapshot) {
+        val id = snapshot.id
+        val siblings: List<Int>
+        when {
+            snapshot.topIndex != null -> {
+                val ids = getTopWidgetIds().filter { it != id }.toMutableList()
+                ids.add(snapshot.topIndex.coerceAtMost(ids.size), id)
+                setTopWidgetIds(ids)
+                siblings = ids
+            }
+            snapshot.popupOwner != null -> {
+                val map = getPopupWidgets().toMutableMap()
+                val ids = map[snapshot.popupOwner].orEmpty().filter { it != id }.toMutableList()
+                ids.add((snapshot.popupIndex ?: ids.size).coerceAtMost(ids.size), id)
+                map[snapshot.popupOwner] = ids
+                writePopupWidgets(map)
+                siblings = ids
+            }
+            else -> siblings = listOf(id)
+        }
+        setWidgetCustomSpan(id, snapshot.span)
+        setWidgetCustomHeight(id, snapshot.height)
+        snapshot.placement?.let { setWidgetGridPlacement(id, it.row, it.startCol, it.spanX, it.spanY) }
+        val cell = snapshot.cell ?: return
+        val others = siblings.filter { it != id }.mapNotNull { other -> getWidgetCell(other)?.let { other to it } }.toMap()
+        if (WidgetGrid2D().isValid(others + (id to cell))) setWidgetCells(mapOf(id to cell))
     }
 
     fun removeWidgetCell(widgetId: Int) {
