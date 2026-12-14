@@ -18,3 +18,15 @@ internal fun withFolderMatches(results: List<AppModel>, folders: List<FolderMode
         .filter { seen.add(it.id) }
     return results + fromFolders
 }
+
+/**
+ * The apps offered for adding to a folder that match [query]: by any word of the shown label or,
+ * for a renamed app, its own name, case-insensitively. A blank query offers all of them.
+ */
+internal fun folderCandidatesMatching(candidates: List<AppModel>, query: String): List<AppModel> {
+    val q = query.trim().lowercase()
+    if (q.isEmpty()) return candidates
+    fun matches(label: String?) = label != null && (label.lowercase().startsWith(q) ||
+        label.lowercase().split(WORD_SEPARATOR).any { it.startsWith(q) } || q.length >= 3 && q in label.lowercase())
+    return candidates.filter { matches(it.label) || matches(it.originalLabel) }
+}

@@ -1,5 +1,10 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.ui.compose.folderCandidatesMatching
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -222,6 +227,7 @@ fun FolderSheet(
 ) {
     val colors = ArusTokens.colors
     var adding by remember(folder.id) { mutableStateOf(false) }
+    var addQuery by remember(folder.id) { mutableStateOf("") }
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -271,8 +277,39 @@ fun FolderSheet(
                 onClick = { adding = !adding }
             )
             if (adding) {
+                // A query narrows the apps to add, instead of scrolling every installed app.
+                BasicTextField(
+                    value = addQuery,
+                    onValueChange = { addQuery = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = colors.ink, fontSize = 15.sp),
+                    cursorBrush = SolidColor(colors.arus),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = ArusTokens.space1)
+                        .semantics { contentDescription = "Cari aplikasi untuk ditambahkan" },
+                    decorationBox = { field ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(ArusTokens.space12)
+                                .clip(RoundedCornerShape(ArusTokens.radiusSm))
+                                .background(colors.surfaceRaised)
+                                .padding(horizontal = ArusTokens.space3),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Outlined.Search, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(ArusTokens.space2))
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (addQuery.isEmpty()) Text("Cari aplikasi", color = colors.inkMuted, fontSize = 15.sp)
+                                field()
+                            }
+                        }
+                    }
+                )
+                val shown = remember(candidates, addQuery) { folderCandidatesMatching(candidates, addQuery) }
                 LazyColumn(modifier = Modifier.heightIn(max = 240.dp)) {
-                    items(candidates, key = { it.id }) { app ->
+                    items(shown, key = { it.id }) { app ->
                         SheetRow(
                             leading = { SmallAppIcon(app, getIconBitmap) },
                             label = app.label,
