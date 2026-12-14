@@ -2,11 +2,11 @@
 
 Rail huruf di tepi layar untuk melompat ke bagian daftar app dengan satu jempol. Ini komponen tanda tangan Nirantara.
 
-**Yang disediakan pemakai:** daftar item rail (favorit, huruf yang punya app, `#`), sisi rail (kiri atau kanan), callback pilih huruf, callback cari, dan status haptic.
+**Yang disediakan pemakai:** daftar item rail (favorit, huruf yang punya app, `#`, Nirantara), sisi rail (kiri atau kanan), callback pilih huruf, callback cari, dan status haptic.
 
 **Anatomi**
-- Item huruf memakai gaya `rail` dengan warna `ink-muted`. Favorit memakai ikon ★.
-- Di bawah rail: tombol cari, ikon 16dp `ink-muted` di sumbu huruf, target sentuh 48dp tidak terlihat. Tidak ada aksi lain di rail; pengaturan dibuka dari ujung daftar dan dari pencarian.
+- Item huruf memakai gaya `rail` dengan warna `ink-muted`. Favorit memakai ikon ★ di ujung atas; seksi Nirantara (cari, pengaturan) memakai ikon roda gigi di ujung bawah. Keduanya memilih seksinya seperti huruf.
+- Di bawah rail: tombol cari, ikon 16dp `ink-muted` di sumbu huruf, target sentuh 48dp tidak terlihat. Pengaturan dibuka dari seksi Nirantara.
 - Huruf aktif tampil di puncak gelombang dengan warna `kunyit`.
 - Bubble berukuran 56dp: `surface-raised` dengan `shadow-lift`, berisi huruf bergaya `rail-crest` berwarna `ink`, posisinya `space-3` di luar puncak.
 

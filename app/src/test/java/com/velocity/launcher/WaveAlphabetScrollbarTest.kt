@@ -415,8 +415,8 @@ class WaveAlphabetScrollbarTest {
         assertTrue(defaultAnchors.contains("U"))
         assertTrue(defaultAnchors.contains("Z"))
         assertTrue(defaultAnchors.contains("#"))
-        // Search and settings are buttons below the rail now, not rail entries.
-        assertFalse(defaultAnchors.contains("⚙"))
+        // The gear is the Nirantara section's entry; search is a button below the rail, not an entry.
+        assertTrue(defaultAnchors.contains("⚙"))
         assertFalse(defaultAnchors.contains("🔍"))
     }
 

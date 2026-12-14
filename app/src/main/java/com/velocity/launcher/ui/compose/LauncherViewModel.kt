@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose
 
+import com.velocity.launcher.ui.compose.components.RAIL_NIRANTARA_ENTRY
 import android.os.Looper
 import android.os.Handler
 import android.os.Build
@@ -403,6 +404,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             for (sec in alphabetSections) {
                 add(sec.letter)
             }
+            add(RAIL_NIRANTARA_ENTRY)
         }
 
         val freqApps = repository.filterAndRankApps(apps, "", launchCounts).take(8)

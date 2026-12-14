@@ -1,5 +1,9 @@
 package com.velocity.launcher.ui.compose
 
+import com.velocity.launcher.ui.compose.components.RAIL_NIRANTARA_ENTRY
+import com.velocity.launcher.ui.compose.components.NirantaraRow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
 import com.velocity.launcher.ui.theme.Legibility
@@ -299,6 +303,9 @@ fun LauncherScreen(
             if (listItem is LauncherListItem.SectionHeaderItem) {
                 indices.add(index)
                 letters.add(listItem.letter)
+            } else if (listItem is LauncherListItem.NirantaraLabelItem) {
+                indices.add(index)
+                letters.add(RAIL_NIRANTARA_ENTRY)
             }
         }
         Pair<IntArray, Array<String>>(indices.toIntArray(), letters.toTypedArray())
@@ -327,6 +334,10 @@ fun LauncherScreen(
             val fallback = state.availableAlphabet.firstOrNull()
             if (indices.isEmpty()) {
                 fallback
+            } else if (!listState.canScrollForward && listState.canScrollBackward) {
+                // At the list's end the last sections cannot rise to the focal line; the one shown
+                // last is the one the user reached (tapping the rail's gear lands here).
+                currentLettersState.value.lastOrNull() ?: fallback
             } else {
                 val firstVisible = listState.firstVisibleItemIndex
                 WavePhysicsEngine.resolveLetterForScrollIndex(
@@ -772,92 +783,48 @@ fun LauncherScreen(
                         Spacer(modifier = Modifier.height(16.dp))
                     }
 
-                    is LauncherListItem.BottomShortcutsItem -> {
+                    is LauncherListItem.NirantaraLabelItem -> {
+                        // Labelled like Favorit: the section's rail mark (a gear) and its name.
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
+                                .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp)
+                                .semantics(mergeDescendants = true) { heading() },
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Search shortcut
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .background(
-                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f),
-                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable { viewModel.openSearch() }
-                                    .padding(vertical = 14.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_search),
-                                    contentDescription = "Search",
-                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Search",
-                                    style = listTextStyle,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                            // Settings shortcut
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .background(
-                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f),
-                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable { viewModel.openSettingsScreen() }
-                                    .padding(vertical = 14.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_settings),
-                                    contentDescription = "Settings",
-                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Settings",
-                                    style = listTextStyle,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = null,
+                                tint = ArusTokens.colors.arus,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Nirantara",
+                                style = listTextStyle,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    is LauncherListItem.NirantaraRowItem -> {
+                        when (listItem.entry) {
+                            NirantaraEntry.SEARCH -> NirantaraRow(Icons.Default.Search, "Cari", onClick = viewModel::openSearch)
+                            NirantaraEntry.SETTINGS -> NirantaraRow(Icons.Default.Settings, "Pengaturan", onClick = viewModel::openSettingsScreen)
                         }
                     }
 
                     is LauncherListItem.AppInfoItem -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "Nirantara",
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = listItem.versionName,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.25f),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Normal
-                            )
-                        }
+                        // A caption under the section's rows, on their label column (24 + 40 + 16dp).
+                        Text(
+                            text = "Versi ${listItem.versionName}",
+                            style = listTextStyle,
+                            color = ArusTokens.colors.inkMuted,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(start = 80.dp, top = 4.dp, bottom = 16.dp)
+                        )
                     }
                 }
             }
@@ -876,11 +843,19 @@ fun LauncherScreen(
             onFingerWindowY = { y -> fingerWindowY[0] = y },
             onSearch = viewModel::openSearch,
             onLetterSelected = { letter ->
-                val targetIndex = listItems.indexOfFirst { it is LauncherListItem.SectionHeaderItem && it.letter == letter }
+                val targetIndex = if (letter == RAIL_NIRANTARA_ENTRY) {
+                    listItems.indexOfFirst { it is LauncherListItem.NirantaraLabelItem }
+                } else {
+                    listItems.indexOfFirst { it is LauncherListItem.SectionHeaderItem && it.letter == letter }
+                }
                 if (letter == "★" || targetIndex != -1) {
                     coroutineScope.launch {
                         if (letter == "★") {
                             listState.scrollToItem(0, 0)
+                        } else if (letter == RAIL_NIRANTARA_ENTRY) {
+                            // The last section cannot rise to the focal line: go to the list's end,
+                            // where the rail marks it.
+                            listState.scrollToItem(listItems.lastIndex)
                         } else {
                             val viewport = listState.layoutInfo.viewportSize.height.toFloat()
                             val focal = focalOffsetFor(fingerWindowY[0] - listWindowTop[0], viewport)

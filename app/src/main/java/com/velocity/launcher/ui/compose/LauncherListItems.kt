@@ -15,6 +15,9 @@ private const val WIDGET_KEY_PREFIX_SECTION = "widget_"
  * `val`s, so a precomputed key cannot go stale.
  */
 @Immutable
+/** The rows of the list's Nirantara section, in order. */
+enum class NirantaraEntry { SEARCH, SETTINGS }
+
 sealed interface LauncherListItem {
     val key: String
     val contentType: String
@@ -68,10 +71,18 @@ sealed interface LauncherListItem {
         override val contentType: String = "favorites_spacer"
     }
 
+    /** The list's last section, "Nirantara": the launcher's own entries, labelled like Favorit. */
     @Immutable
-    data object BottomShortcutsItem : LauncherListItem {
-        override val key: String = "bottom_shortcuts"
-        override val contentType: String = "bottom_shortcuts"
+    data object NirantaraLabelItem : LauncherListItem {
+        override val key: String = "nirantara_label"
+        override val contentType: String = "favorites_section"
+    }
+
+    /** One of the Nirantara section's rows, laid out like an app row. */
+    @Immutable
+    data class NirantaraRowItem(val entry: NirantaraEntry) : LauncherListItem {
+        override val key: String = "nirantara_${entry.name}"
+        override val contentType: String = "nirantara_row"
     }
 
     @Immutable
@@ -124,7 +135,8 @@ fun buildLauncherListItems(
         }
     }
 
-    items.add(LauncherListItem.BottomShortcutsItem)
+    items.add(LauncherListItem.NirantaraLabelItem)
+    NirantaraEntry.entries.forEach { items.add(LauncherListItem.NirantaraRowItem(it)) }
     items.add(LauncherListItem.AppInfoItem(versionName))
 
     return items

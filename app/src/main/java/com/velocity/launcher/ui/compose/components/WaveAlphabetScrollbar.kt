@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose.components
 
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
@@ -95,8 +96,14 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
 
 private const val RAIL_FAVORITES_LETTER = "★"
+/**
+ * The rail entry for the list's last section, "Nirantara" (search and settings rows): drawn as a
+ * gear, the bottom counterpart of the favourites star. Selecting it scrolls there, like a letter.
+ */
+const val RAIL_NIRANTARA_ENTRY = "⚙"
+
 val DEFAULT_ANCHOR_LETTERS: Set<String> = setOf(
-    RAIL_FAVORITES_LETTER, "A", "E", "I", "M", "Q", "U", "Z", "#"
+    RAIL_FAVORITES_LETTER, "A", "E", "I", "M", "Q", "U", "Z", "#", RAIL_NIRANTARA_ENTRY
 )
 
 /**
@@ -114,6 +121,7 @@ private val RAIL_LETTER_AXIS = 18.dp
 /** What TalkBack reads for a rail entry: the favourites icon by name, letters as themselves. */
 private fun railEntryDescription(letter: String): String = when (letter) {
     RAIL_FAVORITES_LETTER -> "Favorit"
+    RAIL_NIRANTARA_ENTRY -> "Nirantara"
     "#" -> "Angka dan simbol"
     else -> letter
 }
@@ -126,6 +134,7 @@ private val FALLBACK_RAIL_ALPHABET: List<String> = listOf(RAIL_FAVORITES_LETTER)
 
 // Rail entries drawn as Material icons rather than characters (docs/design: no emoji in the UI).
 private const val GLYPH_NONE = 0
+private const val GLYPH_NIRANTARA = 2
 private const val GLYPH_FAVORITES = 3
 
 /**
@@ -244,6 +253,7 @@ class WaveAlphabetLayoutCache(
     val iconGlyph: IntArray = IntArray(size) { index ->
         when (alphabet[index]) {
             RAIL_FAVORITES_LETTER -> GLYPH_FAVORITES
+            RAIL_NIRANTARA_ENTRY -> GLYPH_NIRANTARA
             else -> GLYPH_NONE
         }
     }
@@ -899,6 +909,7 @@ private fun SingleSideWaveScrollbar(
         val primaryColor = arus.kunyit
         val defaultTextColor = arus.ink.copy(alpha = 0.95f)
         val favoritesPainter = rememberVectorPainter(Icons.Default.Star)
+        val nirantaraPainter = rememberVectorPainter(Icons.Default.Settings)
         val activeGlyphFilter = remember(primaryColor) { ColorFilter.tint(primaryColor) }
         val inactiveGlyphFilter = remember(defaultTextColor) { ColorFilter.tint(defaultTextColor) }
 
@@ -984,7 +995,7 @@ private fun SingleSideWaveScrollbar(
                         // scale is one, and an identity save/scale/restore per glyph broke batching.
                         val glyph = layoutCache.iconGlyph[i]
                         if (glyph != GLYPH_NONE) {
-                            val painter = favoritesPainter
+                            val painter = if (glyph == GLYPH_NIRANTARA) nirantaraPainter else favoritesPainter
                             val iconSize = baseFontSize.toPx() * 1.15f * glyphScale
                             val topLeftX = letterCenterX - iconSize / 2f
                             val topLeftY = letterCenterY - iconSize / 2f
@@ -1244,7 +1255,14 @@ private fun SingleSideWaveScrollbar(
                     tonalElevation = 6.dp
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        if (letterToShow == RAIL_FAVORITES_LETTER) {
+                        if (letterToShow == RAIL_NIRANTARA_ENTRY) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = null,
+                                tint = arus.ink,
+                                modifier = Modifier.size(bubbleIconSizeDp)
+                            )
+                        } else if (letterToShow == RAIL_FAVORITES_LETTER) {
                             Icon(
                                 imageVector = Icons.Default.Star,
                                 contentDescription = "Favorit",

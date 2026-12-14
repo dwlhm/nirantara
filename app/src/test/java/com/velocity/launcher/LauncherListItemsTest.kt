@@ -53,11 +53,15 @@ class LauncherListItemsTest {
     fun emptyInputProducesOnlyChromeItems() {
         val items = build()
 
-        assertEquals(3, items.size)
+        // The Nirantara section ends every list, labelled and with app-like rows, like other sections.
+        assertEquals(5, items.size)
         assertTrue(items[0] is LauncherListItem.HeaderItem)
-        assertTrue(items[1] is LauncherListItem.BottomShortcutsItem)
-        assertTrue(items[2] is LauncherListItem.AppInfoItem)
-        assertEquals(TEST_VERSION_NAME, (items[2] as LauncherListItem.AppInfoItem).versionName)
+        assertTrue(items[1] is LauncherListItem.NirantaraLabelItem)
+        assertEquals(
+            listOf(com.velocity.launcher.ui.compose.NirantaraEntry.SEARCH, com.velocity.launcher.ui.compose.NirantaraEntry.SETTINGS),
+            items.subList(2, 4).map { (it as LauncherListItem.NirantaraRowItem).entry }
+        )
+        assertEquals(TEST_VERSION_NAME, (items[4] as LauncherListItem.AppInfoItem).versionName)
     }
 
     @Test
