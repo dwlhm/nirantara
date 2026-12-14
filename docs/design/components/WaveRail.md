@@ -2,11 +2,11 @@
 
 Rail huruf di tepi layar untuk melompat ke bagian daftar app dengan satu jempol. Ini komponen tanda tangan Nirantara.
 
-**Yang disediakan pemakai:** daftar item rail (favorit, huruf yang punya app, `#`), sisi rail (kiri atau kanan), callback pilih huruf, callback cari dan pengaturan, dan status haptic.
+**Yang disediakan pemakai:** daftar item rail (favorit, huruf yang punya app, `#`), sisi rail (kiri atau kanan), callback pilih huruf, callback cari, dan status haptic.
 
 **Anatomi**
 - Item huruf memakai gaya `rail` dengan warna `ink-muted`. Favorit memakai ikon ★.
-- Di bawah rail: tombol cari dan pengaturan, masing-masing target 48dp dengan ikon Material Symbols 20dp.
+- Di bawah rail: tombol cari, ikon 16dp `ink-muted` di sumbu huruf, target sentuh 48dp tidak terlihat. Tidak ada aksi lain di rail; pengaturan dibuka dari ujung daftar dan dari pencarian.
 - Huruf aktif tampil di puncak gelombang dengan warna `kunyit`.
 - Bubble berukuran 56dp: `surface-raised` dengan `shadow-lift`, berisi huruf bergaya `rail-crest` berwarna `ink`, posisinya `space-3` di luar puncak.
 
@@ -17,7 +17,7 @@ Rail huruf di tepi layar untuk melompat ke bagian daftar app dengan satu jempol.
 - **Pemilihan:** huruf aktif = huruf yang selnya berada di bawah jari. Huruf baru menggantikan yang lama hanya setelah jari melewati batas sel sejauh 0,15 h.
 - **Haptic:** satu tick setiap huruf aktif berganti.
 - **Garis fokus:** daftar di-scroll sampai header bagian aktif berada setinggi jari, dibatasi 35%–75% tinggi layar (zona jempol satu tangan). Jangan menaruhnya di atas layar.
-- **Aksi:** huruf memilih saat disentuh. Tombol cari dan pengaturan hanya berjalan untuk ketukan. Geseran dari huruf yang kebablasan ke tombol tetap milik rail dan tidak menjalankan apa pun.
+- **Aksi:** huruf memilih saat disentuh. Cari hanya berjalan untuk ketukan. Geseran dari huruf yang kebablasan ke cari tetap milik rail dan tidak menjalankan apa pun.
 - **Gerak:** posisi puncak mengikuti jari dengan `spring-snap`. Muncul dan hilangnya gelombang memakai `spring-glide`. Dengan reduced motion, gelombang horizontal dimatikan.
 
 **Jangan**

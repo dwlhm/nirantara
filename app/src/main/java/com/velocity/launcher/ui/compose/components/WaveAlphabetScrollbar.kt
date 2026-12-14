@@ -37,7 +37,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -101,11 +100,16 @@ val DEFAULT_ANCHOR_LETTERS: Set<String> = setOf(
 )
 
 /**
- * Search and settings sit below the rail as buttons of their own (docs/design: 48dp targets),
- * not as rail entries: as 22dp entries at the rail's end a thumb aiming for them hit "Y".
+ * Search sits below the rail as a quiet button of its own: a 48dp target (docs/design) drawn as a
+ * small muted icon on the letters' axis, so it reads as the rail's last mark rather than a second
+ * control. Settings is not on the rail; it opens from the list's end and from search.
  */
 private val RAIL_ACTION_SIZE = 48.dp
-private val RAIL_ACTIONS_HEIGHT = RAIL_ACTION_SIZE * 2
+private val RAIL_ACTIONS_HEIGHT = RAIL_ACTION_SIZE
+private val RAIL_ACTION_ICON = 16.dp
+
+/** Where the rail draws its letters: this far in from the screen edge (see defaultCenterX). */
+private val RAIL_LETTER_AXIS = 18.dp
 
 /** What TalkBack reads for a rail entry: the favourites icon by name, letters as themselves. */
 private fun railEntryDescription(letter: String): String = when (letter) {
@@ -574,7 +578,6 @@ fun WaveAlphabetScrollbar(
     onLetterSelected: (String) -> Unit,
     onFingerWindowY: (Float) -> Unit = {},
     onSearch: () -> Unit = {},
-    onSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val effectiveAlphabet = if (alphabet.isNotEmpty()) alphabet else FALLBACK_RAIL_ALPHABET
@@ -620,7 +623,6 @@ fun WaveAlphabetScrollbar(
                 onLetterSelected = onLetterSelected,
                 onFingerWindowY = onFingerWindowY,
                 onSearch = onSearch,
-                onSettings = onSettings,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -642,7 +644,6 @@ fun WaveAlphabetScrollbar(
                 onLetterSelected = onLetterSelected,
                 onFingerWindowY = onFingerWindowY,
                 onSearch = onSearch,
-                onSettings = onSettings,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -662,7 +663,6 @@ fun WaveAlphabetScrollbar(
     onLetterSelected: (String) -> Unit,
     onFingerWindowY: (Float) -> Unit = {},
     onSearch: () -> Unit = {},
-    onSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     WaveAlphabetScrollbar(
@@ -677,7 +677,6 @@ fun WaveAlphabetScrollbar(
         onLetterSelected = onLetterSelected,
         onFingerWindowY = onFingerWindowY,
         onSearch = onSearch,
-        onSettings = onSettings,
         modifier = modifier
     )
 }
@@ -699,7 +698,6 @@ private fun SingleSideWaveScrollbar(
     onLetterSelected: (String) -> Unit,
     onFingerWindowY: (Float) -> Unit = {},
     onSearch: () -> Unit = {},
-    onSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isDragging by remember { mutableStateOf(false) }
@@ -965,9 +963,9 @@ private fun SingleSideWaveScrollbar(
                     )
 
                     val defaultCenterX = if (isRightSide) {
-                        size.width - 18.dp.toPx()
+                        size.width - RAIL_LETTER_AXIS.toPx()
                     } else {
-                        18.dp.toPx()
+                        RAIL_LETTER_AXIS.toPx()
                     }
 
                     for (i in 0 until alphabet.size) {
@@ -1171,37 +1169,28 @@ private fun SingleSideWaveScrollbar(
                     )
             )
 
-            // 2b. Search and settings: 48dp buttons right below the rail. Drawn above the touch strip,
-            // so a tap on one runs it, while a drag that started on a letter keeps its pointer in
-            // the strip and runs neither.
+            // 2b. Search: a 48dp target right below the rail, centred on the letters' axis (it hangs
+            // past the screen edge, where nothing is lost). Drawn above the touch strip, so a tap runs
+            // it while a drag that started on a letter keeps its pointer in the strip.
             val currentOnSearch by rememberUpdatedState(onSearch)
-            val currentOnSettings by rememberUpdatedState(onSettings)
             val actionsTop = with(density) { (railTopY + railHeightPx).toDp() }
-            Column(
+            val pastEdge = RAIL_ACTION_SIZE / 2 - RAIL_LETTER_AXIS
+            Box(
                 modifier = Modifier
                     .align(if (isRightSide) Alignment.TopEnd else Alignment.TopStart)
-                    .offset(y = actionsTop)
+                    .offset(x = if (isRightSide) pastEdge else -pastEdge, y = actionsTop)
+                    .size(RAIL_ACTION_SIZE)
+                    .clip(CircleShape)
+                    .clickable(enabled = touchEnabled, onClickLabel = "Cari", onClick = { currentOnSearch() })
+                    .semantics { contentDescription = "Cari" },
+                contentAlignment = Alignment.Center
             ) {
-                for ((icon, label, action) in listOf(
-                    Triple(Icons.Default.Search, "Cari", { currentOnSearch() }),
-                    Triple(Icons.Default.Settings, "Pengaturan", { currentOnSettings() })
-                )) {
-                    Box(
-                        modifier = Modifier
-                            .size(RAIL_ACTION_SIZE)
-                            .clip(CircleShape)
-                            .clickable(enabled = touchEnabled, onClickLabel = label, onClick = action)
-                            .semantics { contentDescription = label },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = arus.ink.copy(alpha = 0.95f),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = arus.inkMuted,
+                    modifier = Modifier.size(RAIL_ACTION_ICON)
+                )
             }
 
             // 3. Floating Bubble Indicator
@@ -1214,9 +1203,9 @@ private fun SingleSideWaveScrollbar(
                         .size(bubbleSizeDp)
                         .graphicsLayer {
                             val defaultCenterX = if (isRightSide) {
-                                railWidthPx - 18.dp.toPx()
+                                railWidthPx - RAIL_LETTER_AXIS.toPx()
                             } else {
-                                18.dp.toPx()
+                                RAIL_LETTER_AXIS.toPx()
                             }
                             val letterItemHeightPx = if (alphabet.isNotEmpty()) railHeightPx / alphabet.size else 0f
                             val letterCentroidY = WavePhysicsEngine.calculateCentroidY(bubbleIndex, letterItemHeightPx)

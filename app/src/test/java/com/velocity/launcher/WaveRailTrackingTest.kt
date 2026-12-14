@@ -50,7 +50,7 @@ class WaveRailTrackingTest {
         composeRule.onNodeWithTag(RAIL_TAG).performTouchInput {
             fingerX = width - 40f * density
             // Mid-rail (cell 9, "N"): a text letter, so the bubble is a Text node.
-            down(Offset(fingerX, (891f - 120f - 16 * 22f + 9.5f * 22f) * density))
+            down(Offset(fingerX, (891f - 72f - 16 * 22f + 9.5f * 22f) * density))
         }
         repeat(20) {
             composeRule.onNodeWithTag(RAIL_TAG).performTouchInput { moveBy(Offset(0f, 0.01f)) }
@@ -82,10 +82,10 @@ class WaveRailTrackingTest {
         setRail()
         composeRule.mainClock.autoAdvance = false
 
-        // w411dp-h891dp: the rail is 16 x 22dp tall, bottom-aligned above 24dp of padding and the 96dp of actions.
+        // w411dp-h891dp: the rail is 16 x 22dp tall, bottom-aligned above 24dp of padding and the 48dp search button.
         val density = composeRule.density.density
         val itemPx = 22f * density
-        val railTopPx = (891f - 120f - 16 * 22f) * density
+        val railTopPx = (891f - 72f - 16 * 22f) * density
         // Near the bottom edge of cell 9: the finger is 0.4 of a cell below the letter's centre.
         val fingerY = railTopPx + 9.9f * itemPx
         composeRule.onNodeWithTag(RAIL_TAG).performTouchInput { down(Offset(width - 20f, fingerY)) }
@@ -115,7 +115,7 @@ class WaveRailTrackingTest {
         composeRule.mainClock.autoAdvance = false
         val density = composeRule.density.density
         composeRule.onNodeWithTag(RAIL_TAG).performTouchInput {
-            down(Offset(width - 40f * density, (891f - 120f - 16 * 22f + 9.5f * 22f) * density))
+            down(Offset(width - 40f * density, (891f - 72f - 16 * 22f + 9.5f * 22f) * density))
         }
         repeat(10) {
             composeRule.onNodeWithTag(RAIL_TAG).performTouchInput { moveBy(Offset(0f, 0.01f)) }

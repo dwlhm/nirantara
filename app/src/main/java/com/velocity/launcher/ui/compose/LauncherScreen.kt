@@ -875,7 +875,6 @@ fun LauncherScreen(
             onDraggingChange = onWaveDraggingChange,
             onFingerWindowY = { y -> fingerWindowY[0] = y },
             onSearch = viewModel::openSearch,
-            onSettings = viewModel::openSettingsScreen,
             onLetterSelected = { letter ->
                 val targetIndex = listItems.indexOfFirst { it is LauncherListItem.SectionHeaderItem && it.letter == letter }
                 if (letter == "★" || targetIndex != -1) {

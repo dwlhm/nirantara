@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -24,9 +25,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Search and settings are buttons of their own below the rail (docs/design: touch targets at
- * least 48dp), not 22dp rail letters a thumb hit "Y" instead of. A drag from a letter that runs past
- * the rail's end stays a rail gesture and runs neither.
+ * Search is a button of its own below the rail (docs/design: touch targets at least 48dp), not a
+ * 22dp rail letter a thumb hit "Y" instead of, drawn on the letters' axis. Settings is not on the
+ * rail. A drag from a letter that runs past the rail's end stays a rail gesture.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -36,7 +37,6 @@ class RailActionsTest {
     val composeRule = createComposeRule()
 
     private var searches = 0
-    private var settings = 0
     private val letters = mutableListOf<String>()
 
     private fun setRail() {
@@ -50,7 +50,6 @@ class RailActionsTest {
                         hapticEnabled = false,
                         onLetterSelected = { letters += it },
                         onSearch = { searches++ },
-                        onSettings = { settings++ },
                         modifier = Modifier.fillMaxSize().testTag("rail")
                     )
                 }
@@ -59,31 +58,34 @@ class RailActionsTest {
     }
 
     @Test
-    fun theActionsAreTappableButtonsAtLeast48dp() {
+    fun searchIsA48dpTargetOnTheLettersAxisAndSettingsIsNotOnTheRail() {
         setRail()
         val density = composeRule.density.density
-        for (name in listOf("Cari", "Pengaturan")) {
-            val bounds = composeRule.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInRoot
-            assertTrue("$name is ${bounds.height / density}dp high", bounds.height / density >= 48f - 0.5f)
-            assertTrue("$name is ${bounds.width / density}dp wide", bounds.width / density >= 48f - 0.5f)
-        }
+        val search = composeRule.onNodeWithContentDescription("Cari").fetchSemanticsNode().boundsInRoot
+        val letter = composeRule.onNodeWithContentDescription("Y").fetchSemanticsNode().boundsInRoot
+        assertTrue("search is ${search.height / density}dp high", search.height / density >= 48f - 0.5f)
+        assertTrue("search is ${search.width / density}dp wide", search.width / density >= 48f - 0.5f)
+        val rootRight = composeRule.onNodeWithTag("rail").fetchSemanticsNode().boundsInRoot.right
+        // The letters are drawn 18dp in from the edge; the search icon sits on the same axis.
+        assertEquals(rootRight - 18f * density, search.center.x, 1f * density)
+        assertTrue("search sits right below Y", search.top >= letter.bottom - 0.5f && search.top - letter.bottom < 4f * density)
+        assertTrue(composeRule.onAllNodesWithContentDescription("Pengaturan").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithContentDescription("Cari").performClick()
-        composeRule.onNodeWithContentDescription("Pengaturan").performClick()
-        assertEquals(1 to 1, searches to settings)
+        assertEquals(1, searches)
     }
 
     @Test
-    fun aDragFromALetterOntoTheActionsRunsNeither() {
+    fun aDragFromALetterOntoSearchDoesNotRunIt() {
         setRail()
         val y = composeRule.onNodeWithContentDescription("Y").fetchSemanticsNode().boundsInRoot.center.y
-        val settingsY = composeRule.onNodeWithContentDescription("Pengaturan").fetchSemanticsNode().boundsInRoot.center.y
+        val settingsY = composeRule.onNodeWithContentDescription("Cari").fetchSemanticsNode().boundsInRoot.center.y
         composeRule.onNodeWithTag("rail").performTouchInput {
             down(Offset(width - 20f, y))
             repeat(10) { moveTo(Offset(width - 20f, y + (settingsY - y) * (it + 1) / 10f)) }
             up()
         }
         composeRule.waitForIdle()
-        assertEquals(0 to 0, searches to settings)
+        assertEquals(0, searches)
         assertTrue("the drag still selected Y: $letters", "Y" in letters)
     }
 }
