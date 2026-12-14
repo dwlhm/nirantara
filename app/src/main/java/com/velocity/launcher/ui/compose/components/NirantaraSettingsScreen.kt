@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.ui.theme.ArusTokens
 import com.velocity.launcher.R
 import androidx.compose.ui.res.stringResource
 import com.velocity.launcher.util.appVersionName
@@ -741,13 +742,11 @@ private fun LookAndFeelSubPage(
                 ) { currentBgType ->
                     when (currentBgType) {
                         BackgroundType.WALLPAPER -> {
+                            // Three cards side by side, one level deep: picture, system wallpaper and
+                            // filter used to sit inside a fourth card (docs/design: no card in a card).
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(ArusTokens.space2)
                             ) {
                                 // Wallpaper Status / Thumbnail Preview
                                 WallpaperPickerRow(
@@ -760,10 +759,10 @@ private fun LookAndFeelSubPage(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+                                        .clip(RoundedCornerShape(ArusTokens.radiusMd))
+                                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.05f))
                                         .clickable { WallpaperColorExtractor.openSystemWallpaperChooser(context) }
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        .padding(14.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -791,9 +790,9 @@ private fun LookAndFeelSubPage(
                                         Column {
                                             Text(
                                                 text = stringResource(R.string.system_wallpaper),
-                                                fontSize = 13.sp,
+                                                fontSize = 15.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                                             )
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
@@ -807,7 +806,7 @@ private fun LookAndFeelSubPage(
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -816,15 +815,15 @@ private fun LookAndFeelSubPage(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.03f))
-                                        .padding(12.dp),
+                                        .clip(RoundedCornerShape(ArusTokens.radiusMd))
+                                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.05f))
+                                        .padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
                                             text = stringResource(R.string.filter),
-                                            fontSize = 13.sp,
+                                            fontSize = 15.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                                         )
@@ -864,35 +863,6 @@ private fun LookAndFeelSubPage(
                                             modifier = Modifier.fillMaxWidth()
                                         )
 
-                                        // Preset Chips: 0%, 25%, 50%, 75%, 100%
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            listOf(0.0f, 0.25f, 0.50f, 0.75f, 1.0f).forEach { preset ->
-                                                val presetPercent = (preset * 100).roundToInt()
-                                                val currentPercent = (wallpaperFilterOpacity * 100).roundToInt()
-                                                val isSelected = currentPercent == presetPercent
-
-                                                Surface(
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(12.dp))
-                                                        .clickable { onWallpaperFilterOpacityChange(preset) },
-                                                    color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                                                    else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f),
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    border = if (isSelected) androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
-                                                ) {
-                                                    Text(
-                                                        text = stringResource(R.string.percent, presetPercent),
-                                                        fontSize = 13.sp,
-                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
                                     }
 
                                     // Color Selector Row
