@@ -83,6 +83,8 @@ import com.velocity.launcher.data.ScrollbarVerticalAlignment
 import com.velocity.launcher.ui.theme.AppLabelFontSize
 import com.velocity.launcher.ui.theme.ArusFonts
 import com.velocity.launcher.ui.theme.ArusTokens
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlinx.coroutines.isActive
@@ -190,6 +192,20 @@ class CriticalDampedSpringState(
         positionEpsilon: Float = SPRING_REST_POSITION_EPSILON,
         velocityEpsilon: Float = SPRING_REST_VELOCITY_EPSILON
     ): Boolean = abs(position - target) <= positionEpsilon && abs(velocity) <= velocityEpsilon
+}
+
+/**
+ * Rail sizes that follow the user's font size without letters ever running into each other: an
+ * entry grows with the font while the rail has room, and a letter never outgrows its entry.
+ */
+internal object RailMetrics {
+    private const val MIN_ITEM_DP = 22f
+
+    /** The height an entry wants for a letter of [fontDp]: 22dp, or more for a larger font. */
+    fun preferredItemDp(fontDp: Float): Float = max(MIN_ITEM_DP, fontDp * 1.15f)
+
+    /** The letter size that fits an entry of [itemDp]. Icons are drawn 1.15x the letter, so 0.85 keeps them inside too. */
+    fun fittedFontDp(fontDp: Float, itemDp: Float): Float = min(fontDp, itemDp * 0.85f)
 }
 
 /**
@@ -588,7 +604,9 @@ fun WaveAlphabetScrollbar(
             maxHeight >= 400.dp -> maxHeight * 0.88f
             else -> maxHeight * 0.96f
         }
-        val targetScrollbarHeight = (22.dp * effectiveAlphabet.size).coerceIn(100.dp, maxScrollbarHeight)
+        val labelFontDp = with(LocalDensity.current) { AppLabelFontSize.toDp().value }
+        val targetScrollbarHeight = (RailMetrics.preferredItemDp(labelFontDp).dp * effectiveAlphabet.size)
+            .coerceIn(100.dp, maxScrollbarHeight)
 
         // The rails used to nest a second BoxWithConstraints to read the viewport back. Both fill
         // the same parent, so the outer constraints already carry it and the rail no longer runs
@@ -725,7 +743,10 @@ private fun SingleSideWaveScrollbar(
         val railWidthPxInitial = with(density) { railWidthDp.toPx() }
         val itemHeightDp = if (alphabet.isNotEmpty()) targetScrollbarHeight / alphabet.size else 0.dp
         val itemHeightPx = with(density) { itemHeightDp.toPx() }
-        val baseFontSize = AppLabelFontSize
+        // The label size scaled by the user's font size, shrunk only where it would outgrow its entry.
+        val baseFontSize = with(density) {
+            RailMetrics.fittedFontDp(AppLabelFontSize.toDp().value, itemHeightDp.value).dp.toSp()
+        }
         val isCompact = itemHeightDp < 13.dp
 
         val railAlignment = when (verticalAlignment) {
@@ -875,6 +896,8 @@ private fun SingleSideWaveScrollbar(
         val bubbleSizePx = with(density) { bubbleSizeDp.toPx() }
         val bubbleGapPx = with(density) { FLOATING_BUBBLE_GAP_DP.toPx() }
         val bubbleIconSizeDp = FLOATING_BUBBLE_ICON_SIZE_DP
+        // The bubble does not grow with the font, so its letter keeps inside it.
+        val bubbleFontSize = with(density) { minOf(baseFontSize.toDp(), bubbleSizeDp * 0.55f).toSp() }
 
         val bubbleAlpha by animateFloatAsState(
             targetValue = if (isDragging && activeLetter != null) 1f else 0f,
@@ -1233,7 +1256,7 @@ private fun SingleSideWaveScrollbar(
                             Text(
                                 text = letterToShow,
                                 color = arus.ink,
-                                fontSize = baseFontSize,
+                                fontSize = bubbleFontSize,
                                 fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
