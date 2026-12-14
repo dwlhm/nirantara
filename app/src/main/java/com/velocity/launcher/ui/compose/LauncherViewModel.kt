@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.velocity.launcher.data.AppModel
+import com.velocity.launcher.data.listedApps
 import com.velocity.launcher.data.AppIconLoader
 import com.velocity.launcher.data.AppRepository
 import com.velocity.launcher.data.BackgroundType
@@ -311,21 +312,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         val hiddenApps = apps.filter { it.isHidden }
         val visibleApps = apps.filter { !it.isHidden }
+        // Everything the home list shows; search keeps using visibleApps, Nirantara included.
+        val homeApps = listedApps(visibleApps, getApplication<Application>().packageName)
 
-        val favoriteApps = visibleApps.filter { it.isFavorite }
+        val favoriteApps = homeApps.filter { it.isFavorite }
 
         // Folders show the visible apps they hold; those apps leave the A-Z list (a favourite one
         // still shows under Favourites, where the user put it).
         val favoriteKeys = preferencesManager.getFavoriteApps()
         val serials = HashMap<UserHandle, Long>()
-        val appsByKey = visibleApps.associateBy { app ->
+        val appsByKey = homeApps.associateBy { app ->
             AppKey(app.packageName, app.className, serials.getOrPut(app.userHandle) { repository.userSerial(app.userHandle) })
         }
         val folders = Folders.resolve(preferencesManager.folders, appsByKey).map { (folder, folderApps) ->
             FolderModel(folder.id, folder.name, folderApps, Folders.favoriteKey(folder.id) in favoriteKeys)
         }
         val appFolderIds = folders.flatMap { folder -> folder.apps.map { it.id to folder.id } }.toMap()
-        val nonFavoriteApps = visibleApps.filter { !it.isFavorite && it.id !in appFolderIds }
+        val nonFavoriteApps = homeApps.filter { !it.isFavorite && it.id !in appFolderIds }
 
         val sectionsMap = mutableMapOf<String, MutableList<AppModel>>()
         for (app in nonFavoriteApps) {
