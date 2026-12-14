@@ -149,7 +149,6 @@ private val APP_LIST_BOTTOM_PADDING = 16.dp
 // The mist behind a right-hand rail: the rail's width plus margin, faded in over 40dp.
 private val RAIL_MIST_WIDTH = 64.dp
 private val RAIL_MIST_FADE = 40.dp
-private val FavoriteStarTint = Color(0xFFFFD700).copy(alpha = 0.85f)
 
 @Composable
 fun LauncherScreen(
@@ -615,28 +614,17 @@ fun LauncherScreen(
                     }
 
                     is LauncherListItem.FavoritesLabelItem -> {
-                        Row(
+                        // Styled exactly like the section letters (docs/design AppRow).
+                        Text(
+                            text = "Favorit",
+                            style = listTextStyle,
+                            color = ArusTokens.colors.arus,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 4.dp)
-                                .semantics(mergeDescendants = true) { heading() },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Star,
-                                contentDescription = null,
-                                tint = FavoriteStarTint,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Favorit",
-                                style = listTextStyle,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                                .padding(start = 24.dp, top = 8.dp, bottom = 4.dp)
+                                .semantics { heading() }
+                        )
                     }
 
                     is LauncherListItem.AppRowItem -> {
