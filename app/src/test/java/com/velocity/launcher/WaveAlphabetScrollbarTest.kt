@@ -1030,4 +1030,17 @@ class WaveAlphabetScrollbarTest {
         val styles = highlighted.spanStyles
         assertTrue("Should have span styles for highlighted and normal text", styles.isNotEmpty())
     }
+
+    @Test
+    fun testBuildHighlightedText_colorsEveryCharacter() {
+        // The tail after the last match was left unstyled and drew in the default content colour
+        // (black over the dark search sheet: "Cloc" then a black "k").
+        for ((label, query) in listOf("Clock" to "c", "Camera" to "c", "Google Chrome" to "Chrome", "YouTube" to "yt")) {
+            val highlighted = buildHighlightedText(label, query, highlightColor = Color.Red, normalColor = Color.White)
+            for (i in label.indices) {
+                val colors = highlighted.spanStyles.filter { i >= it.start && i < it.end }.map { it.item.color }
+                assertTrue("'$label'[$i] for '$query' has colours $colors", colors.isNotEmpty() && colors.all { it == Color.Red || it == Color.White })
+            }
+        }
+    }
 }

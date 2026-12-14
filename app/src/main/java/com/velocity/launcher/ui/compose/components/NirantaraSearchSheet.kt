@@ -103,12 +103,13 @@ private sealed interface SheetOffsetCommand {
     data object Reset : SheetOffsetCommand
 }
 
+// Near-opaque: results over a see-through backdrop overlapped the home list behind them.
 private val SEARCH_BACKDROP_DARK = Color(0xFF0C0D14)
 private val SEARCH_BACKDROP_LIGHT = Color(0xFFF8F9FD)
-private const val SEARCH_BACKDROP_DARK_ALPHA = 0.88f
-private const val SEARCH_BACKDROP_LIGHT_ALPHA = 0.94f
-private const val SEARCH_BACKDROP_DARK_BOTTOM_ALPHA = 0.96f
-private const val SEARCH_BACKDROP_LIGHT_BOTTOM_ALPHA = 0.98f
+private const val SEARCH_BACKDROP_DARK_ALPHA = 0.99f
+private const val SEARCH_BACKDROP_LIGHT_ALPHA = 0.99f
+private const val SEARCH_BACKDROP_DARK_BOTTOM_ALPHA = 1f
+private const val SEARCH_BACKDROP_LIGHT_BOTTOM_ALPHA = 1f
 
 private val SEARCH_BAR_CORNER_RADIUS: Dp = 24.dp
 private val SEARCH_BAR_HEIGHT: Dp = 48.dp
@@ -186,7 +187,9 @@ fun NirantaraSearchSheet(
                 source: NestedScrollSource
             ): Offset {
                 val delta = available.y
-                if (delta > 0f && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+                // Downward drag the list could not take: it is at its top end, so the sheet follows.
+                // (With reverseLayout, item 0 sits at the bottom, so an index check no longer works.)
+                if (delta > 0f) {
                     keyboardController?.hide()
                     offsetCommands.trySend(SheetOffsetCommand.Snap(offsetY.value + delta))
                     return Offset(0f, delta)
@@ -318,67 +321,15 @@ fun NirantaraSearchSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                reverseLayout = false,
+                // Bottom-up (docs/design "Jempol dulu"): the best result sits right above the field,
+                // where the thumb is; the web search card and anything else stack above it.
+                reverseLayout = true,
                 contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp)
             ) {
                 if (query.isBlank()) {
-                    // Suggested / Frequently Used
-                    if (frequentlyUsedApps.isNotEmpty()) {
-                        item(key = "frequently_used_header") {
-                            Text(
-                                text = "Saran",
-                                color = MaterialTheme.colorScheme.primary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 8.dp)
-                            )
-                        }
-                        item(key = "frequently_used_grid") {
-                            FlowRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceAround,
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                maxItemsInEachRow = 4
-                            ) {
-                                val displayApps = frequentlyUsedApps.take(8)
-                                displayApps.forEach { app ->
-                                    FrequentAppItem(
-                                        app = app,
-                                        getIconBitmap = getIconBitmap,
-                                        onClick = { onAppSelected(app) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
+                    // reverseLayout: emitted bottom-up, so each header follows its content here.
                     // Recent Searches
                     if (recentSearches.isNotEmpty()) {
-                        item(key = "recent_header") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 24.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Pencarian terakhir",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                TextButton(onClick = onClearHistory) {
-                                    Text(
-                                        text = "Hapus",
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                                        fontSize = 13.sp
-                                    )
-                                }
-                            }
-                        }
                         item(key = "recent_chips") {
                             FlowRow(
                                 modifier = Modifier
@@ -432,6 +383,61 @@ fun NirantaraSearchSheet(
                                     }
                                 }
                             }
+                        }
+                        item(key = "recent_header") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 24.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Pencarian terakhir",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                TextButton(onClick = onClearHistory) {
+                                    Text(
+                                        text = "Hapus",
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Suggested / Frequently Used
+                    if (frequentlyUsedApps.isNotEmpty()) {
+                        item(key = "frequently_used_grid") {
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceAround,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                maxItemsInEachRow = 4
+                            ) {
+                                val displayApps = frequentlyUsedApps.take(8)
+                                displayApps.forEach { app ->
+                                    FrequentAppItem(
+                                        app = app,
+                                        getIconBitmap = getIconBitmap,
+                                        onClick = { onAppSelected(app) }
+                                    )
+                                }
+                            }
+                        }
+                        item(key = "frequently_used_header") {
+                            Text(
+                                text = "Saran",
+                                color = MaterialTheme.colorScheme.primary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 8.dp)
+                            )
                         }
                     }
                 } else {
@@ -854,7 +860,10 @@ fun buildHighlightedText(
         while (searchFrom < text.length) {
             val idx = lowerText.indexOf(lowerQuery, searchFrom)
             if (idx == -1) {
-                append(text.substring(currentIndex))
+                // Styled like every other unmatched run, or it falls back to the default content colour.
+                withStyle(SpanStyle(color = normalColor)) {
+                    append(text.substring(currentIndex))
+                }
                 break
             }
             if (idx > currentIndex) {
