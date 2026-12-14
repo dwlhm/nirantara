@@ -3,8 +3,8 @@ package com.velocity.launcher.data
 /** A widget add that is waiting for another app's bind or configure activity to return. */
 data class PendingWidgetAdd(
     val appWidgetId: Int,
-    /** Package of the app the widget is attached to in the list, or null for the top grid. */
-    val targetAppPackage: String?,
+    /** AppKey token of the app the widget is attached to in the list, or null for the top grid. */
+    val targetAppKey: String?,
     val spanX: Int?,
     val spanY: Int?
 )
@@ -33,9 +33,9 @@ interface WidgetAddStore {
  */
 class WidgetAddLedger(private val host: WidgetHostIds, private val store: WidgetAddStore) {
 
-    fun begin(targetAppPackage: String?, spanX: Int?, spanY: Int?): PendingWidgetAdd {
+    fun begin(targetAppKey: String?, spanX: Int?, spanY: Int?): PendingWidgetAdd {
         val id = host.allocate()
-        val add = PendingWidgetAdd(id, targetAppPackage, spanX, spanY)
+        val add = PendingWidgetAdd(id, targetAppKey, spanX, spanY)
         return add.also { store.pending = it }
     }
 

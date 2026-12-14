@@ -76,6 +76,23 @@ class AppRepository(
             listOf(myUserHandle)
         }
 
+        class Profile(val handle: UserHandle, val isWork: Boolean, val serial: Long, val activities: List<LauncherActivityInfo>)
+        val loaded = profiles.map { handle ->
+            val activities: List<LauncherActivityInfo> = try {
+                launcherApps.getActivityList(null, handle)
+            } catch (e: Exception) {
+                emptyList()
+            }
+            Profile(handle, isWorkProfile(handle, myUserHandle, userManager), userManager?.getSerialNumberForUser(handle) ?: 0L, activities)
+        }
+
+        // Prefs stored under bare package names before app keys belong to the personal profile.
+        loaded.firstOrNull { it.handle == myUserHandle }?.let { mine ->
+            preferencesManager.migrateToAppKeys(
+                mine.activities.map { AppKey(it.applicationInfo.packageName, it.name, mine.serial) }.groupBy { it.packageName }
+            )
+        }
+
         val favoriteAppsSet = preferencesManager.getFavoriteApps()
         val hiddenAppsSet = preferencesManager.getHiddenApps()
         val popupWidgetsMap = preferencesManager.getPopupWidgets()
@@ -84,26 +101,22 @@ class AppRepository(
 
         val appList = mutableListOf<AppModel>()
 
-        for (handle in profiles) {
-            val isWork = isWorkProfile(handle, myUserHandle, userManager)
-            val activities: List<LauncherActivityInfo> = try {
-                launcherApps.getActivityList(null, handle)
-            } catch (e: Exception) {
-                emptyList()
-            }
-
-            val serial = userManager?.getSerialNumberForUser(handle) ?: 0L
-            for (info in activities) {
+        for (profile in loaded) {
+            val handle = profile.handle
+            val isWork = profile.isWork
+            val serial = profile.serial
+            for (info in profile.activities) {
                 val ownLabel = info.label.toString()
                 val packageName = info.applicationInfo.packageName
                 val className = info.name
+                val appKey = AppKey(packageName, className, serial).token
                 val customLabel = customLabels[CustomLabels.key(packageName, className, serial)]
                 val label = customLabel ?: ownLabel
 
-                val isFavorite = favoriteAppsSet.contains(packageName)
-                val isHidden = hiddenAppsSet.contains(packageName)
-                val popupWidgetIds = popupWidgetsMap[packageName] ?: emptyList()
-                val isWidgetExposedInline = inlineExposure.isExposed(packageName, isFavorite)
+                val isFavorite = favoriteAppsSet.contains(appKey)
+                val isHidden = hiddenAppsSet.contains(appKey)
+                val popupWidgetIds = popupWidgetsMap[appKey] ?: emptyList()
+                val isWidgetExposedInline = inlineExposure.isExposed(appKey, isFavorite)
 
                 val normalizedLabel = label.lowercase()
                 val wordPrefixes = computeWordPrefixes(normalizedLabel)
@@ -114,6 +127,7 @@ class AppRepository(
                     packageName = packageName,
                     className = className,
                     userHandle = handle,
+                    appKey = appKey,
                     isWorkProfile = isWork,
                     isFavorite = isFavorite,
                     isHidden = isHidden,

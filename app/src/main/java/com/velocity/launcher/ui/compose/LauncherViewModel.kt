@@ -379,14 +379,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val pinnedShortcuts = repository.resolveShortcuts(pinnedRefs)
 
         _state.update { current ->
-            val currentPopupPkg = current.activePopupApp?.packageName
-            val updatedPopupApp = if (currentPopupPkg != null) {
-                apps.firstOrNull { it.packageName == currentPopupPkg } ?: current.activePopupApp
+            val currentPopupKey = current.activePopupApp?.appKey
+            val updatedPopupApp = if (currentPopupKey != null) {
+                apps.firstOrNull { it.appKey == currentPopupKey } ?: current.activePopupApp
             } else null
 
-            val currentSheetPkg = current.activeBottomSheetApp?.packageName
-            val updatedSheetApp = if (currentSheetPkg != null) {
-                apps.firstOrNull { it.packageName == currentSheetPkg } ?: current.activeBottomSheetApp
+            val currentSheetKey = current.activeBottomSheetApp?.appKey
+            val updatedSheetApp = if (currentSheetKey != null) {
+                apps.firstOrNull { it.appKey == currentSheetKey } ?: current.activeBottomSheetApp
             } else null
 
             current.copy(
@@ -573,7 +573,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     // App Pinning / Favorite
     fun toggleFavorite(app: AppModel) {
-        preferencesManager.toggleFavoriteApp(app.packageName)
+        preferencesManager.toggleFavoriteApp(app.appKey)
         // The reload re-resolves activeBottomSheetApp against the fresh list, which already carries
         // the new isFavorite, so a second state update for it would only cost a recomposition.
         reloadAppsAfterMutation()
@@ -643,7 +643,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** Turns [app]'s notification dot off, or back on. */
     fun toggleBadgeMuted(app: AppModel) {
         val current = preferencesManager.badgeMutedApps
-        val next = if (app.packageName in current) current - app.packageName else current + app.packageName
+        val next = if (app.appKey in current) current - app.appKey else current + app.appKey
         preferencesManager.badgeMutedApps = next
         _state.update { it.copy(badgeMutedApps = next) }
     }
@@ -659,28 +659,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // App Hiding
     fun toggleHideApp(app: AppModel) {
         val nextHidden = !app.isHidden
-        preferencesManager.setAppHidden(app.packageName, nextHidden)
+        preferencesManager.setAppHidden(app.appKey, nextHidden)
         reloadAppsAfterMutation()
         closeBottomSheet()
         if (nextHidden) offerUndo(PendingUndo.HiddenApp(app, ++undoTokens), appWidgetHost = null)
     }
 
     fun unhideApp(app: AppModel) {
-        preferencesManager.setAppHidden(app.packageName, false)
+        preferencesManager.setAppHidden(app.appKey, false)
         reloadAppsAfterMutation()
     }
 
     // Pop-up Widgets
-    fun addAppPopupWidget(packageName: String, widgetId: Int) {
-        preferencesManager.addPopupWidgetForApp(packageName, widgetId)
-        val updatedIds = preferencesManager.getPopupWidgetsForApp(packageName)
+    fun addAppPopupWidget(appKey: String, widgetId: Int) {
+        preferencesManager.addPopupWidgetForApp(appKey, widgetId)
+        val updatedIds = preferencesManager.getPopupWidgetsForApp(appKey)
         _state.update { current ->
-            val updatedPopupApp = if (current.activePopupApp?.packageName == packageName) {
+            val updatedPopupApp = if (current.activePopupApp?.appKey == appKey) {
                 current.activePopupApp.copy(popupWidgetIds = updatedIds)
             } else {
                 current.activePopupApp
             }
-            val updatedBottomSheetApp = if (current.activeBottomSheetApp?.packageName == packageName) {
+            val updatedBottomSheetApp = if (current.activeBottomSheetApp?.appKey == appKey) {
                 current.activeBottomSheetApp.copy(popupWidgetIds = updatedIds)
             } else {
                 current.activeBottomSheetApp
@@ -693,23 +693,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         reloadAppsAfterMutation()
     }
 
-    fun removeAppPopupWidget(packageName: String, widgetId: Int, appWidgetHost: AppWidgetHost? = null) {
+    fun removeAppPopupWidget(appKey: String, widgetId: Int, appWidgetHost: AppWidgetHost? = null) {
         val snapshot = preferencesManager.removeWidget(widgetId)
         heldWidgetIds += widgetId
-        syncAppWidgets(packageName)
+        syncAppWidgets(appKey)
         offerUndo(PendingUndo.RemovedWidget(snapshot, ++undoTokens), appWidgetHost)
     }
 
     /** Copies one app's widget list from prefs into the open popup or sheet and reloads the list. */
-    private fun syncAppWidgets(packageName: String) {
-        val updatedIds = preferencesManager.getPopupWidgetsForApp(packageName)
+    private fun syncAppWidgets(appKey: String) {
+        val updatedIds = preferencesManager.getPopupWidgetsForApp(appKey)
         _state.update { current ->
-            val updatedPopupApp = if (current.activePopupApp?.packageName == packageName) {
+            val updatedPopupApp = if (current.activePopupApp?.appKey == appKey) {
                 current.activePopupApp.copy(popupWidgetIds = updatedIds)
             } else {
                 current.activePopupApp
             }
-            val updatedBottomSheetApp = if (current.activeBottomSheetApp?.packageName == packageName) {
+            val updatedBottomSheetApp = if (current.activeBottomSheetApp?.appKey == appKey) {
                 current.activeBottomSheetApp.copy(popupWidgetIds = updatedIds)
             } else {
                 current.activeBottomSheetApp
@@ -729,8 +729,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
      * per id. Each id is still released to the system individually, because deleting a host id is a
      * per-id call on [AppWidgetHost].
      */
-    fun removeAllAppPopupWidgets(packageName: String, appWidgetHost: AppWidgetHost? = null) {
-        val widgetIds = preferencesManager.getPopupWidgetsForApp(packageName)
+    fun removeAllAppPopupWidgets(appKey: String, appWidgetHost: AppWidgetHost? = null) {
+        val widgetIds = preferencesManager.getPopupWidgetsForApp(appKey)
         if (widgetIds.isEmpty()) return
         widgetIds.forEach { widgetId ->
             appWidgetHost?.deleteAppWidgetId(widgetId)
@@ -739,14 +739,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             preferencesManager.removeWidgetGridPlacement(widgetId)
             preferencesManager.removeWidgetCell(widgetId)
         }
-        preferencesManager.clearPopupWidgetsForApp(packageName)
+        preferencesManager.clearPopupWidgetsForApp(appKey)
         _state.update { current ->
-            val updatedPopupApp = if (current.activePopupApp?.packageName == packageName) {
+            val updatedPopupApp = if (current.activePopupApp?.appKey == appKey) {
                 current.activePopupApp.copy(popupWidgetIds = emptyList())
             } else {
                 current.activePopupApp
             }
-            val updatedBottomSheetApp = if (current.activeBottomSheetApp?.packageName == packageName) {
+            val updatedBottomSheetApp = if (current.activeBottomSheetApp?.appKey == appKey) {
                 current.activeBottomSheetApp.copy(popupWidgetIds = emptyList())
             } else {
                 current.activeBottomSheetApp
@@ -760,16 +760,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         reloadAppsAfterMutation()
     }
 
-    fun setAppPopupWidget(packageName: String, widgetId: Int?) {
-        preferencesManager.setPopupWidgetForApp(packageName, widgetId)
-        val updatedIds = preferencesManager.getPopupWidgetsForApp(packageName)
+    fun setAppPopupWidget(appKey: String, widgetId: Int?) {
+        preferencesManager.setPopupWidgetForApp(appKey, widgetId)
+        val updatedIds = preferencesManager.getPopupWidgetsForApp(appKey)
         _state.update { current ->
-            val updatedPopupApp = if (current.activePopupApp?.packageName == packageName) {
+            val updatedPopupApp = if (current.activePopupApp?.appKey == appKey) {
                 current.activePopupApp.copy(popupWidgetIds = updatedIds)
             } else {
                 current.activePopupApp
             }
-            val updatedBottomSheetApp = if (current.activeBottomSheetApp?.packageName == packageName) {
+            val updatedBottomSheetApp = if (current.activeBottomSheetApp?.appKey == appKey) {
                 current.activeBottomSheetApp.copy(popupWidgetIds = updatedIds)
             } else {
                 current.activeBottomSheetApp
@@ -850,7 +850,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             // Held ids count as shown: their removal can still be undone.
             override fun storedWidgetIds(): Set<Int> = preferencesManager.allStoredWidgetIds() + heldWidgetIds
             override fun place(add: PendingWidgetAdd) {
-                val target = add.targetAppPackage
+                val target = add.targetAppKey
                 if (target != null) addAppPopupWidget(target, add.appWidgetId) else addTopWidget(add.appWidgetId)
                 placeNewWidgetCell(add, if (target != null) preferencesManager.getPopupWidgetsForApp(target) else preferencesManager.getTopWidgetIds())
             }
@@ -875,8 +875,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     /** Allocates a widget id and records the add before any bind or configure activity starts. Main thread only. */
-    fun beginWidgetAdd(host: AppWidgetHost, targetAppPackage: String?, spanX: Int?, spanY: Int?): Int =
-        widgetAddLedger(host).begin(targetAppPackage, spanX, spanY).appWidgetId
+    fun beginWidgetAdd(host: AppWidgetHost, targetAppKey: String?, spanX: Int?, spanY: Int?): Int =
+        widgetAddLedger(host).begin(targetAppKey, spanX, spanY).appWidgetId
 
     /** The pending add's bind or configure activity returned. Main thread only. */
     fun completeWidgetAdd(host: AppWidgetHost, ok: Boolean) {
@@ -947,9 +947,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Per-App Inline Widget Exposure
-    fun toggleAppWidgetInlineExposure(packageName: String) {
-        val isFav = preferencesManager.getFavoriteApps().contains(packageName)
-        preferencesManager.toggleWidgetExposedInline(packageName, isFav)
+    fun toggleAppWidgetInlineExposure(appKey: String) {
+        val isFav = preferencesManager.getFavoriteApps().contains(appKey)
+        preferencesManager.toggleWidgetExposedInline(appKey, isFav)
         reloadAppsAfterMutation()
     }
 
@@ -1228,7 +1228,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _state.update { it.copy(pendingUndo = null) }
         when (pending) {
             is PendingUndo.HiddenApp -> {
-                preferencesManager.setAppHidden(pending.app.packageName, false)
+                preferencesManager.setAppHidden(pending.app.appKey, false)
                 reloadAppsAfterMutation()
             }
             is PendingUndo.RemovedWidget -> {

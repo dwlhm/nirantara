@@ -707,6 +707,27 @@ class PreferencesManager(context: Context) {
         }
     }
 
+    /**
+     * Moves favourites, hidden apps, muted badges, inline exposure and attached widgets from bare
+     * package names to app key tokens ([AppKeyMigration]); [personal] is every launcher activity of
+     * the personal profile by package. Writes only what changed.
+     */
+    fun migrateToAppKeys(personal: Map<String, List<AppKey>>) {
+        fun migrateSet(key: String) {
+            val old = prefs.getStringSet(key, emptySet()) ?: emptySet()
+            val new = AppKeyMigration.expand(old, personal)
+            if (new != old) prefs.edit().putStringSet(key, new).apply()
+        }
+        migrateSet(KEY_FAVORITE_APPS)
+        migrateSet(KEY_HIDDEN_APPS)
+        migrateSet(KEY_BADGE_MUTED_APPS)
+        migrateSet(KEY_INLINE_EXPOSED_APPS)
+        migrateSet(KEY_INLINE_NON_EXPOSED_APPS)
+        val widgets = getPopupWidgets()
+        val moved = AppKeyMigration.moveWidgets(widgets, personal)
+        if (moved != widgets) writePopupWidgets(moved)
+    }
+
     // Search History Queries
     fun getSearchHistory(): List<String> {
         ifCurrent(cachedSearchHistory)?.let { return it }
@@ -966,15 +987,16 @@ class PreferencesManager(context: Context) {
 
     /**
      * The widget add waiting for a bind or configure activity, persisted so the result is honoured
-     * even when the process was killed meanwhile. Encoded as `id|package|spanX|spanY`, empty fields
-     * for nulls.
+     * even when the process was killed meanwhile. Encoded as `id|target|spanX|spanY`, empty fields
+     * for nulls; the target is an app key token, URL-encoded as it holds `|` itself.
      */
     var pendingWidgetAdd: PendingWidgetAdd?
         get() {
             val parts = prefs.getString(KEY_PENDING_WIDGET_ADD, null)?.split("|") ?: return null
             if (parts.size != 4) return null
             val id = parts[0].toIntOrNull() ?: return null
-            return PendingWidgetAdd(id, parts[1].ifEmpty { null }, parts[2].toIntOrNull(), parts[3].toIntOrNull())
+            val target = parts[1].ifEmpty { null }?.let(AppKey::dec)
+            return PendingWidgetAdd(id, target, parts[2].toIntOrNull(), parts[3].toIntOrNull())
         }
         set(value) {
             val editor = prefs.edit()
@@ -983,7 +1005,7 @@ class PreferencesManager(context: Context) {
             } else {
                 editor.putString(
                     KEY_PENDING_WIDGET_ADD,
-                    listOf(value.appWidgetId, value.targetAppPackage ?: "", value.spanX ?: "", value.spanY ?: "").joinToString("|")
+                    listOf(value.appWidgetId, value.targetAppKey?.let(AppKey::enc) ?: "", value.spanX ?: "", value.spanY ?: "").joinToString("|")
                 )
             }
             // commit, not apply: the entry must be on disk before another app's activity comes to
@@ -1086,7 +1108,7 @@ class PreferencesManager(context: Context) {
         }
 
 
-    /** Packages whose notification dot is turned off. */
+    /** Apps (AppKey tokens) whose notification dot is turned off. */
     var badgeMutedApps: Set<String>
         get() = prefs.getStringSet(KEY_BADGE_MUTED_APPS, emptySet())?.toSet() ?: emptySet()
         set(value) {

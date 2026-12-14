@@ -139,4 +139,4 @@ private fun rowsInLabelOrder(apps: List<AppModel>, folders: List<FolderModel>): 
 }
 
 private fun hasWidgetItem(app: AppModel, activeEditingContainerKey: String?): Boolean =
-    app.popupWidgetIds.isNotEmpty() || activeEditingContainerKey == "$ACTIVE_EDITING_APP_PREFIX${app.packageName}"
+    app.popupWidgetIds.isNotEmpty() || activeEditingContainerKey == "$ACTIVE_EDITING_APP_PREFIX${app.appKey}"

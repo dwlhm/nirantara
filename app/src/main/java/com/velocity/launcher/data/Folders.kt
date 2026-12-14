@@ -3,8 +3,28 @@ package com.velocity.launcher.data
 import java.net.URLDecoder
 import java.net.URLEncoder
 
-/** One launcher activity in one profile: what a folder holds. */
-data class AppKey(val packageName: String, val className: String, val userSerial: Long)
+/**
+ * One launcher activity in one profile: what a folder holds, and what favourites, hidden apps,
+ * muted badges and attached widgets are stored under ([token]), so the same app in a work profile
+ * is a different app.
+ */
+data class AppKey(val packageName: String, val className: String, val userSerial: Long) {
+    /** `package|class|serial`, both names URL-encoded, so the token never holds a separator of its own. */
+    val token: String get() = "${enc(packageName)}|${enc(className)}|$userSerial"
+
+    companion object {
+        internal fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+        internal fun dec(value: String): String = URLDecoder.decode(value, "UTF-8")
+
+        /** The key a [token] was made from, or null for anything else (a package name, a folder key). */
+        fun parse(token: String): AppKey? {
+            val parts = token.split("|")
+            val serial = parts.getOrNull(2)?.toLongOrNull()
+            if (parts.size != 3 || serial == null) return null
+            return runCatching { AppKey(dec(parts[0]), dec(parts[1]), serial) }.getOrNull()
+        }
+    }
+}
 
 /** A folder in the app list: listed and favourited like an app, opened as a pop-up. */
 data class Folder(val id: String, val name: String, val members: List<AppKey>)
@@ -87,7 +107,7 @@ object Folders {
      * `package|class|serial`. Every text field is URL-encoded, which escapes all four separators.
      */
     fun encode(folders: List<Folder>): String = folders.joinToString(",") { folder ->
-        val members = folder.members.joinToString(":") { "${enc(it.packageName)}|${enc(it.className)}|${it.userSerial}" }
+        val members = folder.members.joinToString(":") { it.token }
         "${enc(folder.id)};${enc(folder.name)};$members"
     }
 
@@ -97,11 +117,7 @@ object Folders {
             val fields = entry.split(";")
             if (fields.size != 3) return@mapNotNull null
             runCatching {
-                val members = fields[2].split(":").filter { it.isNotEmpty() }.mapNotNull { member ->
-                    val parts = member.split("|")
-                    val serial = parts.getOrNull(2)?.toLongOrNull()
-                    if (parts.size != 3 || serial == null) null else AppKey(dec(parts[0]), dec(parts[1]), serial)
-                }
+                val members = fields[2].split(":").filter { it.isNotEmpty() }.mapNotNull(AppKey::parse)
                 Folder(dec(fields[0]), dec(fields[1]), members)
             }.getOrNull()
         }

@@ -169,9 +169,6 @@ fun LauncherScreen(
     // batteryState is deliberately absent from this key: it changes on every battery broadcast, and
     // rebuilding the list for it would allocate one item per app and re-run every visible row. The
     // header item below is a placeholder, and the header is given the live battery state directly.
-    val visibleBadges = remember(state.packagesWithNotifications, state.badgeMutedApps) {
-        Badges.visible(state.packagesWithNotifications, state.badgeMutedApps)
-    }
     val listItems = remember(state.favoriteApps, state.favoriteFolders, state.pinnedShortcuts, state.alphabetSections, state.activeEditingContainerKey, versionName) {
         buildLauncherListItems(
             favoriteApps = state.favoriteApps,
@@ -392,7 +389,7 @@ fun LauncherScreen(
     val handleWidgetSelected: (AppModel?, AppWidgetProviderInfo, WidgetPickerSize?) -> Unit =
         remember(viewModel, appWidgetHost, appWidgetManager, launchConfigure, bindWidgetLauncher) {
             { targetApp, providerInfo, size ->
-                val appWidgetId = viewModel.beginWidgetAdd(appWidgetHost, targetApp?.packageName, size?.spanX, size?.spanY)
+                val appWidgetId = viewModel.beginWidgetAdd(appWidgetHost, targetApp?.appKey, size?.spanX, size?.spanY)
                 val userHandle = targetApp?.userHandle ?: android.os.Process.myUserHandle()
                 val bindAllowed = appWidgetManager.bindAppWidgetIdIfAllowed(
                     appWidgetId,
@@ -636,8 +633,8 @@ fun LauncherScreen(
                             }
                         }
                         val onRemoveWidgetClick = remember(viewModel, appWidgetHost) {
-                            { packageName: String, widgetId: Int ->
-                                viewModel.removeAppPopupWidget(packageName, widgetId, appWidgetHost)
+                            { appKey: String, widgetId: Int ->
+                                viewModel.removeAppPopupWidget(appKey, widgetId, appWidgetHost)
                             }
                         }
                         val onAddWidgetClick = remember(viewModel) {
@@ -650,7 +647,7 @@ fun LauncherScreen(
                             modifier = Modifier.onGloballyPositioned { rowBounds[0] = it.boundsInWindow() },
                             app = listItem.app,
                             isFavoriteItem = listItem.app.isFavorite,
-                            hasNotification = listItem.app.packageName in visibleBadges,
+                            hasNotification = Badges.shows(listItem.app, state.packagesWithNotifications, state.badgeMutedApps),
                             getIconBitmap = viewModel::getIconBitmap,
                             onClick = remember(listItem.app) { { viewModel.launchApp(listItem.app) } },
                             onSwipeRight = remember(listItem.app) {
@@ -678,7 +675,7 @@ fun LauncherScreen(
                             modifier = Modifier.onGloballyPositioned { rowBounds[0] = it.boundsInWindow() },
                             folder = folder,
                             isFavoriteItem = folder.isFavorite,
-                            hasNotification = folder.apps.any { it.packageName in visibleBadges },
+                            hasNotification = folder.apps.any { Badges.shows(it, state.packagesWithNotifications, state.badgeMutedApps) },
                             getIconBitmap = viewModel::getIconBitmap,
                             onClick = {
                                 popupAnchor.value = rowBounds[0]
@@ -717,7 +714,7 @@ fun LauncherScreen(
 
                     is LauncherListItem.AppWidgetItem -> {
                         val editingKey = remember(listItem.app) {
-                            "$ACTIVE_EDITING_APP_PREFIX${listItem.app.packageName}"
+                            "$ACTIVE_EDITING_APP_PREFIX${listItem.app.appKey}"
                         }
                         val isEditing = state.activeEditingContainerKey == editingKey
                         val onTriggerContainerEdit = remember(viewModel, editingKey) {
@@ -728,7 +725,7 @@ fun LauncherScreen(
                         }
                         val onRemoveWidgetClick = remember(viewModel, appWidgetHost, listItem.app) {
                             { widgetId: Int ->
-                                viewModel.removeAppPopupWidget(listItem.app.packageName, widgetId, appWidgetHost)
+                                viewModel.removeAppPopupWidget(listItem.app.appKey, widgetId, appWidgetHost)
                             }
                         }
                         val onAddWidgetClick = remember(listItem.app) {
@@ -966,7 +963,7 @@ fun LauncherScreen(
                     viewModel.openDefaultLauncherSettings()
                 },
                 onRename = { name -> viewModel.renameApp(app, name) },
-                isBadgeMuted = app.packageName in state.badgeMutedApps,
+                isBadgeMuted = app.appKey in state.badgeMutedApps,
                 onToggleBadge = { viewModel.toggleBadgeMuted(app) },
                 folders = state.folders,
                 currentFolderId = state.appFolderIds[app.id],
@@ -981,7 +978,7 @@ fun LauncherScreen(
                 onEditWidgets = {
                     // Widgets are removed and resized in the grid's edit mode, not from the sheet.
                     viewModel.closeBottomSheet()
-                    viewModel.setActiveEditingContainer("$ACTIVE_EDITING_APP_PREFIX${app.packageName}")
+                    viewModel.setActiveEditingContainer("$ACTIVE_EDITING_APP_PREFIX${app.appKey}")
                 },
                 onAppInfoClick = { viewModel.openAppInfo(app) },
                 onUninstallClick = { viewModel.uninstallApp(app) },

@@ -5,6 +5,7 @@ package com.velocity.launcher.data
  * badge the user turned off in the app sheet (docs/design ActionSheet, "Matikan badge").
  */
 object Badges {
-    fun visible(packagesWithNotifications: Set<String>, mutedPackages: Set<String>): Set<String> =
-        packagesWithNotifications - mutedPackages
+    /** [mutedApps] holds AppKey tokens: muting one app leaves its other profile's copy alone. */
+    fun shows(app: AppModel, packagesWithNotifications: Set<String>, mutedApps: Set<String>): Boolean =
+        app.packageName in packagesWithNotifications && app.appKey !in mutedApps
 }

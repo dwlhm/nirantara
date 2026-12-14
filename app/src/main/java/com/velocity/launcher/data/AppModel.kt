@@ -15,6 +15,8 @@ data class AppModel(
     val isWidgetExposedInline: Boolean = false,
     val popupWidgetIds: List<Int> = emptyList(),
     val id: String = "${packageName}/${className}#${userHandle.hashCode()}",
+    /** [AppKey.token]: what favourites, hidden apps, muted badges and attached widgets are stored under. */
+    val appKey: String = AppKey(packageName, className, 0L).token,
     val normalizedLabel: String = "",
     // Precomputed next to normalizedLabel: search ranking normalizes the package name once per
     // ranking pass otherwise, which meant one lowercase copy per app per keystroke.

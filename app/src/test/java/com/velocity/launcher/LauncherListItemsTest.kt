@@ -108,7 +108,7 @@ class LauncherListItemsTest {
         val app = createAppModel("Alpha", "com.example.alpha")
         val items = build(
             sections = listOf(sectionOf("A", app)),
-            activeEditingContainerKey = "app_com.example.alpha"
+            activeEditingContainerKey = "app_${app.appKey}"
         )
 
         val widgetIndex = items.indexOfFirst { it is LauncherListItem.AppWidgetItem }
