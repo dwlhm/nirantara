@@ -1102,6 +1102,9 @@ private fun SingleSideWaveScrollbar(
 
             // 3. Floating Bubble Indicator
             if (letterToShow.isNotEmpty() && (bubbleAlpha > 0.001f || isDragging)) {
+                // The bubble labels a letter, so it sits beside that letter's cell and bend rather
+                // than at the finger, which can be up to half a cell (plus hysteresis) away.
+                val bubbleIndex = alphabet.indexOf(letterToShow).coerceAtLeast(0)
                 Surface(
                     modifier = Modifier
                         .size(bubbleSizeDp)
@@ -1111,22 +1114,28 @@ private fun SingleSideWaveScrollbar(
                             } else {
                                 18.dp.toPx()
                             }
-                            val currentCrestDisplacementPx = WavePhysicsEngine.calculateDisplacement(
-                                waveFactor = waveProgress,
+                            val letterItemHeightPx = if (alphabet.isNotEmpty()) railHeightPx / alphabet.size else 0f
+                            val letterCentroidY = WavePhysicsEngine.calculateCentroidY(bubbleIndex, letterItemHeightPx)
+                            val letterDisplacementPx = WavePhysicsEngine.calculateDisplacement(
+                                waveFactor = WavePhysicsEngine.calculateWaveFactor(
+                                    distance = abs(letterCentroidY - animatedTouchY.value),
+                                    sigma = letterItemHeightPx * WAVE_SIGMA_ITEMS,
+                                    waveProgress = waveProgress
+                                ),
                                 maxDisplacementPx = animatedDisplacementPx.value,
                                 isRightSide = isRightSide
                             )
                             val curBubbleX = WavePhysicsEngine.calculateBubbleX(
                                 railLeftX = railLeftX,
                                 defaultCenterX = defaultCenterX,
-                                displacementPx = currentCrestDisplacementPx,
+                                displacementPx = letterDisplacementPx,
                                 bubbleSizePx = bubbleSizePx,
                                 bubbleGapPx = bubbleGapPx,
                                 isRightSide = isRightSide,
                                 totalViewportWidthPx = totalViewportWidthPx
                             )
                             val currentBubbleY = WavePhysicsEngine.calculateBubbleY(
-                                touchY = animatedTouchY.value,
+                                touchY = letterCentroidY,
                                 bubbleHeight = bubbleSizePx,
                                 totalHeight = railHeightPx
                             )
