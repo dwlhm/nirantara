@@ -1,5 +1,11 @@
 package com.velocity.launcher.ui.compose.components
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.platform.testTag
+import com.velocity.launcher.data.AppModel
 import android.content.pm.ShortcutInfo
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -32,13 +38,18 @@ import com.velocity.launcher.ui.theme.shadowedTextStyle
 
 /**
  * A shortcut pinned to the favourites (docs/design AppRow): laid out like a favourite app row,
- * with the shortcut's own icon. Tap runs it; holding opens its app's sheet, where it is unpinned.
+ * with the shortcut's own icon badged with its [app]'s icon, so it reads as that app's shortcut
+ * among the favourite apps. Tap runs it; holding opens its app's sheet, where it is unpinned.
  */
+private val SHORTCUT_APP_BADGE = 20.dp
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PinnedShortcutRow(
     shortcut: ShortcutInfo,
+    app: AppModel?,
     getShortcutIconBitmap: (ShortcutInfo) -> ImageBitmap?,
+    getIconBitmap: (AppModel) -> ImageBitmap?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -52,10 +63,11 @@ fun PinnedShortcutRow(
             .clip(RoundedCornerShape(ArusTokens.radiusSm))
             .arusFocusRing()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics { if (app != null) contentDescription = "$label, shortcut ${app.accessibilityLabel}" }
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(modifier = Modifier.size(APP_ICON_DP), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(APP_ICON_DP).testTag("shortcut-icon"), contentAlignment = Alignment.Center) {
             if (icon != null) {
                 Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(APP_ICON_DP))
             } else {
@@ -65,6 +77,23 @@ fun PinnedShortcutRow(
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f))
                 )
+            }
+            if (app != null) {
+                // The owning app's icon, 18dp on the bottom right, ringed in `ground` like the
+                // notification dot so it stays apart from the shortcut icon under it.
+                val appIcon = rememberAppIconBitmap(app, getIconBitmap(app))
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(x = 3.dp, y = 3.dp)
+                        .testTag("shortcut-app-badge")
+                        .size(SHORTCUT_APP_BADGE)
+                        .clip(CircleShape)
+                        .background(ArusTokens.colors.ground)
+                        .padding(2.dp)
+                ) {
+                    if (appIcon != null) Image(bitmap = appIcon, contentDescription = null, modifier = Modifier.fillMaxSize())
+                }
             }
         }
         Spacer(modifier = Modifier.width(16.dp))

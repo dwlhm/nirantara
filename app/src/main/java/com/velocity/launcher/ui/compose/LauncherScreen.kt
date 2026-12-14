@@ -697,14 +697,16 @@ fun LauncherScreen(
 
                     is LauncherListItem.ShortcutRowItem -> {
                         val shortcut = listItem.shortcut
+                        val owner = remember(shortcut, state.allApps) {
+                            state.allApps.firstOrNull { it.packageName == shortcut.`package` && it.userHandle == shortcut.userHandle }
+                        }
                         PinnedShortcutRow(
                             shortcut = shortcut,
+                            app = owner,
                             getShortcutIconBitmap = viewModel::getShortcutIconBitmap,
+                            getIconBitmap = viewModel::getIconBitmap,
                             onClick = { viewModel.launchShortcut(shortcut) },
-                            onLongClick = {
-                                state.allApps.firstOrNull { it.packageName == shortcut.`package` && it.userHandle == shortcut.userHandle }
-                                    ?.let { viewModel.openBottomSheet(it) }
-                            }
+                            onLongClick = { owner?.let { viewModel.openBottomSheet(it) } }
                         )
                     }
 
