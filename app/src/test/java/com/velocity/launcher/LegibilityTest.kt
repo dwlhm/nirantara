@@ -67,9 +67,15 @@ class LegibilityTest {
     }
 
     @Test
-    fun adaptiveChoosesDarkTextOnALightWallpaperAndLightTextOnADarkOne() {
-        assertTrue(Legibility.prefersDarkText(listOf(Color(0xFFF2F2F2), Color(0xFFDDE3EA))))
-        assertFalse(Legibility.prefersDarkText(listOf(Color(0xFF07070B), Color(0xFF1E2A3A))))
+    fun adaptiveFollowsTheSystemThemeWhateverTheWallpaper() {
+        // Adaptive takes light or dark from the system, like Sistem; only its accent comes from the
+        // wallpaper. The mist, not the text colour, adapts to the wallpaper.
+        val light = listOf(Color(0xFFF2F2F2), Color(0xFFDDE3EA))
+        val dark = listOf(Color(0xFF07070B), Color(0xFF1E2A3A))
+        for (wallpaper in listOf(light, dark)) {
+            assertFalse(Legibility.resolve(ColorTone.ADAPTIVE, systemDark = true, wallpaper, Color.Black, 0.4f, hasPicture = true).darkText)
+            assertTrue(Legibility.resolve(ColorTone.ADAPTIVE, systemDark = false, wallpaper, Color.Black, 0.4f, hasPicture = true).darkText)
+        }
     }
 
     @Test
@@ -102,8 +108,8 @@ class LegibilityTest {
     fun reportedCentroidsAreTreatedAsSpreadNotAsExtremes() {
         // The emulator wallpaper as WallpaperColors reports it; its light band is brighter than #adc1e4.
         val centroids = listOf(Color(0xFF343E65), Color(0xFF100F19), Color(0xFFADC1E4))
-        val asExtremes = Legibility.resolve(ColorTone.ADAPTIVE, false, centroids, Color.Black, 0.4f, hasPicture = false)
-        val asCentroids = Legibility.resolve(ColorTone.ADAPTIVE, false, centroids, Color.Black, 0.4f, hasPicture = false, centroids = true)
+        val asExtremes = Legibility.resolve(ColorTone.ADAPTIVE, true, centroids, Color.Black, 0.4f, hasPicture = false)
+        val asCentroids = Legibility.resolve(ColorTone.ADAPTIVE, true, centroids, Color.Black, 0.4f, hasPicture = false, centroids = true)
         assertTrue("${asCentroids.mistAlpha} vs ${asExtremes.mistAlpha}", asCentroids.mistAlpha > asExtremes.mistAlpha)
     }
 

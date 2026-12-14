@@ -29,7 +29,7 @@ Nirantara adalah launcher Android satu layar untuk dipakai dengan satu jempol. S
 - Tema utama adalah **Gelap**, karena home hampir selalu berada di atas wallpaper. Tema Terang memakai nama token yang sama.
 - Teks utama `ink`, teks sekunder `ink-muted`. Keduanya terbaca di `ground`, `surface`, `surface-raised` dan `arus-tint` dengan kontras minimal 5.5:1 di kedua tema.
 - Teks di atas wallpaper memakai `ink` ditambah bayangan teks lembut. Jangan memberi latar kotak di belakang label app.
-- Teks di atas wallpaper harus 4.5:1, termasuk huruf `arus` dan `kunyit`. Kalau wallpaper tidak cukup gelap atau terang, kabut `ground` tanpa tepi dipasang di belakang kolom teks kiri dan kolom rail saja, sekuat yang dibutuhkan wallpaper itu (nol di atas wallpaper gelap). Bagian tengah wallpaper tetap bersih. Tone Adaptif memilih teks gelap kalau itu butuh kabut lebih sedikit.
+- Teks di atas wallpaper harus 4.5:1, termasuk huruf `arus` dan `kunyit`. Kalau wallpaper tidak cukup gelap atau terang, kabut `ground` tanpa tepi dipasang di belakang kolom teks kiri dan kolom rail saja, sekuat yang dibutuhkan wallpaper itu (nol di atas wallpaper gelap). Bagian tengah wallpaper tetap bersih. Tone Adaptif mengikuti terang atau gelap sistem seperti tone Sistem; bedanya hanya aksen yang diambil dari wallpaper.
 - Sheet dan dialog memakai `surface` di atas `scrim`. Popup di atas sheet memakai `surface-raised`.
 - `kunyit` adalah aksen tunggal. Isian kunyit selalu berisi `on-kunyit`.
 - `arus` dipakai untuk fokus dan seleksi: focus ring 2dp, huruf seksi di daftar app, garis ghost saat drop widget. Isian seleksi memakai `arus-tint`.

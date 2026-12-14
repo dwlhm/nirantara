@@ -66,10 +66,6 @@ object Legibility {
         return high
     }
 
-    /** Adaptive tone: dark text when it needs less mist than light text over these colours. */
-    fun prefersDarkText(backgrounds: List<Color>): Boolean =
-        mistAlpha(backgrounds, darkText = true) < mistAlpha(backgrounds, darkText = false)
-
     /** How text is kept legible over the wallpaper right now. */
     data class Resolved(val darkText: Boolean, val scrim: Color, val scrimAlpha: Float, val mistAlpha: Float)
 
@@ -100,8 +96,8 @@ object Legibility {
 
     /**
      * Text colour, scrim and mist for [wallpaper] (its representative colours, empty when unknown)
-     * under the user's [filter]. The explicit tones fix the text colour; Adaptive takes whichever
-     * needs less mist, light text on a tie. [centroids] marks colours that are averages rather than
+     * under the user's [filter]. Gelap and Terang fix the text colour; Sistem and Adaptif follow
+     * [systemDark]. [centroids] marks colours that are averages rather than
      * measured extremes, which are then [spread].
      */
     fun resolve(
@@ -126,12 +122,9 @@ object Legibility {
         return when (tone) {
             ColorTone.DARK -> forText(false)
             ColorTone.LIGHT -> forText(true)
-            ColorTone.SYSTEM -> forText(!systemDark)
-            ColorTone.ADAPTIVE -> {
-                val light = forText(false)
-                val dark = forText(true)
-                if (dark.mistAlpha < light.mistAlpha) dark else light
-            }
+            // Adaptive follows the system's light or dark like Sistem; it differs in its accent,
+            // taken from the wallpaper (Theme.kt). The mist adapts to the wallpaper either way.
+            ColorTone.SYSTEM, ColorTone.ADAPTIVE -> forText(!systemDark)
         }
     }
 }
