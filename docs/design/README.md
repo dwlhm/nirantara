@@ -92,7 +92,7 @@ Ini tanda tangan Nirantara. Tujuh aturan:
 4. **Yang terlihat = yang terpilih.** Huruf aktif adalah huruf yang selnya di bawah jari; karena huruf tidak bergeser vertikal, itu juga huruf yang tergambar paling dekat.
 5. **Hysteresis.** Huruf aktif baru berganti setelah jari melewati batas tengah dua huruf sejauh 15% tinggi huruf. Jari yang bergetar di batas tidak memicu haptic berulang.
 6. **Satu haptic per pergantian huruf**, tidak lebih.
-7. **Aksi bukan huruf.** Favorit, cari dan pengaturan adalah tipe item tersendiri dengan ikon. Huruf memilih saat disentuh; aksi hanya berjalan untuk ketukan, yaitu jari turun dan dilepas di aksi yang sama. Geseran dari huruf yang kebablasan ke ujung rail tidak menjalankan aksi.
+7. **Aksi bukan huruf.** Cari dan pengaturan adalah dua tombol ikon 48dp tepat di bawah rail, bukan item rail. Huruf memilih saat disentuh; tombol hanya berjalan untuk ketukan. Geseran dari huruf yang kebablasan ke tombol tetap milik rail dan tidak menjalankan aksi. Favorit tetap item rail dengan ikon ★.
 8. **Garis fokus di zona jempol.** Saat huruf berganti, header bagiannya di daftar mendarat setinggi jari, dibatasi antara 35% dan 75% tinggi layar. Tidak pernah di atas layar, supaya app di bagian itu bisa langsung diketuk dengan jempol yang sama tanpa menggeser genggaman.
 
 ## Widget

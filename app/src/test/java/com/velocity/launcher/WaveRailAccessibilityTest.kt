@@ -30,7 +30,7 @@ class WaveRailAccessibilityTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val alphabet = listOf("★", "A", "C", "#", "🔍", "⚙")
+    private val alphabet = listOf("★", "A", "C", "#")
     private val selected = mutableListOf<String>()
 
     @Test
@@ -49,7 +49,7 @@ class WaveRailAccessibilityTest {
                 }
             }
         }
-        listOf("Favorit", "A", "C", "Angka dan simbol", "Cari", "Pengaturan").forEach { name ->
+        listOf("Favorit", "A", "C", "Angka dan simbol").forEach { name ->
             composeRule.onNodeWithContentDescription(name).performSemanticsAction(SemanticsActions.OnClick)
         }
         assertEquals(alphabet, selected)

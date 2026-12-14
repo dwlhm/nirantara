@@ -6,7 +6,6 @@ import com.velocity.launcher.ui.compose.components.SPRING_REST_VELOCITY_EPSILON
 import com.velocity.launcher.ui.compose.components.WavePhysicsEngine
 import com.velocity.launcher.ui.compose.components.WaveRenderBuffer
 import com.velocity.launcher.ui.compose.components.CriticalDampedSpringState
-import com.velocity.launcher.ui.compose.components.ACTION_LETTERS
 import com.velocity.launcher.ui.compose.components.DRAG_SPRING_ANGULAR_FREQUENCY
 import com.velocity.launcher.ui.compose.components.buildHighlightedText
 import androidx.compose.ui.graphics.Color
@@ -416,8 +415,9 @@ class WaveAlphabetScrollbarTest {
         assertTrue(defaultAnchors.contains("U"))
         assertTrue(defaultAnchors.contains("Z"))
         assertTrue(defaultAnchors.contains("#"))
-        assertTrue(defaultAnchors.contains("⚙"))
-        assertTrue(defaultAnchors.contains("🔍"))
+        // Search and settings are buttons below the rail now, not rail entries.
+        assertFalse(defaultAnchors.contains("⚙"))
+        assertFalse(defaultAnchors.contains("🔍"))
     }
 
     @Test
@@ -1016,14 +1016,6 @@ class WaveAlphabetScrollbarTest {
                 )
             }
         }
-    }
-
-    @Test
-    fun testActionLetters_containsSearchAndSettings() {
-        assertTrue(ACTION_LETTERS.contains("🔍"))
-        assertTrue(ACTION_LETTERS.contains("⚙"))
-        assertFalse(ACTION_LETTERS.contains("A"))
-        assertFalse(ACTION_LETTERS.contains("Z"))
     }
 
     @Test

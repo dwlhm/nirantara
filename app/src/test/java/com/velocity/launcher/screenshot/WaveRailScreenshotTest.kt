@@ -34,7 +34,7 @@ class WaveRailScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val alphabet = listOf("★", "A", "B", "C", "D", "F", "G", "K", "M", "N", "P", "S", "T", "W", "Y", "#", "🔍", "⚙")
+    private val alphabet = listOf("★", "A", "B", "C", "D", "F", "G", "K", "M", "N", "P", "S", "T", "W", "Y", "#")
 
     private fun setRail() {
         composeRule.setContent {

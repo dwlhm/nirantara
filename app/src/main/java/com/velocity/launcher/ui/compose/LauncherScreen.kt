@@ -874,22 +874,18 @@ fun LauncherScreen(
             touchEnabled = state.activeEditingContainerKey == null,
             onDraggingChange = onWaveDraggingChange,
             onFingerWindowY = { y -> fingerWindowY[0] = y },
+            onSearch = viewModel::openSearch,
+            onSettings = viewModel::openSettingsScreen,
             onLetterSelected = { letter ->
-                when (letter) {
-                    "🔍" -> viewModel.openSearch()
-                    "⚙" -> viewModel.openSettingsScreen()
-                    else -> {
-                        val targetIndex = listItems.indexOfFirst { it is LauncherListItem.SectionHeaderItem && it.letter == letter }
-                        if (letter == "★" || targetIndex != -1) {
-                            coroutineScope.launch {
-                                if (letter == "★") {
-                                    listState.scrollToItem(0, 0)
-                                } else {
-                                    val viewport = listState.layoutInfo.viewportSize.height.toFloat()
-                                    val focal = focalOffsetFor(fingerWindowY[0] - listWindowTop[0], viewport)
-                                    listState.scrollToItem(targetIndex, -focal)
-                                }
-                            }
+                val targetIndex = listItems.indexOfFirst { it is LauncherListItem.SectionHeaderItem && it.letter == letter }
+                if (letter == "★" || targetIndex != -1) {
+                    coroutineScope.launch {
+                        if (letter == "★") {
+                            listState.scrollToItem(0, 0)
+                        } else {
+                            val viewport = listState.layoutInfo.viewportSize.height.toFloat()
+                            val focal = focalOffsetFor(fingerWindowY[0] - listWindowTop[0], viewport)
+                            listState.scrollToItem(targetIndex, -focal)
                         }
                     }
                 }

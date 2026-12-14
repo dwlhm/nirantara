@@ -403,8 +403,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             for (sec in alphabetSections) {
                 add(sec.letter)
             }
-            add("🔍")
-            add("⚙")
         }
 
         val freqApps = repository.filterAndRankApps(apps, "", launchCounts).take(8)

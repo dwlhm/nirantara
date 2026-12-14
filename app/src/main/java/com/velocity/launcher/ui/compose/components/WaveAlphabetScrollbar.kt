@@ -1,5 +1,8 @@
 package com.velocity.launcher.ui.compose.components
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.clickable
 import com.velocity.launcher.ui.theme.calculateLuminance
 import com.velocity.launcher.ui.theme.rememberAnimationsOff
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -93,20 +96,20 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
 
 private const val RAIL_FAVORITES_LETTER = "★"
-private const val RAIL_SEARCH_LETTER = "🔍"
-private const val RAIL_SETTINGS_LETTER = "⚙"
-
 val DEFAULT_ANCHOR_LETTERS: Set<String> = setOf(
-    RAIL_FAVORITES_LETTER, "A", "E", "I", "M", "Q", "U", "Z", "#",
-    RAIL_SEARCH_LETTER, RAIL_SETTINGS_LETTER
+    RAIL_FAVORITES_LETTER, "A", "E", "I", "M", "Q", "U", "Z", "#"
 )
-val ACTION_LETTERS: Set<String> = setOf(RAIL_SEARCH_LETTER, RAIL_SETTINGS_LETTER)
 
-/** What TalkBack reads for a rail entry: the icons by name, letters as themselves. */
+/**
+ * Search and settings sit below the rail as buttons of their own (docs/design: 48dp targets),
+ * not as rail entries: as 22dp entries at the rail's end a thumb aiming for them hit "Y".
+ */
+private val RAIL_ACTION_SIZE = 48.dp
+private val RAIL_ACTIONS_HEIGHT = RAIL_ACTION_SIZE * 2
+
+/** What TalkBack reads for a rail entry: the favourites icon by name, letters as themselves. */
 private fun railEntryDescription(letter: String): String = when (letter) {
     RAIL_FAVORITES_LETTER -> "Favorit"
-    RAIL_SEARCH_LETTER -> "Cari"
-    RAIL_SETTINGS_LETTER -> "Pengaturan"
     "#" -> "Angka dan simbol"
     else -> letter
 }
@@ -119,8 +122,6 @@ private val FALLBACK_RAIL_ALPHABET: List<String> = listOf(RAIL_FAVORITES_LETTER)
 
 // Rail entries drawn as Material icons rather than characters (docs/design: no emoji in the UI).
 private const val GLYPH_NONE = 0
-private const val GLYPH_SEARCH = 1
-private const val GLYPH_SETTINGS = 2
 private const val GLYPH_FAVORITES = 3
 
 /**
@@ -238,8 +239,6 @@ class WaveAlphabetLayoutCache(
      */
     val iconGlyph: IntArray = IntArray(size) { index ->
         when (alphabet[index]) {
-            RAIL_SEARCH_LETTER -> GLYPH_SEARCH
-            RAIL_SETTINGS_LETTER -> GLYPH_SETTINGS
             RAIL_FAVORITES_LETTER -> GLYPH_FAVORITES
             else -> GLYPH_NONE
         }
@@ -357,22 +356,6 @@ object WavePhysicsEngine {
             if (travelledPast < hysteresisPx) return previousIndex
         }
         return best
-    }
-
-    /**
-     * The rail action (search, settings) a released gesture runs, or null. [startIndex] is where the
-     * finger came down, [releaseIndex] where it lifted. Actions run only for a tap - down and up on
-     * the same action - because they sit at the rail's end, where a drag towards Y or # overshoots.
-     */
-    fun resolveReleasedAction(
-        alphabet: List<String>,
-        startIndex: Int,
-        releaseIndex: Int,
-        releasedNormally: Boolean
-    ): String? {
-        if (!releasedNormally || releaseIndex !in alphabet.indices || startIndex != releaseIndex) return null
-        val released = alphabet[releaseIndex]
-        return released.takeIf { it in ACTION_LETTERS }
     }
 
     fun calculateDisplacement(waveFactor: Float, maxDisplacementPx: Float, isRightSide: Boolean): Float {
@@ -590,6 +573,8 @@ fun WaveAlphabetScrollbar(
     onDraggingChange: (Boolean) -> Unit = {},
     onLetterSelected: (String) -> Unit,
     onFingerWindowY: (Float) -> Unit = {},
+    onSearch: () -> Unit = {},
+    onSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val effectiveAlphabet = if (alphabet.isNotEmpty()) alphabet else FALLBACK_RAIL_ALPHABET
@@ -607,7 +592,7 @@ fun WaveAlphabetScrollbar(
             maxHeight >= 600.dp -> (maxHeight * 0.72f).coerceIn(360.dp, 500.dp)
             maxHeight >= 400.dp -> maxHeight * 0.88f
             else -> maxHeight * 0.96f
-        }
+        }.minus(RAIL_ACTIONS_HEIGHT).coerceAtLeast(100.dp)
         val labelFontDp = with(LocalDensity.current) { AppLabelFontSize.toDp().value }
         val targetScrollbarHeight = (RailMetrics.preferredItemDp(labelFontDp).dp * effectiveAlphabet.size)
             .coerceIn(100.dp, maxScrollbarHeight)
@@ -634,6 +619,8 @@ fun WaveAlphabetScrollbar(
                 onDraggingChange = onDraggingChange,
                 onLetterSelected = onLetterSelected,
                 onFingerWindowY = onFingerWindowY,
+                onSearch = onSearch,
+                onSettings = onSettings,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -654,6 +641,8 @@ fun WaveAlphabetScrollbar(
                 onDraggingChange = onDraggingChange,
                 onLetterSelected = onLetterSelected,
                 onFingerWindowY = onFingerWindowY,
+                onSearch = onSearch,
+                onSettings = onSettings,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -672,6 +661,8 @@ fun WaveAlphabetScrollbar(
     onDraggingChange: (Boolean) -> Unit = {},
     onLetterSelected: (String) -> Unit,
     onFingerWindowY: (Float) -> Unit = {},
+    onSearch: () -> Unit = {},
+    onSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     WaveAlphabetScrollbar(
@@ -685,6 +676,8 @@ fun WaveAlphabetScrollbar(
         onDraggingChange = onDraggingChange,
         onLetterSelected = onLetterSelected,
         onFingerWindowY = onFingerWindowY,
+        onSearch = onSearch,
+        onSettings = onSettings,
         modifier = modifier
     )
 }
@@ -705,6 +698,8 @@ private fun SingleSideWaveScrollbar(
     onDraggingChange: (Boolean) -> Unit = {},
     onLetterSelected: (String) -> Unit,
     onFingerWindowY: (Float) -> Unit = {},
+    onSearch: () -> Unit = {},
+    onSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isDragging by remember { mutableStateOf(false) }
@@ -759,15 +754,15 @@ private fun SingleSideWaveScrollbar(
             ScrollbarVerticalAlignment.TOP -> if (isRightSide) Alignment.TopEnd else Alignment.TopStart
         }
         val railPadding = when (verticalAlignment) {
-            ScrollbarVerticalAlignment.BOTTOM -> Modifier.padding(bottom = 24.dp)
+            ScrollbarVerticalAlignment.BOTTOM -> Modifier.padding(bottom = 24.dp + RAIL_ACTIONS_HEIGHT)
             ScrollbarVerticalAlignment.TOP -> Modifier.padding(top = 16.dp)
-            ScrollbarVerticalAlignment.CENTER -> Modifier
+            ScrollbarVerticalAlignment.CENTER -> Modifier.padding(bottom = RAIL_ACTIONS_HEIGHT)
         }
 
         val initialRailTopY = when (verticalAlignment) {
-            ScrollbarVerticalAlignment.BOTTOM -> totalViewportHeightPx - targetScrollbarHeightPx - with(density) { 24.dp.toPx() }
+            ScrollbarVerticalAlignment.BOTTOM -> totalViewportHeightPx - targetScrollbarHeightPx - with(density) { (24.dp + RAIL_ACTIONS_HEIGHT).toPx() }
             ScrollbarVerticalAlignment.TOP -> with(density) { 16.dp.toPx() }
-            ScrollbarVerticalAlignment.CENTER -> (totalViewportHeightPx - targetScrollbarHeightPx) / 2f
+            ScrollbarVerticalAlignment.CENTER -> (totalViewportHeightPx - targetScrollbarHeightPx - with(density) { RAIL_ACTIONS_HEIGHT.toPx() }) / 2f
         }
         val initialRailLeftX = if (isRightSide) totalViewportWidthPx - railWidthPxInitial else 0f
 
@@ -905,8 +900,6 @@ private fun SingleSideWaveScrollbar(
         val arus = ArusTokens.colors
         val primaryColor = arus.kunyit
         val defaultTextColor = arus.ink.copy(alpha = 0.95f)
-        val searchPainter = rememberVectorPainter(Icons.Default.Search)
-        val settingsPainter = rememberVectorPainter(Icons.Default.Settings)
         val favoritesPainter = rememberVectorPainter(Icons.Default.Star)
         val activeGlyphFilter = remember(primaryColor) { ColorFilter.tint(primaryColor) }
         val inactiveGlyphFilter = remember(defaultTextColor) { ColorFilter.tint(defaultTextColor) }
@@ -993,11 +986,7 @@ private fun SingleSideWaveScrollbar(
                         // scale is one, and an identity save/scale/restore per glyph broke batching.
                         val glyph = layoutCache.iconGlyph[i]
                         if (glyph != GLYPH_NONE) {
-                            val painter = when (glyph) {
-                                GLYPH_SETTINGS -> settingsPainter
-                                GLYPH_FAVORITES -> favoritesPainter
-                                else -> searchPainter
-                            }
+                            val painter = favoritesPainter
                             val iconSize = baseFontSize.toPx() * 1.15f * glyphScale
                             val topLeftX = letterCenterX - iconSize / 2f
                             val topLeftY = letterCenterY - iconSize / 2f
@@ -1118,25 +1107,18 @@ private fun SingleSideWaveScrollbar(
                                     )
                                 }
                                 val initialIdx = selectIndex(relativeTouchY, -1)
-                                val gestureStartIdx = initialIdx
 
                                 activeIndex = initialIdx
                                 val initialLetter = alphabet[initialIdx]
                                 lastActiveLetter = initialLetter
                                 hapticManager.performScrollTick(currentHapticEnabled)
-                                if (initialLetter !in ACTION_LETTERS) {
-                                    currentOnLetterSelected(initialLetter)
-                                }
+                                currentOnLetterSelected(initialLetter)
 
-                                var pointerReleasedNormally = false
                                 try {
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val primaryPointer = event.changes.firstOrNull { it.id == down.id }
-                                        if (primaryPointer == null || !primaryPointer.pressed) {
-                                            pointerReleasedNormally = true
-                                            break
-                                        }
+                                        if (primaryPointer == null || !primaryPointer.pressed) break
 
                                         primaryPointer.consume()
                                         val newTouchY = (primaryPointer.position.y - railTopY).coerceIn(0f, railHeightPx)
@@ -1162,22 +1144,12 @@ private fun SingleSideWaveScrollbar(
                                             val newLetter = alphabet[newIdx]
                                             lastActiveLetter = newLetter
                                             hapticManager.performScrollTick(currentHapticEnabled)
-                                            if (newLetter !in ACTION_LETTERS) {
-                                                currentOnLetterSelected(newLetter)
-                                            }
+                                            currentOnLetterSelected(newLetter)
                                         }
                                     }
                                 } finally {
                                     if (activeIndex in alphabet.indices) {
                                         lastActiveLetter = alphabet[activeIndex]
-                                        WavePhysicsEngine.resolveReleasedAction(
-                                            alphabet = alphabet,
-                                            startIndex = gestureStartIdx,
-                                            releaseIndex = activeIndex,
-                                            releasedNormally = pointerReleasedNormally
-                                        )?.let { action ->
-                                            currentOnLetterSelected(action)
-                                        }
                                     }
                                     isDragging = false
                                     activeIndex = -1
@@ -1198,6 +1170,39 @@ private fun SingleSideWaveScrollbar(
                         }
                     )
             )
+
+            // 2b. Search and settings: 48dp buttons right below the rail. Drawn above the touch strip,
+            // so a tap on one runs it, while a drag that started on a letter keeps its pointer in
+            // the strip and runs neither.
+            val currentOnSearch by rememberUpdatedState(onSearch)
+            val currentOnSettings by rememberUpdatedState(onSettings)
+            val actionsTop = with(density) { (railTopY + railHeightPx).toDp() }
+            Column(
+                modifier = Modifier
+                    .align(if (isRightSide) Alignment.TopEnd else Alignment.TopStart)
+                    .offset(y = actionsTop)
+            ) {
+                for ((icon, label, action) in listOf(
+                    Triple(Icons.Default.Search, "Cari", { currentOnSearch() }),
+                    Triple(Icons.Default.Settings, "Pengaturan", { currentOnSettings() })
+                )) {
+                    Box(
+                        modifier = Modifier
+                            .size(RAIL_ACTION_SIZE)
+                            .clip(CircleShape)
+                            .clickable(enabled = touchEnabled, onClickLabel = label, onClick = action)
+                            .semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = arus.ink.copy(alpha = 0.95f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
 
             // 3. Floating Bubble Indicator
             if (letterToShow.isNotEmpty() && (bubbleAlpha > 0.001f || isDragging)) {
@@ -1250,24 +1255,10 @@ private fun SingleSideWaveScrollbar(
                     tonalElevation = 6.dp
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        if (letterToShow == RAIL_SETTINGS_LETTER) {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = "Settings",
-                                tint = arus.ink,
-                                modifier = Modifier.size(bubbleIconSizeDp)
-                            )
-                        } else if (letterToShow == RAIL_FAVORITES_LETTER) {
+                        if (letterToShow == RAIL_FAVORITES_LETTER) {
                             Icon(
                                 imageVector = Icons.Default.Star,
                                 contentDescription = "Favorit",
-                                tint = arus.ink,
-                                modifier = Modifier.size(bubbleIconSizeDp)
-                            )
-                        } else if (letterToShow == RAIL_SEARCH_LETTER) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = "Search",
                                 tint = arus.ink,
                                 modifier = Modifier.size(bubbleIconSizeDp)
                             )
