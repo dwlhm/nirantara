@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose.components
 
+import androidx.compose.foundation.layout.RowScope
 import com.velocity.launcher.R
 import androidx.compose.ui.res.stringResource
 import android.content.pm.ShortcutInfo
@@ -193,7 +194,6 @@ fun AppOptionsBottomSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(ArusTokens.space12)
                     .padding(horizontal = 2.dp)
                     // Mist: one edgeless band behind the group instead of a card per item.
                     .drawBehind {
@@ -205,31 +205,33 @@ fun AppOptionsBottomSheet(
                             )
                         )
                     },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(ArusTokens.space2)
+                verticalAlignment = Alignment.Top
             ) {
-                IconAction(
+                // A short caption under each icon names it; the full action stays the spoken label.
+                LabeledAction(
                     icon = if (app.isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                    caption = stringResource(R.string.caption_favorite),
                     label = if (app.isFavorite) stringResource(R.string.favorite_remove) else stringResource(R.string.favorite_add),
                     active = app.isFavorite,
                     onClick = onToggleFavorite
                 )
-                IconAction(
+                LabeledAction(
                     icon = Icons.Outlined.Widgets,
+                    caption = stringResource(R.string.caption_widget),
                     label = if (hasWidgets) stringResource(R.string.list_widget_manage) else stringResource(R.string.list_widget_add),
                     active = hasWidgets,
                     onClick = if (hasWidgets) onEditWidgets else onAttachOrChangeWidget
                 )
-                IconAction(
+                LabeledAction(
                     icon = Icons.Outlined.NotificationsOff,
+                    caption = stringResource(R.string.caption_badge),
                     label = if (isBadgeMuted) stringResource(R.string.badge_on) else stringResource(R.string.badge_off),
                     active = isBadgeMuted,
                     onClick = onToggleBadge
                 )
-                IconAction(icon = Icons.Outlined.VisibilityOff, label = stringResource(R.string.app_hide), onClick = onHideAppClick)
-                Spacer(modifier = Modifier.weight(1f))
-                IconAction(icon = Icons.Outlined.Info, label = stringResource(R.string.app_info), onClick = onAppInfoClick)
-                IconAction(icon = Icons.Outlined.Delete, label = stringResource(R.string.app_uninstall), tint = colors.danger, onClick = onUninstallClick)
+                LabeledAction(icon = Icons.Outlined.VisibilityOff, caption = stringResource(R.string.caption_hide), label = stringResource(R.string.app_hide), onClick = onHideAppClick)
+                LabeledAction(icon = Icons.Outlined.Info, caption = stringResource(R.string.caption_info), label = stringResource(R.string.app_info), onClick = onAppInfoClick)
+                LabeledAction(icon = Icons.Outlined.Delete, caption = stringResource(R.string.app_uninstall), label = stringResource(R.string.app_uninstall), tint = colors.danger, onClick = onUninstallClick)
             }
         }
     }
@@ -386,6 +388,51 @@ internal fun ShortcutPinToggle(pinned: Boolean, onToggle: () -> Unit) {
 }
 
 /** A 20dp icon in a 48dp target; active state is `arus` with a 4dp dot, never a filled chip. */
+/**
+ * One action of a sheet's "Atur" row: a 48dp icon target with a short `caption` under it, sharing
+ * the row's width with its neighbours. [label] is the full action TalkBack reads.
+ */
+@Composable
+fun RowScope.LabeledAction(
+    icon: ImageVector,
+    caption: String,
+    label: String,
+    onClick: () -> Unit,
+    active: Boolean = false,
+    tint: Color = if (active) ArusTokens.colors.arus else ArusTokens.colors.inkMuted
+) {
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(ArusTokens.radiusSm))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = label }
+            .padding(bottom = ArusTokens.space1),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(modifier = Modifier.size(ArusTokens.space12), contentAlignment = Alignment.Center) {
+            Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            if (active) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 6.dp)
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(tint)
+                )
+            }
+        }
+        Text(
+            text = caption,
+            color = if (tint == ArusTokens.colors.inkMuted) ArusTokens.colors.inkMuted else tint,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 @Composable
 internal fun IconAction(
     icon: ImageVector,

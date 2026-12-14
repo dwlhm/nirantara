@@ -22,7 +22,7 @@ Bottom sheet ringkas untuk satu app. Muncul saat baris app ditahan, dan sekaligu
    - Label section `caption` "Atur", lalu satu baris berisi 4 tombol ikon di kiri (Favorit, Tambah widget di daftar, Matikan badge, Sembunyikan), dan 2 di kanan (Info `ink-muted`, Uninstall `danger`).
    - Ikon paling kanan sejajar dengan kolom ikon semat di atasnya. Kepala sheet hanya berisi ikon dan nama.
    - Skalanya sama dengan baris shortcut: ikon 20dp di target 48dp. Ikon pertama sejajar dengan kolom ikon shortcut.
-   - Tidak ada label per item. Nama aksi ada di `contentDescription`, dan menahan ikon menampilkan tooltip.
+   - Setiap ikon punya label `caption` pendek di bawahnya (Favorit, Widget, Badge, Sembunyi, Info, Copot), karena ikon saja harus ditebak artinya. Nama aksi lengkap ("Tambah ke favorit") ada di `contentDescription` untuk TalkBack.
    - Item tidak punya isian maupun radius sendiri. Satu kabut `surface-raised` tanpa tepi berada di belakang grup.
    - Ikon berwarna `ink-muted`. Yang aktif berwarna `arus` dengan titik 4dp di bawahnya.
    - Ketuk ikon untuk mengubah statusnya.
@@ -37,6 +37,6 @@ Bottom sheet ringkas untuk satu app. Muncul saat baris app ditahan, dan sekaligu
 
 **Jangan**
 - Kembali ke daftar 6 baris setinggi 48dp.
-- Memberi tiap item isian solid dan rounded sendiri, atau label teks di bawah ikon (terlihat seperti tab bar).
+- Memberi tiap item isian solid dan rounded sendiri (terlihat seperti tab bar).
 - Menaruh aksi destruktif sebagai baris penuh, atau menaruh Info/Uninstall di samping nama app.
 - Memakai kunyit untuk apa pun selain shortcut yang disematkan.

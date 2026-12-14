@@ -324,18 +324,15 @@ fun FolderSheet(
             }
 
             SectionLabel(stringResource(R.string.section_manage))
-            Row(
-                modifier = Modifier.fillMaxWidth().height(ArusTokens.space12),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconAction(
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                LabeledAction(
                     icon = if (folder.isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                    caption = stringResource(R.string.caption_favorite),
                     label = if (folder.isFavorite) stringResource(R.string.favorite_remove) else stringResource(R.string.favorite_add),
                     active = folder.isFavorite,
                     onClick = onToggleFavorite
                 )
-                Spacer(modifier = Modifier.weight(1f))
-                IconAction(icon = Icons.Outlined.Delete, label = stringResource(R.string.folder_delete), tint = colors.danger, onClick = onDelete)
+                LabeledAction(icon = Icons.Outlined.Delete, caption = stringResource(R.string.widget_remove), label = stringResource(R.string.folder_delete), tint = colors.danger, onClick = onDelete)
             }
         }
     }
