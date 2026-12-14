@@ -1,5 +1,6 @@
 package com.velocity.launcher.ui.compose.components
 
+import com.velocity.launcher.data.AppSubtitles
 import com.velocity.launcher.data.Suggestions
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -444,6 +445,7 @@ fun NirantaraSearchSheet(
                 } else {
                     // App Results
                     if (results.isNotEmpty()) {
+                        val resultSubtitles = AppSubtitles.of(results)
                         items(
                             items = results,
                             key = { resultKeys.getValue(it.id) },
@@ -451,6 +453,7 @@ fun NirantaraSearchSheet(
                         ) { app ->
                             SearchAppItem(
                                 app = app,
+                                subtitle = resultSubtitles[app.id],
                                 query = query,
                                 getIconBitmap = getIconBitmap,
                                 onClick = { onAppSelected(app) }
@@ -638,6 +641,7 @@ fun NirantaraSearchSheet(
 @Composable
 private fun SearchAppItem(
     app: AppModel,
+    subtitle: String?,
     query: String,
     getIconBitmap: (AppModel) -> ImageBitmap?,
     onClick: () -> Unit
@@ -694,14 +698,17 @@ private fun SearchAppItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = if (app.isWorkProfile) "Kerja • ${app.packageName}" else app.packageName,
-                color = onBg.copy(alpha = 0.45f),
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            // A second line only where it tells this app apart (AppSubtitles).
+            if (subtitle != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    color = onBg.copy(alpha = 0.45f),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
