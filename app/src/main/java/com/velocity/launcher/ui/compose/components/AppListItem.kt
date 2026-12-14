@@ -117,7 +117,9 @@ fun AppListItem(
     onAddWidgetClick: ((AppModel) -> Unit)? = null,
     appWidgetHost: AppWidgetHost? = null,
     appWidgetManager: AppWidgetManager? = null,
-    hasNotification: Boolean = false
+    hasNotification: Boolean = false,
+    /** Held in its pressed state, e.g. while its shortcut popup is open (docs/design ShortcutPopup). */
+    pressed: Boolean = false
 ) {
     // A plain float state rather than an Animatable: the gesture body runs inside
     // AwaitPointerEventScope, which is @RestrictsSuspension and only permits awaiting pointer events,
@@ -152,6 +154,11 @@ fun AppListItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 2.dp)
+                // docs/design AppRow "Ditekan": a surface-raised fill with radius-sm, no accent ripple.
+                .then(
+                    if (pressed) Modifier.background(ArusTokens.colors.surfaceRaised, RoundedCornerShape(ArusTokens.radiusSm))
+                    else Modifier
+                )
                 // docs/design AppRow: keyboard and D-pad focus shows a 2dp arus ring, Enter opens the
                 // app, and TalkBack gets the gestures as actions, since the row has no clickable.
                 .arusFocusRing()

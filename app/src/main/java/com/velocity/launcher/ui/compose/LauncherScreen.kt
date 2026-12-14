@@ -657,6 +657,7 @@ fun LauncherScreen(
                             app = listItem.app,
                             isFavoriteItem = listItem.app.isFavorite,
                             hasNotification = Badges.shows(listItem.app, state.notifiedApps, state.badgeMutedApps),
+                            pressed = state.activePopupApp?.id == listItem.app.id,
                             getIconBitmap = viewModel::getIconBitmap,
                             onClick = remember(listItem.app) { { viewModel.launchApp(listItem.app) } },
                             onSwipeRight = remember(listItem.app) {
