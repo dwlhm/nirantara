@@ -24,8 +24,10 @@ class WidgetViewCacheTest {
         cache.put(widgetId, hostView)
         assertSame(hostView, cache.get(widgetId))
 
-        // When the widget scrolls off screen, release is called
-        cache.release(widgetId, hostView)
+        // When the widget scrolls off screen, its holder releases it
+        val owner = Any()
+        cache.claim(widgetId, owner)
+        cache.release(widgetId, hostView, owner)
 
         // The view in cache must still be the exact same instance, not torn down or lost
         val cached = cache.get(widgetId)

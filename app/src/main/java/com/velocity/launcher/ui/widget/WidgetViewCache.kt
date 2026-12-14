@@ -40,6 +40,9 @@ class WidgetViewCache(private val maxViews: Int = MAX_CACHED_VIEWS) {
         }
     }
 
+    /** The composition currently showing each widget's view; see [claim]. */
+    private val owners = mutableMapOf<Int, Any>()
+
     private var ownerLifecycle: Lifecycle? = null
 
     fun get(id: Int): AppWidgetHostView? = views.get(id)
@@ -50,15 +53,30 @@ class WidgetViewCache(private val maxViews: Int = MAX_CACHED_VIEWS) {
 
     /** Drops [id] and tears its host view down. */
     fun remove(id: Int) {
+        owners.remove(id)
         views.remove(id)
+    }
+
+    /**
+     * Records [owner] as the composition now showing widget [id]. The newest claim wins: a lazy
+     * list parks a row that scrolled away and disposes it later, after the row scrolled back has
+     * already moved the cached view into its own holder.
+     */
+    fun claim(id: Int, owner: Any) {
+        owners[id] = owner
     }
 
     /**
      * Detaches [view] from its parent, drops the callbacks that captured the current composition,
      * and returns it to the cache so the next composition of the same widget reuses it instead of
      * rebuilding the widget hierarchy. Both callbacks are reassigned when the view is reused.
+     *
+     * A release from an [owner] that no longer holds the view is ignored: detaching then would pull
+     * the view out of the holder that is showing it and leave an empty slot.
      */
-    fun release(id: Int, view: AppWidgetHostView) {
+    fun release(id: Int, view: AppWidgetHostView, owner: Any) {
+        if (owners[id] !== owner) return
+        owners.remove(id)
         // Detaching from the parent does not restore a view the idle pauser had hidden, and the
         // cache hands the very same view back to the next composition of this widget.
         WidgetIdlePausers.current()?.unregister(view)
@@ -70,6 +88,7 @@ class WidgetViewCache(private val maxViews: Int = MAX_CACHED_VIEWS) {
 
     /** Tears down every cached host view. */
     fun clear() {
+        owners.clear()
         views.evictAll()
     }
 

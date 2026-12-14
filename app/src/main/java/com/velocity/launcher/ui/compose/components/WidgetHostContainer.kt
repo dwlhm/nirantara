@@ -80,6 +80,9 @@ fun WidgetHostContainer(
 
     Box(modifier = modifier.size(widthDp.dp, heightDp.dp)) {
         key(appWidgetId) {
+            // Identifies this holder to the cache, so a late release from a parked row cannot
+            // take the view away from the row that is showing it now.
+            val owner = remember { Any() }
             AndroidView(
                 modifier = Modifier.size(widthDp.dp, heightDp.dp),
                 factory = { factoryContext: Context ->
@@ -99,6 +102,7 @@ fun WidgetHostContainer(
                             created.setPadding(0, 0, 0, 0)
                             widgetViewCache.put(appWidgetId, created)
                         }
+                    widgetViewCache.claim(appWidgetId, owner)
                     (hostView.parent as? ViewGroup)?.removeView(hostView)
                     hostView.visibility = View.VISIBLE
                     if (hostView is ScrollAwareAppWidgetHostView) {
@@ -120,7 +124,7 @@ fun WidgetHostContainer(
                     reportWidgetSize(hostView, widthDp, heightDp)
                 },
                 onRelease = { hostView ->
-                    widgetViewCache.release(appWidgetId, hostView)
+                    widgetViewCache.release(appWidgetId, hostView, owner)
                 }
             )
         }
