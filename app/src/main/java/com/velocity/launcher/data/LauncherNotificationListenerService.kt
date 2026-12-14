@@ -15,8 +15,8 @@ import java.lang.ref.WeakReference
 class LauncherNotificationListenerService : NotificationListenerService() {
 
     /**
-     * Badge verdicts keyed by notification key: the owning package, or null when the notification
-     * carries no visible content. Reading a notification's extras means unparcelling its bundle, so
+     * Badge verdicts keyed by notification key: the owning app's [Badges.key], or null when the
+     * notification carries no visible content. Reading a notification's extras means unparcelling its bundle, so
      * only the notification an event actually reports is re-evaluated; every other active
      * notification is reused from here.
      */
@@ -34,7 +34,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             serviceRef = null
         }
         badgeCache.clear()
-        _packagesWithNotifications.value = emptySet()
+        _notifiedApps.value = emptySet()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -50,7 +50,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     /**
-     * Republishes the set of packages that should show a badge, re-evaluating only [changedKey] when
+     * Republishes the apps ([Badges.key]) that should show a badge, re-evaluating only [changedKey] when
      * the event came from a single notification. When the resulting set equals the published one
      * nothing is emitted at all, so an event that changes nothing costs no recomposition.
      */
@@ -72,8 +72,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             }
             badgeCache.keys.retainAll(liveKeys)
 
-            if (packages != _packagesWithNotifications.value) {
-                _packagesWithNotifications.value = packages
+            if (packages != _notifiedApps.value) {
+                _notifiedApps.value = packages
             }
         } catch (e: Exception) {
             // Ignore
@@ -81,7 +81,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     /**
-     * Returns the package to badge for [sbn], or null when it has neither a title nor a text. Only
+     * Returns the app to badge for [sbn] - its package in the profile that posted it - or null when it
+     * has neither a title nor a text. Only
      * the presence of content is checked; the content itself is never retained (see
      * docs/backlog/04_notification_preview.md).
      */
@@ -94,15 +95,16 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                 Notification.EXTRA_TEXT,
                 Notification.EXTRA_BIG_TEXT
             ).any { !extras.getCharSequence(it).isNullOrBlank() }
-            if (hasContent) sbn.packageName else null
+            if (hasContent) Badges.key(sbn.packageName, sbn.user.hashCode()) else null
         } catch (e: Exception) {
             null
         }
     }
 
     companion object {
-        private val _packagesWithNotifications = MutableStateFlow<Set<String>>(emptySet())
-        val packagesWithNotifications: StateFlow<Set<String>> = _packagesWithNotifications.asStateFlow()
+        private val _notifiedApps = MutableStateFlow<Set<String>>(emptySet())
+        /** [Badges.key]s of the apps with a notification that has content. */
+        val notifiedApps: StateFlow<Set<String>> = _notifiedApps.asStateFlow()
 
         /**
          * Weak because the framework does not guarantee [onListenerDisconnected] on process

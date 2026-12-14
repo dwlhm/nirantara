@@ -223,9 +223,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun initNotificationMonitoring() {
         viewModelScope.launch {
-            LauncherNotificationListenerService.packagesWithNotifications
+            LauncherNotificationListenerService.notifiedApps
                 .collectLatest { keys ->
-                    _state.update { it.copy(packagesWithNotifications = keys) }
+                    _state.update { it.copy(notifiedApps = keys) }
                 }
         }
     }

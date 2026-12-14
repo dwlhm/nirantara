@@ -647,7 +647,7 @@ fun LauncherScreen(
                             modifier = Modifier.onGloballyPositioned { rowBounds[0] = it.boundsInWindow() },
                             app = listItem.app,
                             isFavoriteItem = listItem.app.isFavorite,
-                            hasNotification = Badges.shows(listItem.app, state.packagesWithNotifications, state.badgeMutedApps),
+                            hasNotification = Badges.shows(listItem.app, state.notifiedApps, state.badgeMutedApps),
                             getIconBitmap = viewModel::getIconBitmap,
                             onClick = remember(listItem.app) { { viewModel.launchApp(listItem.app) } },
                             onSwipeRight = remember(listItem.app) {
@@ -675,7 +675,7 @@ fun LauncherScreen(
                             modifier = Modifier.onGloballyPositioned { rowBounds[0] = it.boundsInWindow() },
                             folder = folder,
                             isFavoriteItem = folder.isFavorite,
-                            hasNotification = folder.apps.any { Badges.shows(it, state.packagesWithNotifications, state.badgeMutedApps) },
+                            hasNotification = folder.apps.any { Badges.shows(it, state.notifiedApps, state.badgeMutedApps) },
                             getIconBitmap = viewModel::getIconBitmap,
                             onClick = {
                                 popupAnchor.value = rowBounds[0]

@@ -82,7 +82,8 @@ data class LauncherState(
     val activeBottomSheetShortcuts: List<ShortcutInfo> = emptyList(),
     val activePopupApp: AppModel? = null,
     val activePopupShortcuts: List<ShortcutInfo> = emptyList(),
-    val packagesWithNotifications: Set<String> = emptySet(),
+    /** [com.velocity.launcher.data.Badges.key]s of the apps with a notification. */
+    val notifiedApps: Set<String> = emptySet(),
     /** Packages whose notification dot the user turned off. */
     val badgeMutedApps: Set<String> = emptySet(),
     /** Every folder shown, favourite or not. */
