@@ -1,5 +1,13 @@
 package com.velocity.launcher.ui.compose.components
 
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
@@ -89,6 +97,15 @@ val DEFAULT_ANCHOR_LETTERS: Set<String> = setOf(
     RAIL_SEARCH_LETTER, RAIL_SETTINGS_LETTER
 )
 val ACTION_LETTERS: Set<String> = setOf(RAIL_SEARCH_LETTER, RAIL_SETTINGS_LETTER)
+
+/** What TalkBack reads for a rail entry: the icons by name, letters as themselves. */
+private fun railEntryDescription(letter: String): String = when (letter) {
+    RAIL_FAVORITES_LETTER -> "Favorit"
+    RAIL_SEARCH_LETTER -> "Cari"
+    RAIL_SETTINGS_LETTER -> "Pengaturan"
+    "#" -> "Angka dan simbol"
+    else -> letter
+}
 
 /**
  * Shown when the host list reports no letters at all. Hoisted so an empty alphabet does not rebuild
@@ -991,6 +1008,25 @@ private fun SingleSideWaveScrollbar(
                                     alpha = alpha
                                 )
                             }
+                        }
+                    }
+                }
+                // TalkBack cannot drag the rail (touch exploration takes the finger), so each entry is
+                // also a node of its own, in rail order, that a double tap selects as a tap does.
+                // Semantics only: the touch strip above still receives every finger.
+                if (touchEnabled) {
+                    Column(modifier = Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
+                        alphabet.forEach { letter ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .semantics {
+                                        contentDescription = railEntryDescription(letter)
+                                        role = Role.Button
+                                        onClick { currentOnLetterSelected(letter); true }
+                                    }
+                            )
                         }
                     }
                 }
