@@ -19,7 +19,7 @@ Bottom sheet ringkas untuk satu app. Muncul saat baris app ditahan, dan sekaligu
    - Ikon semat di kanan menyematkan shortcut ke favorit. Shortcut yang sudah disematkan berwarna `kunyit`.
    - Bagian ini tidak tampil kalau app tidak punya shortcut.
 3. **Atur** (gaya *mist*):
-   - Label section `caption` "Atur", lalu satu baris berisi 4 tombol ikon di kiri (Favorit, Tambah widget di daftar, Matikan badge, Sembunyikan), dan 2 di kanan (Info `ink-muted`, Uninstall `danger`).
+   - Label section `caption` "Atur", lalu satu baris berisi 6 aksi yang berbagi lebar baris sama rata: Favorit, Widget di daftar, Badge, Sembunyikan, Info (`ink-muted`) dan Copot (`danger`).
    - Ikon paling kanan sejajar dengan kolom ikon semat di atasnya. Kepala sheet hanya berisi ikon dan nama.
    - Skalanya sama dengan baris shortcut: ikon 20dp di target 48dp. Ikon pertama sejajar dengan kolom ikon shortcut.
    - Setiap ikon punya label `caption` pendek di bawahnya (Favorit, Widget, Badge, Sembunyi, Info, Copot), karena ikon saja harus ditebak artinya. Nama aksi lengkap ("Tambah ke favorit") ada di `contentDescription` untuk TalkBack.
