@@ -959,9 +959,9 @@ private fun SingleSideWaveScrollbar(
                         isRightSide = isRightSide,
                         isCompact = isCompact,
                         isAnchor = layoutCache.isAnchor,
-                        activeIndex = if (isDragging) activeIndex else -1,
-                        alphabet = alphabet,
-                        currentLetters = currentLetters()
+                        // docs/design: one kunyit mark. At rest that is the letter at the focal line
+                        // (or the first one in view), not every letter whose section shows.
+                        activeIndex = if (isDragging) activeIndex else focusedIndex
                     )
 
                     val defaultCenterX = if (isRightSide) {
