@@ -73,14 +73,24 @@ class AppRepository(
             listOf(myUserHandle)
         }
 
-        class Profile(val handle: UserHandle, val isWork: Boolean, val serial: Long, val activities: List<LauncherActivityInfo>)
+        class Profile(
+            val handle: UserHandle,
+            val profileType: UserProfileType,
+            val serial: Long,
+            val activities: List<LauncherActivityInfo>
+        )
         val loaded = profiles.map { handle ->
             val activities: List<LauncherActivityInfo> = try {
                 launcherApps.getActivityList(null, handle)
             } catch (e: Exception) {
                 emptyList()
             }
-            Profile(handle, isWorkProfile(handle, myUserHandle, userManager), userManager?.getSerialNumberForUser(handle) ?: 0L, activities)
+            Profile(
+                handle,
+                classifyProfile(handle, myUserHandle, launcherApps, userManager),
+                userManager?.getSerialNumberForUser(handle) ?: 0L,
+                activities
+            )
         }
 
         // Prefs stored under bare package names before app keys belong to the personal profile.
@@ -102,12 +112,16 @@ class AppRepository(
 
         for (profile in loaded) {
             val handle = profile.handle
-            val isWork = profile.isWork
+            val profileType = profile.profileType
+            val isWork = profileType == UserProfileType.WORK
             val serial = profile.serial
             for (info in profile.activities) {
                 val ownLabel = info.label.toString()
                 val packageName = info.applicationInfo.packageName
                 val className = info.name
+                val flags = info.applicationInfo.flags
+                val isUninstallable = (flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0 ||
+                    (flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
                 val appKey = AppKey(packageName, className, serial).token
                 val customLabel = customLabels[CustomLabels.key(packageName, className, serial)]
                 val label = customLabel ?: ownLabel
@@ -127,6 +141,8 @@ class AppRepository(
                     userHandle = handle,
                     appKey = appKey,
                     isWorkProfile = isWork,
+                    profileType = profileType,
+                    isUninstallable = isUninstallable,
                     isFavorite = isFavorite,
                     isHidden = isHidden,
                     popupWidgetIds = popupWidgetIds,
@@ -188,20 +204,29 @@ class AppRepository(
         return result
     }
 
-    private fun isWorkProfile(
+    fun classifyProfile(
         handle: UserHandle,
         myUserHandle: UserHandle,
+        launcherApps: LauncherApps?,
         userManager: UserManager?
-    ): Boolean {
-        if (handle == myUserHandle) return false
-        if (userManager != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+    ): UserProfileType {
+        if (handle == myUserHandle) return UserProfileType.PERSONAL
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM && launcherApps != null) {
             try {
-                if (userManager.isManagedProfile) return true
-            } catch (e: Exception) {
-                // Fallback
+                val userType = launcherApps.getLauncherUserInfo(handle)?.userType
+                if (userType != null) {
+                    return when (userType) {
+                        UserManager.USER_TYPE_PROFILE_PRIVATE -> UserProfileType.PRIVATE
+                        UserManager.USER_TYPE_PROFILE_MANAGED -> UserProfileType.WORK
+                        UserManager.USER_TYPE_PROFILE_CLONE -> UserProfileType.OTHER
+                        else -> UserProfileType.OTHER
+                    }
+                }
+            } catch (_: Exception) {
+                // Fall through to legacy detection
             }
         }
-        return handle != myUserHandle
+        return UserProfileType.WORK
     }
 
     /**
@@ -223,12 +248,14 @@ class AppRepository(
     fun filterAndRankApps(
         apps: List<AppModel>,
         query: String,
-        launchCounts: Map<String, Int>
+        launchCounts: Map<String, Int>,
+        includeHidden: Boolean = false
     ): List<AppModel> {
+        fun countFor(app: AppModel): Int = launchCounts[app.appKey] ?: launchCounts[app.packageName] ?: 0
         if (query.isBlank()) {
-            // When query is empty, sort by search launch frequency
-            return apps.filter { !it.isHidden }
-                .sortedByDescending { launchCounts[it.packageName] ?: 0 }
+            // When query is empty, sort by launch frequency
+            return (if (includeHidden) apps else apps.filter { !it.isHidden })
+                .sortedByDescending { countFor(it) }
         }
 
         val q = query.trim().lowercase()
@@ -239,10 +266,10 @@ class AppRepository(
 
         val scored = ArrayList<ScoredApp>(apps.size)
         for (app in apps) {
-            if (app.isHidden) continue
+            if (!includeHidden && app.isHidden) continue
             val score = calculateMatchScore(app, q, launcherPackage)
             if (score > 0) {
-                val boost = (launchCounts[app.packageName] ?: 0) * LAUNCH_COUNT_BOOST_SCORE
+                val boost = countFor(app) * LAUNCH_COUNT_BOOST_SCORE
                 scored.add(ScoredApp(app, score + boost))
             }
         }
@@ -480,12 +507,26 @@ class AppRepository(
 
     fun openAppInfo(app: AppModel) {
         try {
+            val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+            if (launcherApps != null) {
+                launcherApps.startAppDetailsActivity(
+                    ComponentName(app.packageName, app.className),
+                    app.userHandle,
+                    null,
+                    null
+                )
+                return
+            }
+        } catch (_: Exception) {
+            // Fallback to raw settings intent
+        }
+        try {
             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                 data = Uri.fromParts("package", app.packageName, null)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // Fallback
         }
     }
@@ -494,17 +535,31 @@ class AppRepository(
         try {
             val intent = Intent(Intent.ACTION_DELETE).apply {
                 data = Uri.fromParts("package", app.packageName, null)
+                putExtra(Intent.EXTRA_USER, app.userHandle)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // Fallback
         }
     }
 
-    fun searchWeb(query: String) {
+    fun searchWeb(query: String, engine: WebSearchEngine = WebSearchEngine.SYSTEM) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return
+        val urlTemplate = engine.queryUrl
+        if (urlTemplate != null) {
+            try {
+                val url = urlTemplate.replace("%s", Uri.encode(trimmed))
+                val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(browserIntent)
+                return
+            } catch (_: Exception) {
+                // Fall back to system web search below
+            }
+        }
         try {
             val intent = Intent(Intent.ACTION_WEB_SEARCH).apply {
                 putExtra(SearchManager.QUERY, trimmed)

@@ -3,6 +3,8 @@ package com.velocity.launcher.data
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
@@ -32,11 +34,14 @@ data class IconStyle(
     val themedBackground: Int = 0,
     val themedForeground: Int = 0,
     /** Package of the ADW icon pack icons come from, or null for the apps' own icons. */
-    val iconPack: String? = null
+    val iconPack: String? = null,
+    /** When [themed] is on, also monochrome-tint apps that ship no adaptive monochrome layer. */
+    val forcedMonochrome: Boolean = false
 ) {
     /** Part of every icon cache key, so a change of style never serves an icon in the old one. */
     val token: String get() =
-        (if (themed) "${shape.name}:t:$themedBackground:$themedForeground" else shape.name) + (iconPack?.let { ":p:$it" } ?: "")
+        (if (themed) "${shape.name}:t:$themedBackground:$themedForeground" + (if (forcedMonochrome) ":fm" else "") else shape.name) +
+            (iconPack?.let { ":p:$it" } ?: "")
 
     /** Whether icons are drawn exactly as the system draws them. */
     val isSystemDefault: Boolean get() = shape == IconShape.SYSTEM && !themed && iconPack == null
@@ -132,6 +137,15 @@ object IconRenderer {
         canvas.clipPath(IconShapes.path(style.shape, size, systemMask))
 
         if (adaptive == null) {
+            if (style.themed && style.forcedMonochrome) {
+                canvas.drawColor(style.themedBackground)
+                val inset = ((1 - LEGACY_SCALE) / 2 * size).toInt()
+                val layer = drawable.mutate()
+                layer.colorFilter = forcedMonochromeFilter(style.themedForeground)
+                layer.setBounds(inset, inset, sizePx - inset, sizePx - inset)
+                layer.draw(canvas)
+                return bitmap
+            }
             if (style.shape == IconShape.SYSTEM) {
                 // No mask to apply and nothing to theme: the icon as the app ships it.
                 return drawable.toBitmap(sizePx, sizePx)
@@ -155,10 +169,33 @@ object IconRenderer {
             val layer = monochrome.mutate()
             layer.colorFilter = PorterDuffColorFilter(style.themedForeground, PorterDuff.Mode.SRC_IN)
             layer.drawLayer()
+        } else if (style.themed && style.forcedMonochrome && adaptive.foreground != null) {
+            canvas.drawColor(style.themedBackground)
+            val layer = adaptive.foreground.mutate()
+            layer.colorFilter = forcedMonochromeFilter(style.themedForeground)
+            layer.drawLayer()
         } else {
             adaptive.background?.drawLayer() ?: canvas.drawPaint(Paint().apply { color = Color.WHITE })
             adaptive.foreground?.drawLayer()
         }
         return bitmap
+    }
+
+    /** Desaturates an arbitrary drawable and tints its luminance into [foregroundColor]. */
+    private fun forcedMonochromeFilter(foregroundColor: Int): ColorMatrixColorFilter {
+        val r = Color.red(foregroundColor) / 255f
+        val g = Color.green(foregroundColor) / 255f
+        val b = Color.blue(foregroundColor) / 255f
+        val desat = ColorMatrix().apply { setSaturation(0f) }
+        val tint = ColorMatrix(
+            floatArrayOf(
+                r, 0f, 0f, 0f, 0f,
+                0f, g, 0f, 0f, 0f,
+                0f, 0f, b, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        tint.preConcat(desat)
+        return ColorMatrixColorFilter(tint)
     }
 }

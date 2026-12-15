@@ -77,6 +77,19 @@ object Folders {
     /** Removes folder [id]; its apps go back to the list. */
     fun delete(folders: List<Folder>, id: String): List<Folder> = folders.filterNot { it.id == id }
 
+    /** Moves [app] inside folder [id] by [delta] (-1 up, +1 down), clamped to bounds. */
+    fun reorderApp(folders: List<Folder>, id: String, app: AppKey, delta: Int): List<Folder> =
+        folders.map { folder ->
+            if (folder.id != id) return@map folder
+            val index = folder.members.indexOf(app)
+            if (index == -1) return@map folder
+            val target = (index + delta).coerceIn(0, folder.members.lastIndex)
+            if (target == index) return@map folder
+            val next = folder.members.toMutableList()
+            next.add(target, next.removeAt(index))
+            folder.copy(members = next)
+        }
+
     /**
      * The folders to show and their apps, in folder order, from the apps that are available now:
      * members missing from [available] are skipped and a folder with none left is not shown.

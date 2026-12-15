@@ -79,14 +79,16 @@ class AppIconLoader private constructor(context: Context) {
 
     private val packSource = IconPackSource(context)
 
-    /** The last pack loaded: icon packs are read once, not once per icon. */
-    @Volatile
-    private var loadedPack: Pair<String, LoadedIconPack?>? = null
+    /** Recently loaded icon packs, bounded so mixed per-app overrides do not re-parse appfilter.xml. */
+    private val loadedPacksLock = Any()
+    private val loadedPacks = LruCache<String, LoadedIconPack>(ICON_PACK_CACHE_LIMIT)
 
-    /** [packageName]'s icon pack, loaded once. IO dispatcher only. */
+    /** [packageName]'s icon pack, loaded once while in the cache. IO dispatcher only. */
     fun iconPack(packageName: String): LoadedIconPack? {
-        loadedPack?.takeIf { it.first == packageName }?.let { return it.second }
-        return packSource.load(packageName).also { loadedPack = packageName to it }
+        synchronized(loadedPacksLock) { loadedPacks.get(packageName) }?.let { return it }
+        return packSource.load(packageName)?.also { loaded ->
+            synchronized(loadedPacksLock) { loadedPacks.put(packageName, loaded) }
+        }
     }
 
     /** Installed ADW icon packs. IO dispatcher only. */
@@ -347,6 +349,9 @@ class AppIconLoader private constructor(context: Context) {
 
         /** Raster size used for shortcut icons. */
         const val SHORTCUT_ICON_SIZE_PX = 96
+
+        /** How many parsed ADW icon packs stay hot in memory at once. */
+        private const val ICON_PACK_CACHE_LIMIT = 4
 
         /**
          * Byte budget for app, package and widget-preview rasters. A 128 px ARGB_8888 raster costs

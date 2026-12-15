@@ -47,6 +47,14 @@ enum class TopSpacingMode {
     NONE
 }
 
+enum class WebSearchEngine(val queryUrl: String?) {
+    SYSTEM(null),
+    GOOGLE("https://www.google.com/search?q=%s"),
+    DUCKDUCKGO("https://duckduckgo.com/?q=%s"),
+    STARTPAGE("https://www.startpage.com/sp/search?query=%s"),
+    KAGI("https://kagi.com/search?q=%s")
+}
+
 const val WIDGET_ROW_HEIGHT_DP = 70
 
 /**
@@ -248,6 +256,11 @@ class PreferencesManager(context: Context) {
 
         /** Bumped by every writer that can change one of the composite blobs above. */
         private val blobWriteGeneration = AtomicLong(0L)
+        private const val KEY_FORCED_MONOCHROME = "forced_monochrome"
+        private const val KEY_WEB_SEARCH_ENGINE = "web_search_engine"
+        private const val KEY_FAVORITE_ORDER_PREFIX = "favorite_order_"
+        private const val KEY_LOCK_HIDDEN_APPS = "lock_hidden_apps"
+        private const val KEY_LOCKED_APPS = "locked_apps"
     }
 
     /** Marks every memoized blob as stale. Must be called after any write that changes one. */
@@ -464,6 +477,56 @@ class PreferencesManager(context: Context) {
         set(value) {
             prefs.edit().putBoolean(KEY_HIDE_APP_ICONS, value).apply()
         }
+
+    /** Monochrome-tint apps that ship no adaptive monochrome layer when themed icons are on. */
+    var forcedMonochrome: Boolean
+        get() = prefs.getBoolean(KEY_FORCED_MONOCHROME, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_FORCED_MONOCHROME, value).apply()
+        }
+
+    var webSearchEngine: WebSearchEngine
+        get() {
+            val name = prefs.getString(KEY_WEB_SEARCH_ENGINE, WebSearchEngine.SYSTEM.name)
+            return runCatching { WebSearchEngine.valueOf(name ?: WebSearchEngine.SYSTEM.name) }
+                .getOrDefault(WebSearchEngine.SYSTEM)
+        }
+        set(value) {
+            prefs.edit().putString(KEY_WEB_SEARCH_ENGINE, value.name).apply()
+        }
+
+    var lockHiddenApps: Boolean
+        get() = prefs.getBoolean(KEY_LOCK_HIDDEN_APPS, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_LOCK_HIDDEN_APPS, value).apply()
+        }
+
+    var lockedApps: Set<String>
+        get() = stringSet(KEY_LOCKED_APPS)
+        set(value) {
+            prefs.edit().putStringSet(KEY_LOCKED_APPS, value).apply()
+        }
+
+    fun toggleLockedApp(appKey: String): Boolean {
+        val current = lockedApps.toMutableSet()
+        val nowLocked = if (current.contains(appKey)) {
+            current.remove(appKey)
+            false
+        } else {
+            current.add(appKey)
+            true
+        }
+        lockedApps = current
+        return nowLocked
+    }
+
+    fun replaceIconOverrides(overrides: Map<String, IconOverride>) {
+        iconOverrides = overrides
+    }
+
+    fun replaceCustomLabels(labels: Map<String, String>) {
+        customLabels = labels
+    }
 
     var allowWidgetResizeBelowMin: Boolean
         get() = prefs.getBoolean(KEY_ALLOW_WIDGET_RESIZE_BELOW_MIN, false)
@@ -1090,10 +1153,38 @@ class PreferencesManager(context: Context) {
             .apply()
     }
 
+    /** Replaces the stored favourite and hidden sets for [spaceId] (used by backup restore). */
+    fun replaceSpaceItems(spaceId: String, favorites: Set<String>, hidden: Set<String>) {
+        prefs.edit()
+            .putStringSet(favoritesKey(spaceId), favorites - hidden)
+            .putStringSet(hiddenKey(spaceId), hidden)
+            .apply()
+    }
+
+    /** Explicit favourite order for [spaceId]; empty means alphabetical. */
+    fun getFavoriteOrder(spaceId: String): List<String> =
+        prefs.getString(KEY_FAVORITE_ORDER_PREFIX + spaceId, null)
+            ?.split(",")
+            ?.filter { it.isNotEmpty() }
+            ?: emptyList()
+
+    fun setFavoriteOrder(spaceId: String, order: List<String>) {
+        val key = KEY_FAVORITE_ORDER_PREFIX + spaceId
+        if (order.isEmpty()) {
+            prefs.edit().remove(key).apply()
+        } else {
+            prefs.edit().putString(key, order.distinct().joinToString(",")).apply()
+        }
+    }
+
     /** Forgets the favourites and hidden items of [spaceId]; Biasa's are never dropped. */
     fun removeSpaceItems(spaceId: String) {
         if (spaceId == Spaces.BIASA_ID) return
-        prefs.edit().remove(favoritesKey(spaceId)).remove(hiddenKey(spaceId)).apply()
+        prefs.edit()
+            .remove(favoritesKey(spaceId))
+            .remove(hiddenKey(spaceId))
+            .remove(KEY_FAVORITE_ORDER_PREFIX + spaceId)
+            .apply()
     }
 
     /**
