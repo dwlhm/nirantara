@@ -32,9 +32,12 @@
             </intent-filter>
         </activity>
 
-        <!-- "Add to home screen" from other apps (LauncherApps.PinItemRequest). -->
+        <!-- "Add to home screen" from other apps (LauncherApps.PinItemRequest). The system starts
+             it with NEW_TASK | CLEAR_TASK, so it must not share MainActivity's task affinity:
+             with it, every request destroyed the home screen (PinItemTaskAffinityTest). -->
         <activity
             android:name=".ui.PinItemActivity"
+            android:taskAffinity=""
             android:exported="true"
             android:excludeFromRecents="true"
             android:autoRemoveFromRecents="true"
