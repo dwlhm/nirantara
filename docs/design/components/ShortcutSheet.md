@@ -5,7 +5,7 @@ Sheet satu shortcut yang disematkan. Terbuka saat baris shortcut ditahan; shortc
 **Yang disediakan pemakai:** shortcut (ikon, label), app pemiliknya, status favorit di space aktif, aksi favorit, sembunyikan, lepas sematan, dan buka sheet app.
 
 - **Kepala:** ikon shortcut 40dp dan label dalam `title`, satu baris dipotong "…".
-- **Atur** (gaya sama dengan ActionSheet): label `caption` "Atur", lalu 3 aksi berbagi lebar: Favorit (bintang, aktif `arus`), Sembunyi, Lepas (semat). Label pendek di bawah ikon, nama aksi lengkap di `contentDescription`.
+- **Atur** (gaya sama dengan ActionSheet): label `caption` "Atur", lalu 3 aksi ikon berbagi lebar: Favorit (bintang, aktif `arus`), Sembunyi, Lepas (semat). Tanpa label teks; menahan ikon menampilkan nama aksinya, yang juga dibaca TalkBack.
 - **Baris app:** "Atur <app>" dengan ikon tune `ink-muted`, membuka ActionSheet app pemiliknya.
 - **Perilaku:**
   - Favorit dan sembunyi berlaku di space aktif saja; sembunyi menawarkan undo.

@@ -10,7 +10,7 @@ Bottom sheet ringkas untuk satu app. Muncul saat baris app ditahan, dan sekaligu
 
 **Susunan**, dari atas ke bawah. Tingginya sekitar 60% dari versi daftar 6 baris.
 1. **Kepala:**
-   - Ikon 40dp.
+   - Ikon 40dp dengan lencana pensil 18dp. Ketuk ikon untuk mengganti ikon app ini (pemilih ikon, `IconSettings.md`), seperti nama diketuk untuk diganti: keduanya mengubah identitas app di tempat.
    - Nama app dalam `title`. Ketuk nama untuk mengganti nama langsung di tempat (ikon pensil `ink-muted`), tanpa dialog terpisah.
 2. **Shortcut:**
    - Label `caption`, lalu maksimal 3 baris shortcut setinggi `space-12`.
@@ -19,12 +19,11 @@ Bottom sheet ringkas untuk satu app. Muncul saat baris app ditahan, dan sekaligu
    - Ikon semat di kanan menyematkan shortcut ke daftar: ia masuk A–Z menurut namanya seperti app, dan bisa difavoritkan atau disembunyikan dari sheet-nya sendiri (`ShortcutSheet.md`). Shortcut yang sudah disematkan berwarna `kunyit`.
    - Bagian ini tidak tampil kalau app tidak punya shortcut.
 3. **Atur** (gaya *mist*):
-   - Label section `caption` "Atur", lalu satu baris berisi 7 aksi yang berbagi lebar baris sama rata: Favorit, Widget di daftar, Badge, Ikon, Sembunyikan, Info (`ink-muted`) dan Copot (`danger`). Catatan terbuka: dengan 7 aksi tiap target selebar (lebar layar − 36dp) / 7, jadi baru mencapai 48dp mulai layar ±372dp; di layar 360dp hanya ±46dp.
+   - Label section `caption` "Atur", lalu satu baris berisi 6 aksi yang berbagi lebar baris sama rata: Favorit, Widget di daftar, Badge, Sembunyikan, Info (`ink-muted`) dan Copot (`danger`). Di layar 360dp tiap target ±54dp.
    - Ikon paling kanan sejajar dengan kolom ikon semat di atasnya. Kepala sheet hanya berisi ikon dan nama.
    - Skalanya sama dengan baris shortcut: ikon 20dp di target 48dp. Ikon pertama sejajar dengan kolom ikon shortcut.
-   - Setiap ikon punya label `caption` pendek di bawahnya (Favorit, Widget, Badge, Ikon, Sembunyi, Info, Copot), karena ikon saja harus ditebak artinya. Nama aksi lengkap ("Tambah ke favorit", "Ganti ikon") ada di `contentDescription` untuk TalkBack.
+   - Ikon tanpa label teks (keputusan pemilik produk). Menahan ikon menampilkan tooltip berisi nama aksinya ("Matikan badge"), cara standar Android menamai tombol ikon; nama yang sama dibaca TalkBack.
    - Favorit ditolak selama app disembunyikan, dan menyembunyikan app favorit melepas favoritnya; undo mengembalikannya.
-   - "Ganti ikon" membuka pemilih ikon (`IconSettings.md`).
    - Item tidak punya isian maupun radius sendiri. Satu kabut `surface-raised` tanpa tepi berada di belakang grup.
    - Ikon berwarna `ink-muted`. Yang aktif berwarna `arus` dengan titik 4dp di bawahnya.
    - Ketuk ikon untuk mengubah statusnya.

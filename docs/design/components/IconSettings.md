@@ -11,7 +11,7 @@ Pengaturan › Tampilan › Ikon dan pemilih ikon per app. Mengatur cara ikon ap
   - App yang tidak ada di pack memakai `iconback`, `iconmask`, `iconupon` dan `scale` dari pack, atau ikonnya sendiri kalau pack tidak mendefinisikannya.
 - **Ikon bertema:** saklar. Memakai lapisan monochrome app (Android 13+) berwarna `arus` di atas `arus-tint`; app tanpa lapisan itu tetap berwarna aslinya. Di bawah Android 13 saklarnya nonaktif dengan keterangan.
 - **Sembunyikan ikon:** saklar. Lihat AppRow, bagian Ikon.
-- **Pemilih ikon (sheet, dari ActionSheet › Ikon):**
+- **Pemilih ikon (sheet, dibuka dengan mengetuk ikon di kepala ActionSheet):**
   - Judul "Ikon <app>", baris "Ikon asli" (ikon restore) untuk kembali ke ikon app atau pack.
   - Pilihan pack sebagai chip kalau ada lebih dari satu, lalu field "Cari ikon" yang mencocokkan setiap kata dengan nama drawable.
   - Grid 5 kolom lingkaran `surface-raised`, ikon 36dp, dimuat hanya yang terlihat (pack bisa berisi ribuan ikon). Ikon terpilih `arus-tint`. Nama ikon dibacakan TalkBack.

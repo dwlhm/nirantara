@@ -30,10 +30,13 @@ import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -140,10 +143,33 @@ fun AppOptionsBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(ArusTokens.space3)
             ) {
-                if (iconBitmap != null) {
-                    Image(bitmap = iconBitmap, contentDescription = null, modifier = Modifier.size(40.dp))
-                } else {
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(colors.surfaceRaised))
+                // Tap the icon to change it, as the name beside it is tapped to rename it: both edit the
+                // app's identity in place (docs/design ActionSheet).
+                val changeIconLabel = stringResource(R.string.icon_pick_action)
+                Box(
+                    modifier = Modifier
+                        .size(ArusTokens.space12)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onChangeIconClick)
+                        .semantics { contentDescription = changeIconLabel },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (iconBitmap != null) {
+                        Image(bitmap = iconBitmap, contentDescription = null, modifier = Modifier.size(40.dp))
+                    } else {
+                        Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(colors.surfaceRaised))
+                    }
+                    // Pencil badge, like the one beside the name.
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(colors.surfaceRaised),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Outlined.Edit, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(12.dp))
+                    }
                 }
                 // Tap the name to rename the app in place (docs/design ActionSheet); a blank name
                 // restores the app's own name.
@@ -210,31 +236,27 @@ fun AppOptionsBottomSheet(
                 verticalAlignment = Alignment.Top
             ) {
                 // A short caption under each icon names it; the full action stays the spoken label.
-                LabeledAction(
+                SheetAction(
                     icon = if (app.isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                    caption = stringResource(R.string.caption_favorite),
                     label = if (app.isFavorite) stringResource(R.string.favorite_remove) else stringResource(R.string.favorite_add),
                     active = app.isFavorite,
                     onClick = onToggleFavorite
                 )
-                LabeledAction(
+                SheetAction(
                     icon = Icons.Outlined.Widgets,
-                    caption = stringResource(R.string.caption_widget),
                     label = if (hasWidgets) stringResource(R.string.list_widget_manage) else stringResource(R.string.list_widget_add),
                     active = hasWidgets,
                     onClick = if (hasWidgets) onEditWidgets else onAttachOrChangeWidget
                 )
-                LabeledAction(
+                SheetAction(
                     icon = Icons.Outlined.NotificationsOff,
-                    caption = stringResource(R.string.caption_badge),
                     label = if (isBadgeMuted) stringResource(R.string.badge_on) else stringResource(R.string.badge_off),
                     active = isBadgeMuted,
                     onClick = onToggleBadge
                 )
-                LabeledAction(icon = Icons.Outlined.Palette, caption = stringResource(R.string.caption_icon), label = stringResource(R.string.icon_pick_action), onClick = onChangeIconClick)
-                LabeledAction(icon = Icons.Outlined.VisibilityOff, caption = stringResource(R.string.caption_hide), label = stringResource(R.string.app_hide), onClick = onHideAppClick)
-                LabeledAction(icon = Icons.Outlined.Info, caption = stringResource(R.string.caption_info), label = stringResource(R.string.app_info), onClick = onAppInfoClick)
-                LabeledAction(icon = Icons.Outlined.Delete, caption = stringResource(R.string.app_uninstall), label = stringResource(R.string.app_uninstall), tint = colors.danger, onClick = onUninstallClick)
+                SheetAction(icon = Icons.Outlined.VisibilityOff, label = stringResource(R.string.app_hide), onClick = onHideAppClick)
+                SheetAction(icon = Icons.Outlined.Info, label = stringResource(R.string.app_info), onClick = onAppInfoClick)
+                SheetAction(icon = Icons.Outlined.Delete, label = stringResource(R.string.app_uninstall), tint = colors.danger, onClick = onUninstallClick)
             }
         }
     }
@@ -390,30 +412,38 @@ internal fun ShortcutPinToggle(pinned: Boolean, onToggle: () -> Unit) {
     }
 }
 
-/** A 20dp icon in a 48dp target; active state is `arus` with a 4dp dot, never a filled chip. */
 /**
- * One action of a sheet's "Atur" row: a 48dp icon target with a short `caption` under it, sharing
- * the row's width with its neighbours. [label] is the full action TalkBack reads.
+ * One action of a sheet's "Atur" row: a bare 20dp icon in a 48dp target, sharing the row's width
+ * with its neighbours; active is `arus` with a 4dp dot, never a filled chip. Icons carry no caption
+ * (the user's call); holding one shows [label] in a tooltip, the Android way to name an icon-only
+ * button, and [label] is what TalkBack reads.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RowScope.LabeledAction(
+fun RowScope.SheetAction(
     icon: ImageVector,
-    caption: String,
     label: String,
     onClick: () -> Unit,
     active: Boolean = false,
     tint: Color = if (active) ArusTokens.colors.arus else ArusTokens.colors.inkMuted
 ) {
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .clip(RoundedCornerShape(ArusTokens.radiusSm))
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = label }
-            .padding(bottom = ArusTokens.space1),
-        horizontalAlignment = Alignment.CenterHorizontally
+    // The weight sits on a box of its own: TooltipBox wraps its anchor in a layout of its own,
+    // which would drop the Row's weight and leave every action but the first at zero width.
+    Box(modifier = Modifier.weight(1f)) { TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Box(modifier = Modifier.size(ArusTokens.space12), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(ArusTokens.space12)
+                .clip(RoundedCornerShape(ArusTokens.radiusSm))
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics(mergeDescendants = true) { contentDescription = label },
+            contentAlignment = Alignment.Center
+        ) {
             Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
             if (active) {
                 Box(
@@ -426,14 +456,7 @@ fun RowScope.LabeledAction(
                 )
             }
         }
-        Text(
-            text = caption,
-            color = if (tint == ArusTokens.colors.inkMuted) ArusTokens.colors.inkMuted else tint,
-            fontSize = 12.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    } }
 }
 
 @Composable

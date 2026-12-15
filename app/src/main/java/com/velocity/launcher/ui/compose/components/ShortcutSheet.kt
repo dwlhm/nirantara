@@ -88,22 +88,19 @@ fun ShortcutSheet(
 
             SectionLabel(stringResource(R.string.section_manage))
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                LabeledAction(
+                SheetAction(
                     icon = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                    caption = stringResource(R.string.caption_favorite),
                     label = stringResource(if (isFavorite) R.string.favorite_remove else R.string.favorite_add),
                     active = isFavorite,
                     onClick = onToggleFavorite
                 )
-                LabeledAction(
+                SheetAction(
                     icon = Icons.Outlined.VisibilityOff,
-                    caption = stringResource(R.string.caption_hide),
                     label = stringResource(R.string.app_hide),
                     onClick = onHide
                 )
-                LabeledAction(
+                SheetAction(
                     icon = Icons.Outlined.PushPin,
-                    caption = stringResource(R.string.caption_unpin),
                     label = stringResource(R.string.shortcut_unpin),
                     onClick = onUnpin
                 )
