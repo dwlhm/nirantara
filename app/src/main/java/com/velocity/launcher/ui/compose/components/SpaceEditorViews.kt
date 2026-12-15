@@ -40,12 +40,14 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -563,6 +565,7 @@ fun SpaceIconPickerSheet(
             ) {
                 items(SpaceIcons.catalog, key = { it.key }) { item ->
                     val selected = item.key == pickedKey
+                    val iconLabel = stringResource(item.label)
                     Box(
                         modifier = Modifier
                             .size(48.dp)
@@ -571,8 +574,8 @@ fun SpaceIconPickerSheet(
                             .then(
                                 if (selected) Modifier.border(1.5.dp, colors.arus, CircleShape) else Modifier
                             )
-                            .clickable(role = Role.RadioButton) { pickedKey = item.key }
-                            .semantics { contentDescription = item.key },
+                            .selectable(selected = selected, role = Role.RadioButton) { pickedKey = item.key }
+                            .semantics { contentDescription = iconLabel },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -825,8 +828,9 @@ private fun SpaceAppSearchField(
     )
 }
 
+/** One app in a space editor: the star toggles favourite, the eye whether it is listed. */
 @Composable
-private fun SpaceAppEditorRow(
+internal fun SpaceAppEditorRow(
     app: AppModel,
     state: ItemState?,
     showAlphaList: Boolean,
@@ -876,8 +880,10 @@ private fun SpaceAppEditorRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        IconButton(
-            onClick = onToggleFavorite,
+        // Toggles, so TalkBack reads each one's state with its label.
+        IconToggleButton(
+            checked = isFavorite,
+            onCheckedChange = { onToggleFavorite() },
             enabled = starEnabled,
             modifier = Modifier
                 .alpha(if (starEnabled) 1f else ArusTokens.OPACITY_DISABLED)
@@ -890,8 +896,9 @@ private fun SpaceAppEditorRow(
                 modifier = Modifier.size(22.dp)
             )
         }
-        IconButton(
-            onClick = onToggleHidden,
+        IconToggleButton(
+            checked = !isHidden,
+            onCheckedChange = { onToggleHidden() },
             enabled = eyeEnabled,
             modifier = Modifier
                 .alpha(if (eyeEnabled) 1f else ArusTokens.OPACITY_DISABLED)

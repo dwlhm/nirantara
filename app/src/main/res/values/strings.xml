@@ -257,6 +257,37 @@
     <string name="space_name_hint">Misalnya Kerja atau Fokus</string>
     <string name="space_pick_icon">Pilih ikon</string>
     <string name="space_icon_randomize">Acak</string>
+    <!-- What TalkBack reads for each space icon (SpaceIcons) -->
+    <string name="space_icon_home">Rumah</string>
+    <string name="space_icon_work">Kerja</string>
+    <string name="space_icon_center_focus_strong">Fokus</string>
+    <string name="space_icon_bedtime">Tidur</string>
+    <string name="space_icon_directions_car">Mengemudi</string>
+    <string name="space_icon_fitness_center">Olahraga</string>
+    <string name="space_icon_school">Sekolah</string>
+    <string name="space_icon_flight">Perjalanan</string>
+    <string name="space_icon_sports_esports">Game</string>
+    <string name="space_icon_menu_book">Membaca</string>
+    <string name="space_icon_weekend">Santai</string>
+    <string name="space_icon_local_cafe">Kafe</string>
+    <string name="space_icon_music_note">Musik</string>
+    <string name="space_icon_movie">Film</string>
+    <string name="space_icon_photo_camera">Foto</string>
+    <string name="space_icon_brush">Seni</string>
+    <string name="space_icon_code">Kode</string>
+    <string name="space_icon_terminal">Terminal</string>
+    <string name="space_icon_shopping_bag">Belanja</string>
+    <string name="space_icon_account_balance_wallet">Keuangan</string>
+    <string name="space_icon_favorite">Disukai</string>
+    <string name="space_icon_star">Bintang</string>
+    <string name="space_icon_bolt">Energi</string>
+    <string name="space_icon_eco">Alam</string>
+    <string name="space_icon_pets">Hewan peliharaan</string>
+    <string name="space_icon_child_care">Anak</string>
+    <string name="space_icon_restaurant">Makan</string>
+    <string name="space_icon_self_improvement">Meditasi</string>
+    <string name="space_icon_public">Dunia</string>
+    <string name="space_icon_lock">Privat</string>
     <string name="space_icon_save">Simpan</string>
     <string name="space_toggle_alpha_title">Daftar A–Z</string>
     <string name="space_toggle_alpha_subtitle">Tampilkan semua app berurutan A–Z; jika mati, hanya favorit yang tampil</string>
@@ -272,6 +303,6 @@
     <string name="space_delete_title">Hapus space %1$s?</string>
     <string name="space_delete_body">Widget atas dan pengaturan daftar di space ini akan dihapus. Aplikasi di perangkat tidak ikut dicopot.</string>
     <string name="space_cancel">Batal</string>
-    <string name="space_toggle_favorite_cd">Favoritkan %1$s</string>
-    <string name="space_toggle_hide_cd">Sembunyikan %1$s</string>
+    <string name="space_toggle_favorite_cd">Favorit, %1$s</string>
+    <string name="space_toggle_hide_cd">Tampil di daftar, %1$s</string>
 </resources>
