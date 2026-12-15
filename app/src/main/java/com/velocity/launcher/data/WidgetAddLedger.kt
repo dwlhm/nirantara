@@ -6,7 +6,9 @@ data class PendingWidgetAdd(
     /** AppKey token of the app the widget is attached to in the list, or null for the top grid. */
     val targetAppKey: String?,
     val spanX: Int?,
-    val spanY: Int?
+    val spanY: Int?,
+    /** Started by a pin request from another app (PinWidgetFlow), not by the home screen. */
+    val fromPin: Boolean = false
 )
 
 /** The widget ids AppWidgetService holds for this launcher's host. */
@@ -33,9 +35,9 @@ interface WidgetAddStore {
  */
 class WidgetAddLedger(private val host: WidgetHostIds, private val store: WidgetAddStore) {
 
-    fun begin(targetAppKey: String?, spanX: Int?, spanY: Int?): PendingWidgetAdd {
+    fun begin(targetAppKey: String?, spanX: Int?, spanY: Int?, fromPin: Boolean = false): PendingWidgetAdd {
         val id = host.allocate()
-        val add = PendingWidgetAdd(id, targetAppKey, spanX, spanY)
+        val add = PendingWidgetAdd(id, targetAppKey, spanX, spanY, fromPin)
         return add.also { store.pending = it }
     }
 
@@ -50,6 +52,14 @@ class WidgetAddLedger(private val host: WidgetHostIds, private val store: Widget
             host.delete(add.appWidgetId)
             null
         }
+    }
+
+    /**
+     * Frees [id] unless it is shown or is the pending add: an add whose pending entry another add
+     * replaced, so its result can no longer complete it.
+     */
+    fun release(id: Int) {
+        if (id !in store.storedWidgetIds() && store.pending?.appWidgetId != id) host.delete(id)
     }
 
     /**

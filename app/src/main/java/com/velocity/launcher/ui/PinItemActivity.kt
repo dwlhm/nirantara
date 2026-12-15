@@ -68,9 +68,11 @@ class PinItemActivity : ComponentActivity() {
     private var bindingId = -1
 
     private val bindWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = bindingId
         bindingId = -1
         val request = pinRequest() ?: return@registerForActivityResult finish()
-        showWidgetStep(widgetFlow(request).onBindResult(result.resultCode == RESULT_OK) { accept(request, it) })
+        if (id == -1) return@registerForActivityResult showWidgetStep(PinWidgetFlow.Step.Finished(added = false))
+        showWidgetStep(widgetFlow(request).onBindResult(id, result.resultCode == RESULT_OK) { accept(request, it) })
     }
 
     /** What the sheet shows when something did not go through; null shows the hint. */
@@ -152,7 +154,7 @@ class PinItemActivity : ComponentActivity() {
     override fun onDestroy() {
         // Leaving for good while the bind dialog is still up: its result will never arrive.
         if (isFinishing && bindingId != -1) {
-            pinRequest()?.let { widgetFlow(it).abandon(bindingId) }
+            widgetFlow(pinRequest()).abandon(bindingId)
         }
         super.onDestroy()
     }
@@ -250,7 +252,7 @@ class PinItemActivity : ComponentActivity() {
         false
     }
 
-    private fun widgetFlow(request: LauncherApps.PinItemRequest): PinWidgetFlow {
+    private fun widgetFlow(request: LauncherApps.PinItemRequest?): PinWidgetFlow {
         val store = object : WidgetAddStore {
             override var pending: PendingWidgetAdd?
                 get() = prefs.pendingWidgetAdd
@@ -258,7 +260,7 @@ class PinItemActivity : ComponentActivity() {
             override fun storedWidgetIds(): Set<Int> = prefs.allStoredWidgetIds()
             override fun place(add: PendingWidgetAdd) {
                 prefs.addTopWidgetId(add.appWidgetId)
-                val info = request.getAppWidgetProviderInfo(this@PinItemActivity)
+                val info = request?.getAppWidgetProviderInfo(this@PinItemActivity)
                 val cellDp = widgetCellDpForScreen(resources.configuration.screenWidthDp)
                 val (spanX, spanY) = info?.let { defaultWidgetCells(it, cellDp) } ?: (WidgetGrid2D.DEFAULT_COLUMNS to 1)
                 placeNewWidgetCell(prefs, add.appWidgetId, prefs.getTopWidgetIds(), spanX, spanY)

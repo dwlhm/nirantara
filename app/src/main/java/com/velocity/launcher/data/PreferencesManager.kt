@@ -810,16 +810,17 @@ class PreferencesManager(context: Context) {
 
     /**
      * The widget add waiting for a bind or configure activity, persisted so the result is honoured
-     * even when the process was killed meanwhile. Encoded as `id|target|spanX|spanY`, empty fields
-     * for nulls; the target is an app key token, URL-encoded as it holds `|` itself.
+     * even when the process was killed meanwhile. Encoded as `id|target|spanX|spanY|pin`, empty
+     * fields for nulls and `pin` as 1 or 0 (absent before pins, read as 0); the target is an app
+     * key token, URL-encoded as it holds `|` itself.
      */
     var pendingWidgetAdd: PendingWidgetAdd?
         get() {
             val parts = prefs.getString(KEY_PENDING_WIDGET_ADD, null)?.split("|") ?: return null
-            if (parts.size != 4) return null
+            if (parts.size != 4 && parts.size != 5) return null
             val id = parts[0].toIntOrNull() ?: return null
             val target = parts[1].ifEmpty { null }?.let(AppKey::dec)
-            return PendingWidgetAdd(id, target, parts[2].toIntOrNull(), parts[3].toIntOrNull())
+            return PendingWidgetAdd(id, target, parts[2].toIntOrNull(), parts[3].toIntOrNull(), parts.getOrNull(4) == "1")
         }
         set(value) {
             val editor = prefs.edit()
@@ -828,7 +829,13 @@ class PreferencesManager(context: Context) {
             } else {
                 editor.putString(
                     KEY_PENDING_WIDGET_ADD,
-                    listOf(value.appWidgetId, value.targetAppKey?.let(AppKey::enc) ?: "", value.spanX ?: "", value.spanY ?: "").joinToString("|")
+                    listOf(
+                        value.appWidgetId,
+                        value.targetAppKey?.let(AppKey::enc) ?: "",
+                        value.spanX ?: "",
+                        value.spanY ?: "",
+                        if (value.fromPin) 1 else 0
+                    ).joinToString("|")
                 )
             }
             // commit, not apply: the entry must be on disk before another app's activity comes to

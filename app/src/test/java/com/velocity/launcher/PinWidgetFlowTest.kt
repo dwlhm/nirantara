@@ -3,6 +3,7 @@ package com.velocity.launcher
 import com.velocity.launcher.data.PendingWidgetAdd
 import com.velocity.launcher.data.PinWidgetFlow
 import com.velocity.launcher.data.PinWidgetFlow.Step
+import com.velocity.launcher.data.PreferencesManager
 import com.velocity.launcher.data.WidgetAddLedger
 import com.velocity.launcher.data.WidgetAddStore
 import com.velocity.launcher.data.WidgetHostIds
@@ -56,16 +57,16 @@ class PinWidgetFlowTest {
         val id = (step as Step.NeedsBind).appWidgetId
 
         // The process dies under the bind dialog; a new flow is built from what was persisted.
-        assertEquals(Step.Finished(added = true), flow().onBindResult(ok = true) { assertEquals(id, it); true })
+        assertEquals(Step.Finished(added = true), flow().onBindResult(id, ok = true) { assertEquals(id, it); true })
         assertEquals(setOf(id), store.shown)
         assertEquals(store.shown, host.ids)
     }
 
     @Test
     fun bindDialogRefusedFreesTheIdAndAllowsAnotherTry() {
-        flow().start(bind = { false }, accept = { true })
+        val id = (flow().start(bind = { false }, accept = { true }) as Step.NeedsBind).appWidgetId
 
-        assertEquals(Step.BindRefused, flow().onBindResult(ok = false) { true })
+        assertEquals(Step.BindRefused, flow().onBindResult(id, ok = false) { true })
         assertEquals(emptySet<Int>(), host.ids)
         assertNull(store.pending)
         assertEquals(Step.Finished(added = true), flow().start(bind = { true }, accept = { true }))
@@ -82,12 +83,68 @@ class PinWidgetFlowTest {
 
     @Test
     fun bindResultAfterTheAddWasAbandonedDoesNothing() {
-        flow().start(bind = { false }, accept = { true })
+        val id = (flow().start(bind = { false }, accept = { true }) as Step.NeedsBind).appWidgetId
         // A cold start of the home screen abandons the pending add.
         WidgetAddLedger(host, store).sweep(freshStart = true)
 
-        assertEquals(Step.Finished(added = false), flow().onBindResult(ok = true) { error("nothing to accept") })
+        assertEquals(Step.Finished(added = false), flow().onBindResult(id, ok = true) { error("nothing to accept") })
         assertEquals(emptySet<Int>(), host.ids)
+    }
+
+    /**
+     * spec/widget_lifecycle PinUnchecked.cfg, PinTouchesOnlyItsId: the pin's dialog is left open,
+     * the home screen starts its own add, then the dialog returns OK. The pin must not complete the
+     * home screen's add (it used to place widget 2 and leave its own id 1 behind).
+     */
+    @Test
+    fun bindResultAfterTheHomeReplacedThePendingAddLeavesThatAddAlone() {
+        val pinId = (flow().start(bind = { false }, accept = { true }) as Step.NeedsBind).appWidgetId
+        val homeAdd = WidgetAddLedger(host, store).begin(targetAppKey = null, spanX = 2, spanY = 2)
+
+        assertEquals(Step.Finished(added = false), flow().onBindResult(pinId, ok = true) { error("not the pin's add") })
+        assertEquals(homeAdd, store.pending)
+        assertEquals(emptySet<Int>(), store.shown)
+        assertEquals(setOf(homeAdd.appWidgetId), host.ids)
+
+        WidgetAddLedger(host, store).complete(ok = true)
+        assertEquals(setOf(homeAdd.appWidgetId), store.shown)
+        assertEquals(store.shown, host.ids)
+    }
+
+    /** spec/widget_lifecycle PinUnchecked.cfg, NoLeak: a direct add on the home screen drops the pin's pending entry. */
+    @Test
+    fun pinScreenClosedAfterTheHomeReplacedItsAddFreesItsId() {
+        val pinId = (flow().start(bind = { false }, accept = { true }) as Step.NeedsBind).appWidgetId
+        val ledger = WidgetAddLedger(host, store)
+        ledger.begin(targetAppKey = null, spanX = 1, spanY = 1)
+        ledger.complete(ok = true)
+
+        flow().abandon(pinId)
+        assertEquals(store.shown, host.ids)
+    }
+
+    /** spec/widget_lifecycle PinUnchecked.cfg, PinNeverBlocksPin: an older pin's open dialog does not refuse a new pin. */
+    @Test
+    fun newPinTakesOverAnOlderPinsAdd() {
+        val oldId = (flow().start(bind = { false }, accept = { true }) as Step.NeedsBind).appWidgetId
+
+        assertEquals(Step.Finished(added = true), flow().start(bind = { true }, accept = { true }))
+        assertEquals(Step.Finished(added = false), flow().onBindResult(oldId, ok = true) { error("taken over") })
+        assertEquals(1, store.shown.size)
+        assertEquals(store.shown, host.ids)
+        assertNull(store.pending)
+    }
+
+    @Test
+    fun pendingAddKeepsWhoStartedItAcrossAProcessDeath() {
+        val prefs = MapPrefs()
+        val pm = PreferencesManager(PrefsContext(prefs))
+        pm.pendingWidgetAdd = PendingWidgetAdd(7, null, null, null, fromPin = true)
+        assertEquals(PendingWidgetAdd(7, null, null, null, fromPin = true), PreferencesManager(PrefsContext(prefs)).pendingWidgetAdd)
+
+        // Written before pins existed: four fields, a home screen add.
+        prefs.data["pending_widget_add"] = "8||2|1"
+        assertEquals(PendingWidgetAdd(8, null, 2, 1, fromPin = false), pm.pendingWidgetAdd)
     }
 
     @Test
