@@ -30,14 +30,6 @@ enum class ColorTone {
     SYSTEM
 }
 
-enum class ThemeMode {
-    ADAPTIVE,
-    DARK,
-    LIGHT,
-    SYSTEM,
-    SOLID_COLOR
-}
-
 enum class SolidColorPreset(val displayName: String, val defaultBgColor: Int, val defaultAccentColor: Int) {
     AMOLED_BLACK("AMOLED Black", 0xFF000000.toInt(), 0xFF818CF8.toInt()),
     DEEP_CHARCOAL("Deep Charcoal", 0xFF121212.toInt(), 0xFF60A5FA.toInt()),
@@ -187,9 +179,6 @@ class PreferencesManager(context: Context) {
     @Volatile
     private var cachedSearchLaunchCounts: Pair<Long, Map<String, Int>>? = null
 
-    @Volatile
-    private var cachedCustomRadialPins: Pair<Long, Map<String, List<String>>>? = null
-
     /**
      * `SharedPreferences.getAll()` copies the entire preferences map, so the set of stored widget
      * ids is memoized for the same reason as the blobs above.
@@ -201,9 +190,10 @@ class PreferencesManager(context: Context) {
         private const val PREFS_NAME = "nirantara_launcher_prefs"
         private const val KEY_FAVORITE_APPS = "favorite_apps"
         private const val KEY_HIDDEN_APPS = "hidden_apps"
-        private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_BACKGROUND_TYPE = "background_type"
         private const val KEY_COLOR_TONE = "color_tone"
+        /** Read only, as a fallback: installs from before background type and colour tone stored their theme here. */
+        private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_SCROLLBAR_POSITION = "scrollbar_position"
         private const val KEY_SCROLLBAR_VERTICAL_ALIGNMENT = "scrollbar_vertical_alignment"
         private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback"
@@ -211,8 +201,6 @@ class PreferencesManager(context: Context) {
         private const val KEY_TOP_WIDGET_ID = "top_widget_id"
         private const val KEY_TOP_WIDGET_IDS = "top_widget_ids"
         private const val KEY_WIDGET_CUSTOM_SPAN_PREFIX = "widget_span_"
-        private const val KEY_INLINE_EXPOSED_APPS = "inline_exposed_apps"
-        private const val KEY_INLINE_NON_EXPOSED_APPS = "inline_non_exposed_apps"
         private const val KEY_POPUP_WIDGETS = "popup_widgets"
         private const val KEY_PENDING_WIDGET_ADD = "pending_widget_add"
         private const val KEY_PINNED_SHORTCUTS = "pinned_shortcuts"
@@ -228,7 +216,6 @@ class PreferencesManager(context: Context) {
         private const val KEY_SOLID_COLOR_PRESET = "solid_color_preset"
         private const val KEY_SOLID_BACKGROUND_COLOR = "solid_background_color"
         private const val KEY_SOLID_ACCENT_COLOR = "solid_accent_color"
-        private const val KEY_CUSTOM_RADIAL_PINS = "custom_radial_pins"
         private const val KEY_WALLPAPER_FILTER_OPACITY = "wallpaper_filter_opacity"
         private const val KEY_WALLPAPER_FILTER_COLOR = "wallpaper_filter_color"
         private const val KEY_WIDGET_CUSTOM_HEIGHT_PREFIX = "widget_height_"
@@ -341,45 +328,6 @@ class PreferencesManager(context: Context) {
             prefs.edit().putString(KEY_COLOR_TONE, value.name).apply()
         }
 
-    // Theme Mode (Compatibility mapping with BackgroundType & ColorTone)
-    var themeMode: ThemeMode
-        get() {
-            return if (backgroundType == BackgroundType.SOLID) {
-                ThemeMode.SOLID_COLOR
-            } else {
-                when (colorTone) {
-                    ColorTone.ADAPTIVE -> ThemeMode.ADAPTIVE
-                    ColorTone.DARK -> ThemeMode.DARK
-                    ColorTone.LIGHT -> ThemeMode.LIGHT
-                    ColorTone.SYSTEM -> ThemeMode.SYSTEM
-                }
-            }
-        }
-        set(value) {
-            prefs.edit().putString(KEY_THEME_MODE, value.name).apply()
-            when (value) {
-                ThemeMode.SOLID_COLOR -> {
-                    backgroundType = BackgroundType.SOLID
-                }
-                ThemeMode.ADAPTIVE -> {
-                    backgroundType = BackgroundType.WALLPAPER
-                    colorTone = ColorTone.ADAPTIVE
-                }
-                ThemeMode.DARK -> {
-                    backgroundType = BackgroundType.WALLPAPER
-                    colorTone = ColorTone.DARK
-                }
-                ThemeMode.LIGHT -> {
-                    backgroundType = BackgroundType.WALLPAPER
-                    colorTone = ColorTone.LIGHT
-                }
-                ThemeMode.SYSTEM -> {
-                    backgroundType = BackgroundType.WALLPAPER
-                    colorTone = ColorTone.SYSTEM
-                }
-            }
-        }
-
     // Custom Wallpaper Path
     var customWallpaperPath: String?
         get() = prefs.getString(KEY_CUSTOM_WALLPAPER_PATH, null)
@@ -459,14 +407,6 @@ class PreferencesManager(context: Context) {
             .apply()
     }
 
-    fun setSolidColors(preset: SolidColorPreset, backgroundColor: Int, accentColor: Int) {
-        prefs.edit()
-            .putString(KEY_SOLID_COLOR_PRESET, preset.name)
-            .putInt(KEY_SOLID_BACKGROUND_COLOR, backgroundColor)
-            .putInt(KEY_SOLID_ACCENT_COLOR, accentColor)
-            .apply()
-    }
-
     // Haptic Feedback
     var hapticFeedbackEnabled: Boolean
         get() = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
@@ -499,12 +439,6 @@ class PreferencesManager(context: Context) {
 
     fun setFavoriteApps(apps: Set<String>) {
         prefs.edit().putStringSet(KEY_FAVORITE_APPS, apps).apply()
-    }
-
-    fun addFavoriteApp(packageName: String) {
-        val current = getFavoriteApps().toMutableSet()
-        current.add(packageName)
-        setFavoriteApps(current)
     }
 
     fun removeFavoriteApp(packageName: String) {
@@ -588,53 +522,6 @@ class PreferencesManager(context: Context) {
         setTopWidgetIds(current)
     }
 
-    // Per-App Inline Widget Exposure
-    /**
-     * Both override sets for a batch of apps, so a caller that walks every installed app resolves
-     * exposure with two set lookups per app instead of two SharedPreferences reads per app.
-     */
-    internal class InlineExposureSnapshot(
-        private val exposedApps: Set<String>,
-        private val nonExposedApps: Set<String>
-    ) {
-        fun isExposed(packageName: String, isFavorite: Boolean): Boolean = when {
-            packageName in nonExposedApps -> false
-            packageName in exposedApps -> true
-            else -> isFavorite
-        }
-    }
-
-    internal fun inlineExposureSnapshot(): InlineExposureSnapshot = InlineExposureSnapshot(
-        prefs.getStringSet(KEY_INLINE_EXPOSED_APPS, emptySet()) ?: emptySet(),
-        prefs.getStringSet(KEY_INLINE_NON_EXPOSED_APPS, emptySet()) ?: emptySet()
-    )
-
-    fun isWidgetExposedInline(packageName: String, isFavorite: Boolean): Boolean =
-        inlineExposureSnapshot().isExposed(packageName, isFavorite)
-
-    fun setWidgetExposedInline(packageName: String, exposed: Boolean) {
-        val exposedSet = (prefs.getStringSet(KEY_INLINE_EXPOSED_APPS, emptySet()) ?: emptySet()).toMutableSet()
-        val nonExposedSet = (prefs.getStringSet(KEY_INLINE_NON_EXPOSED_APPS, emptySet()) ?: emptySet()).toMutableSet()
-        if (exposed) {
-            exposedSet.add(packageName)
-            nonExposedSet.remove(packageName)
-        } else {
-            nonExposedSet.add(packageName)
-            exposedSet.remove(packageName)
-        }
-        prefs.edit()
-            .putStringSet(KEY_INLINE_EXPOSED_APPS, exposedSet)
-            .putStringSet(KEY_INLINE_NON_EXPOSED_APPS, nonExposedSet)
-            .apply()
-    }
-
-    fun toggleWidgetExposedInline(packageName: String, isFavorite: Boolean): Boolean {
-        val current = isWidgetExposedInline(packageName, isFavorite)
-        val next = !current
-        setWidgetExposedInline(packageName, next)
-        return next
-    }
-
     // Pop-up Widgets (stored as packageName=id1,id2,id3 entries)
     fun getPopupWidgets(): Map<String, List<Int>> {
         ifCurrent(cachedPopupWidgets)?.let { return it }
@@ -657,10 +544,6 @@ class PreferencesManager(context: Context) {
 
     fun getPopupWidgetsForApp(packageName: String): List<Int> {
         return getPopupWidgets()[packageName] ?: emptyList()
-    }
-
-    fun getPopupWidgetForApp(packageName: String): Int? {
-        return getPopupWidgetsForApp(packageName).firstOrNull()
     }
 
     /** Single writer for the pop-up widget blob: serializes, persists, then invalidates the cache. */
@@ -692,23 +575,8 @@ class PreferencesManager(context: Context) {
         writePopupWidgets(map)
     }
 
-    fun clearPopupWidgetsForApp(packageName: String) {
-        val map = getPopupWidgets().toMutableMap()
-        map.remove(packageName)
-        writePopupWidgets(map)
-    }
-
-    fun setPopupWidgetForApp(packageName: String, widgetId: Int?) {
-        if (widgetId == null || widgetId == -1) {
-            clearPopupWidgetsForApp(packageName)
-        } else {
-            clearPopupWidgetsForApp(packageName)
-            addPopupWidgetForApp(packageName, widgetId)
-        }
-    }
-
     /**
-     * Moves favourites, hidden apps, muted badges, inline exposure and attached widgets from bare
+     * Moves favourites, hidden apps, muted badges and attached widgets from bare
      * package names to app key tokens ([AppKeyMigration]); [personal] is every launcher activity of
      * the personal profile by package. Writes only what changed.
      */
@@ -721,8 +589,6 @@ class PreferencesManager(context: Context) {
         migrateSet(KEY_FAVORITE_APPS)
         migrateSet(KEY_HIDDEN_APPS)
         migrateSet(KEY_BADGE_MUTED_APPS)
-        migrateSet(KEY_INLINE_EXPOSED_APPS)
-        migrateSet(KEY_INLINE_NON_EXPOSED_APPS)
         val widgets = getPopupWidgets()
         val moved = AppKeyMigration.moveWidgets(widgets, personal)
         if (moved != widgets) writePopupWidgets(moved)
@@ -789,44 +655,6 @@ class PreferencesManager(context: Context) {
 
     fun getLaunchCount(packageName: String): Int {
         return getSearchLaunchCounts()[packageName] ?: 0
-    }
-
-    // Custom Radial Pins per Letter (Stored as "letter=pkg1,pkg2,pkg3" entries)
-    fun getCustomRadialPins(): Map<String, List<String>> {
-        ifCurrent(cachedCustomRadialPins)?.let { return it }
-        val generation = blobWriteGeneration.get()
-        val raw = prefs.getStringSet(KEY_CUSTOM_RADIAL_PINS, emptySet()) ?: emptySet()
-        val result = mutableMapOf<String, List<String>>()
-        for (item in raw) {
-            val parts = item.split("=", limit = 2)
-            if (parts.size == 2) {
-                val letter = parts[0]
-                val pkgs = parts[1].split(",").filter { it.isNotBlank() }
-                result[letter] = pkgs
-            }
-        }
-        cachedCustomRadialPins = rememberBlob(generation, result)
-        return result
-    }
-
-    fun getCustomRadialPinsForLetter(letter: String): List<String> {
-        return getCustomRadialPins()[letter] ?: emptyList()
-    }
-
-    fun setCustomRadialPinsForLetter(letter: String, packageNames: List<String>) {
-        val map = getCustomRadialPins().toMutableMap()
-        if (packageNames.isEmpty()) {
-            map.remove(letter)
-        } else {
-            map[letter] = packageNames
-        }
-        val rawSet = map.map { "${it.key}=${it.value.joinToString(",")}" }.toSet()
-        prefs.edit().putStringSet(KEY_CUSTOM_RADIAL_PINS, rawSet).apply()
-        onBlobWrite()
-    }
-
-    fun clearCustomRadialPinsForLetter(letter: String) {
-        setCustomRadialPinsForLetter(letter, emptyList())
     }
 
     // Widget Custom Height
@@ -935,11 +763,6 @@ class PreferencesManager(context: Context) {
         prefs.edit().putString("${KEY_WIDGET_PERF_PREFIX}${record.appWidgetId}", encoded).apply()
         // Perf keys count towards allStoredWidgetIds, so the sweep can drop a verdict whose widget
         // is gone even when no other key still names that id.
-        onBlobWrite()
-    }
-
-    fun clearWidgetPerfRecord(widgetId: Int) {
-        prefs.edit().remove("${KEY_WIDGET_PERF_PREFIX}$widgetId").apply()
         onBlobWrite()
     }
 

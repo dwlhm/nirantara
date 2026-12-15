@@ -1,22 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Indonesian is the default language (docs/design "Konten"): short, plain sentences, no Title Case. -->
 <resources>
-    <!-- Used by the manifest, the accessibility service and the legacy SettingsActivity layout -->
+    <!-- Used by the manifest and the accessibility service -->
     <string name="app_name">Nirantara</string>
     <string name="title_settings">Pengaturan Nirantara</string>
-    <string name="settings_title">Pengaturan Nirantara</string>
     <string name="accessibility_service_label">Nirantara: gestur layar</string>
-    <string name="theme_title">Tema</string>
-    <string name="theme_adaptive">Adaptif</string>
-    <string name="theme_dark">Gelap</string>
-    <string name="theme_light">Terang</string>
-    <string name="theme_system">Ikuti sistem</string>
-    <string name="theme_solid_color">Warna solid</string>
-    <string name="scrollbar_position_title">Posisi rail</string>
     <string name="scrollbar_right">Kanan</string>
     <string name="scrollbar_left">Kiri</string>
     <string name="scrollbar_both">Keduanya</string>
-    <string name="haptics_title">Getar haptik</string>
     <string name="set_as_default_launcher">Jadikan peluncur default</string>
     <string name="accessibility_service_description">Dipakai hanya untuk dua gestur di layar utama: ketuk dua kali untuk mengunci layar dan geser ke bawah untuk membuka notifikasi. Layanan ini tidak membaca isi layar, ketikan, atau data apa pun.</string>
 

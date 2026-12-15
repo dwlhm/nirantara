@@ -114,7 +114,6 @@ import com.velocity.launcher.data.BackgroundType
 import com.velocity.launcher.data.ColorTone
 import com.velocity.launcher.data.PreferencesManager
 import com.velocity.launcher.data.ScrollbarPosition
-import com.velocity.launcher.data.ThemeMode
 import com.velocity.launcher.data.TopSpacingMode
 import com.velocity.launcher.ui.compose.components.AppListItem
 import com.velocity.launcher.ui.compose.components.AppOptionsBottomSheet
@@ -463,43 +462,41 @@ fun LauncherScreen(
     // The clock, date, battery and header widgets: drawn as the list's first item in portrait and
     // in the left pane in landscape.
     val headerContent: @Composable () -> Unit = {
-                    val headerTextStyle = shadowedTextStyle(SoftTextShadow)
-                    val headerClockTextStyle = shadowedTextStyle(ClockTextShadow)
-                    val onClockClick = remember(viewModel) { { viewModel.openClock() } }
-                    val onCalendarClick = remember(viewModel) { { viewModel.openCalendar() } }
-                    val onAddTopWidgetClick = remember(viewModel) {
-                        { viewModel.openWidgetPicker(null) }
-                    }
-                    val onRemoveTopWidgetClick = remember(viewModel, appWidgetHost) {
-                        { widgetId: Int -> viewModel.removeTopWidget(widgetId, appWidgetHost) }
-                    }
-                    val onSetActiveEditingContainer = remember(viewModel) {
-                        { key: String? -> viewModel.setActiveEditingContainer(key) }
-                    }
-                    val onConfigureWidgetClick = remember(handleConfigureExistingWidget) {
-                        { widgetId: Int, providerInfo: AppWidgetProviderInfo ->
-                            handleConfigureExistingWidget(widgetId, providerInfo)
-                        }
-                    }
-                    NirantaraHeader(
-                        batteryState = state.batteryState,
-                        topWidgetIds = state.topWidgetIds,
-                        topWidgetId = state.topWidgetId,
-                        activeEditingContainerKey = state.activeEditingContainerKey,
-                        widgetsRevision = state.widgetsRevision,
-                        allowResizeBelowMin = state.allowWidgetResizeBelowMin,
-                        appWidgetHost = appWidgetHost,
-                        appWidgetManager = appWidgetManager,
-                        widgetViewCache = widgetViewCache,
-                        onClockClick = onClockClick,
-                        onCalendarClick = onCalendarClick,
-                        onAddTopWidgetClick = onAddTopWidgetClick,
-                        onRemoveTopWidgetClick = onRemoveTopWidgetClick,
-                        onSetActiveEditingContainer = onSetActiveEditingContainer,
-                        onConfigureWidgetClick = onConfigureWidgetClick,
-                        resolveWidgetCells = viewModel::resolveWidgetCells,
-                        onSaveWidgetCells = viewModel::saveWidgetCells
-                    )
+        val onClockClick = remember(viewModel) { { viewModel.openClock() } }
+        val onCalendarClick = remember(viewModel) { { viewModel.openCalendar() } }
+        val onAddTopWidgetClick = remember(viewModel) {
+            { viewModel.openWidgetPicker(null) }
+        }
+        val onRemoveTopWidgetClick = remember(viewModel, appWidgetHost) {
+            { widgetId: Int -> viewModel.removeTopWidget(widgetId, appWidgetHost) }
+        }
+        val onSetActiveEditingContainer = remember(viewModel) {
+            { key: String? -> viewModel.setActiveEditingContainer(key) }
+        }
+        val onConfigureWidgetClick = remember(handleConfigureExistingWidget) {
+            { widgetId: Int, providerInfo: AppWidgetProviderInfo ->
+                handleConfigureExistingWidget(widgetId, providerInfo)
+            }
+        }
+        NirantaraHeader(
+            batteryState = state.batteryState,
+            topWidgetIds = state.topWidgetIds,
+            topWidgetId = state.topWidgetId,
+            activeEditingContainerKey = state.activeEditingContainerKey,
+            widgetsRevision = state.widgetsRevision,
+            allowResizeBelowMin = state.allowWidgetResizeBelowMin,
+            appWidgetHost = appWidgetHost,
+            appWidgetManager = appWidgetManager,
+            widgetViewCache = widgetViewCache,
+            onClockClick = onClockClick,
+            onCalendarClick = onCalendarClick,
+            onAddTopWidgetClick = onAddTopWidgetClick,
+            onRemoveTopWidgetClick = onRemoveTopWidgetClick,
+            onSetActiveEditingContainer = onSetActiveEditingContainer,
+            onConfigureWidgetClick = onConfigureWidgetClick,
+            resolveWidgetCells = viewModel::resolveWidgetCells,
+            onSaveWidgetCells = viewModel::saveWidgetCells
+        )
     }
 
     val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
@@ -1046,7 +1043,6 @@ fun LauncherScreen(
             NirantaraSettingsScreen(
                 scrollbarPosition = state.scrollbarPosition,
                 scrollbarVerticalAlignment = state.scrollbarVerticalAlignment,
-                themeMode = state.themeMode,
                 backgroundType = state.backgroundType,
                 colorTone = state.colorTone,
                 topSpacingMode = state.topSpacingMode,
@@ -1065,7 +1061,6 @@ fun LauncherScreen(
                 wallpaperFilterColor = state.wallpaperFilterColor,
                 onScrollbarPositionChange = viewModel::setScrollbarPosition,
                 onScrollbarVerticalAlignmentChange = viewModel::setScrollbarVerticalAlignment,
-                onThemeModeChange = viewModel::setThemeMode,
                 onBackgroundTypeChange = viewModel::setBackgroundType,
                 onColorToneChange = viewModel::setColorTone,
                 onTopSpacingModeChange = viewModel::setTopSpacingMode,

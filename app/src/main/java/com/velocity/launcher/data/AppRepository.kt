@@ -40,9 +40,6 @@ class AppRepository(
 
     private var cachedApps: List<AppModel> = emptyList()
 
-    val currentApps: List<AppModel>
-        get() = cachedApps
-
     companion object {
         /**
          * Separates the words of an app label. Compiled once instead of once per app per
@@ -96,7 +93,6 @@ class AppRepository(
         val favoriteAppsSet = preferencesManager.getFavoriteApps()
         val hiddenAppsSet = preferencesManager.getHiddenApps()
         val popupWidgetsMap = preferencesManager.getPopupWidgets()
-        val inlineExposure = preferencesManager.inlineExposureSnapshot()
         val customLabels = preferencesManager.customLabels
 
         val appList = mutableListOf<AppModel>()
@@ -116,7 +112,6 @@ class AppRepository(
                 val isFavorite = favoriteAppsSet.contains(appKey)
                 val isHidden = hiddenAppsSet.contains(appKey)
                 val popupWidgetIds = popupWidgetsMap[appKey] ?: emptyList()
-                val isWidgetExposedInline = inlineExposure.isExposed(appKey, isFavorite)
 
                 val normalizedLabel = label.lowercase()
                 val wordPrefixes = computeWordPrefixes(normalizedLabel)
@@ -131,7 +126,6 @@ class AppRepository(
                     isWorkProfile = isWork,
                     isFavorite = isFavorite,
                     isHidden = isHidden,
-                    isWidgetExposedInline = isWidgetExposedInline,
                     popupWidgetIds = popupWidgetIds,
                     normalizedLabel = normalizedLabel,
                     wordPrefixes = wordPrefixes,

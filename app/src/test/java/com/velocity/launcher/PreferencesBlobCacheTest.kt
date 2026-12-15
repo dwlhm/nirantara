@@ -99,13 +99,6 @@ class PreferencesBlobCacheTest {
     }
 
     @Test
-    fun customRadialPins_writeDuringReadIsNotCachedAsCurrent() {
-        prefs.writeAfterReading("custom_radial_pins") { writer.setCustomRadialPinsForLetter("A", listOf("com.p")) }
-        reader.getCustomRadialPins()
-        assertEquals(mapOf("A" to listOf("com.p")), reader.getCustomRadialPins())
-    }
-
-    @Test
     fun storedWidgetIds_writeDuringReadIsNotCachedAsCurrent() {
         prefs.writeAfterReading(ALL_KEYS) { writer.setWidgetGridPlacement(5, 0, 0, 4) }
         reader.allStoredWidgetIds()

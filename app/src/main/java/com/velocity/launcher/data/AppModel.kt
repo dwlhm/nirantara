@@ -12,7 +12,6 @@ data class AppModel(
     val isWorkProfile: Boolean = false,
     val isFavorite: Boolean = false,
     val isHidden: Boolean = false,
-    val isWidgetExposedInline: Boolean = false,
     val popupWidgetIds: List<Int> = emptyList(),
     val id: String = "${packageName}/${className}#${userHandle.hashCode()}",
     /** [AppKey.token]: what favourites, hidden apps, muted badges and attached widgets are stored under. */

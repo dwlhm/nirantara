@@ -2,7 +2,6 @@ package com.velocity.launcher
 
 import com.velocity.launcher.data.ScrollbarPosition
 import com.velocity.launcher.data.ScrollbarVerticalAlignment
-import com.velocity.launcher.data.ThemeMode
 import com.velocity.launcher.data.TopSpacingMode
 import com.velocity.launcher.ui.compose.components.SettingsPage
 import com.velocity.launcher.ui.compose.components.backTarget
@@ -64,17 +63,6 @@ class NirantaraSettingsTest {
         assertTrue(tones.contains(com.velocity.launcher.data.ColorTone.DARK))
         assertTrue(tones.contains(com.velocity.launcher.data.ColorTone.LIGHT))
         assertTrue(tones.contains(com.velocity.launcher.data.ColorTone.SYSTEM))
-    }
-
-    @Test
-    fun testThemeModeEnum_containsExpectedModes() {
-        val modes = ThemeMode.entries
-        assertEquals(5, modes.size)
-        assertTrue(modes.contains(ThemeMode.ADAPTIVE))
-        assertTrue(modes.contains(ThemeMode.DARK))
-        assertTrue(modes.contains(ThemeMode.LIGHT))
-        assertTrue(modes.contains(ThemeMode.SYSTEM))
-        assertTrue(modes.contains(ThemeMode.SOLID_COLOR))
     }
 
     @Test

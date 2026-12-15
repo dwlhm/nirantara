@@ -21,7 +21,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.velocity.launcher.data.BackgroundType
 import com.velocity.launcher.data.ColorTone
-import com.velocity.launcher.data.ThemeMode
 
 val AppLabelFontSize = 16.sp
 
@@ -89,20 +88,6 @@ fun isDarkUi(
         ColorTone.SYSTEM -> isSystemInDarkTheme
         // Over the wallpaper Adaptive takes the text colour Legibility chose for it.
         ColorTone.ADAPTIVE -> !adaptiveDarkText
-    }
-}
-
-fun isDarkUi(
-    themeMode: ThemeMode,
-    isSystemInDarkTheme: Boolean = false,
-    solidBackgroundColor: Int = 0xFF000000.toInt()
-): Boolean {
-    return when (themeMode) {
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-        ThemeMode.SYSTEM -> isSystemInDarkTheme
-        ThemeMode.SOLID_COLOR -> isDarkBackground(Color(solidBackgroundColor))
-        ThemeMode.ADAPTIVE -> true
     }
 }
 
@@ -227,15 +212,6 @@ private class AppliedUiAppearance {
 fun NirantaraTheme(
     backgroundType: BackgroundType = BackgroundType.WALLPAPER,
     colorTone: ColorTone = ColorTone.ADAPTIVE,
-    themeMode: ThemeMode = when (backgroundType) {
-        BackgroundType.SOLID -> ThemeMode.SOLID_COLOR
-        BackgroundType.WALLPAPER -> when (colorTone) {
-            ColorTone.ADAPTIVE -> ThemeMode.ADAPTIVE
-            ColorTone.DARK -> ThemeMode.DARK
-            ColorTone.LIGHT -> ThemeMode.LIGHT
-            ColorTone.SYSTEM -> ThemeMode.SYSTEM
-        }
-    },
     adaptiveAccentColor: Int? = null,
     solidBackgroundColor: Int = 0xFF000000.toInt(),
     solidAccentColor: Int = ARUS_ACCENT,

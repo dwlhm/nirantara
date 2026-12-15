@@ -60,7 +60,6 @@ import com.velocity.launcher.data.PreferencesManager
 import com.velocity.launcher.data.ScrollbarPosition
 import com.velocity.launcher.data.ScrollbarVerticalAlignment
 import com.velocity.launcher.data.SolidColorPreset
-import com.velocity.launcher.data.ThemeMode
 import com.velocity.launcher.data.TopSpacingMode
 import com.velocity.launcher.data.WallpaperColorExtractor
 import kotlinx.coroutines.Dispatchers
@@ -306,7 +305,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val scrollbarVertAlign = preferencesManager.scrollbarVerticalAlignment
         val bgType = preferencesManager.backgroundType
         val colorTone = preferencesManager.colorTone
-        val theme = preferencesManager.themeMode
         val topSpacing = preferencesManager.topSpacingMode
         val haptic = preferencesManager.hapticFeedbackEnabled
         val allowResizeBelowMin = preferencesManager.allowWidgetResizeBelowMin
@@ -413,7 +411,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         val suggestions = Suggestions.of(apps, launchCounts)
 
-        val customPins = preferencesManager.getCustomRadialPins()
         val pinnedRefs = preferencesManager.pinnedShortcuts
         val pinnedShortcuts = repository.resolveShortcuts(pinnedRefs)
 
@@ -450,7 +447,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 scrollbarVerticalAlignment = scrollbarVertAlign,
                 backgroundType = bgType,
                 colorTone = colorTone,
-                themeMode = theme,
                 topSpacingMode = topSpacing,
                 hapticFeedbackEnabled = haptic,
                 allowWidgetResizeBelowMin = allowResizeBelowMin,
@@ -458,7 +454,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 suggestions = suggestions,
                 customWallpaperBitmap = wallpaperBitmap,
                 customWallpaperPath = if (wallpaperBitmap != null) savedWallpaperPath else null,
-                extractedPaletteColors = extractedColorsList,
                 pictureWallpaperColors = if (wallpaperBitmap != null) pictureColors else emptyList(),
                 wallpaperColors = extractedColorsList,
                 adaptiveAccentColor = adaptiveAccent,
@@ -467,7 +462,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 solidAccentColor = Color(solidAccentInt),
                 wallpaperFilterOpacity = filterOpacity,
                 wallpaperFilterColor = Color(filterColorInt),
-                customRadialPins = customPins,
                 isLoading = false
             )
         }
@@ -532,10 +526,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _state.update {
                 it.copy(
                     backgroundType = BackgroundType.WALLPAPER,
-                    themeMode = preferencesManager.themeMode,
                     customWallpaperBitmap = imageBitmap,
                     customWallpaperPath = file.absolutePath,
-                    extractedPaletteColors = paletteColors,
                     pictureWallpaperColors = extracted.luminanceExtremes.map { Color(it) },
                     wallpaperColors = paletteColors,
                     adaptiveAccentColor = accentColor
@@ -556,7 +548,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     customWallpaperBitmap = null,
                     customWallpaperPath = null,
-                    extractedPaletteColors = emptyList(),
                     pictureWallpaperColors = emptyList(),
                     wallpaperColors = emptyList(),
                     adaptiveAccentColor = null
@@ -791,66 +782,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         reloadAppsAfterMutation()
     }
 
-    /**
-     * Detaches every pop-up widget of one app in a single pass: one popup-widget blob write, one
-     * state update and one app-list reload, instead of the N that [removeAppPopupWidget] performs
-     * per id. Each id is still released to the system individually, because deleting a host id is a
-     * per-id call on [AppWidgetHost].
-     */
-    fun removeAllAppPopupWidgets(appKey: String, appWidgetHost: AppWidgetHost? = null) {
-        val widgetIds = preferencesManager.getPopupWidgetsForApp(appKey)
-        if (widgetIds.isEmpty()) return
-        widgetIds.forEach { widgetId ->
-            appWidgetHost?.deleteAppWidgetId(widgetId)
-            preferencesManager.setWidgetCustomHeight(widgetId, null)
-            preferencesManager.setWidgetCustomSpan(widgetId, null)
-            preferencesManager.removeWidgetGridPlacement(widgetId)
-            preferencesManager.removeWidgetCell(widgetId)
-        }
-        preferencesManager.clearPopupWidgetsForApp(appKey)
-        _state.update { current ->
-            val updatedPopupApp = if (current.activePopupApp?.appKey == appKey) {
-                current.activePopupApp.copy(popupWidgetIds = emptyList())
-            } else {
-                current.activePopupApp
-            }
-            val updatedBottomSheetApp = if (current.activeBottomSheetApp?.appKey == appKey) {
-                current.activeBottomSheetApp.copy(popupWidgetIds = emptyList())
-            } else {
-                current.activeBottomSheetApp
-            }
-            current.copy(
-                activePopupApp = updatedPopupApp,
-                activeBottomSheetApp = updatedBottomSheetApp,
-                widgetsRevision = current.widgetsRevision + 1
-            )
-        }
-        reloadAppsAfterMutation()
-    }
-
-    fun setAppPopupWidget(appKey: String, widgetId: Int?) {
-        preferencesManager.setPopupWidgetForApp(appKey, widgetId)
-        val updatedIds = preferencesManager.getPopupWidgetsForApp(appKey)
-        _state.update { current ->
-            val updatedPopupApp = if (current.activePopupApp?.appKey == appKey) {
-                current.activePopupApp.copy(popupWidgetIds = updatedIds)
-            } else {
-                current.activePopupApp
-            }
-            val updatedBottomSheetApp = if (current.activeBottomSheetApp?.appKey == appKey) {
-                current.activeBottomSheetApp.copy(popupWidgetIds = updatedIds)
-            } else {
-                current.activeBottomSheetApp
-            }
-            current.copy(
-                activePopupApp = updatedPopupApp,
-                activeBottomSheetApp = updatedBottomSheetApp,
-                widgetsRevision = current.widgetsRevision + 1
-            )
-        }
-        reloadAppsAfterMutation()
-    }
-
 
 
     // Top Header Widgets
@@ -875,14 +806,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 topWidgetId = ids.firstOrNull() ?: -1,
                 widgetsRevision = current.widgetsRevision + 1
             )
-        }
-    }
-
-    fun setTopWidgetId(widgetId: Int) {
-        if (widgetId == -1) {
-            removeTopWidget()
-        } else {
-            addTopWidget(widgetId)
         }
     }
 
@@ -1014,13 +937,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    // Per-App Inline Widget Exposure
-    fun toggleAppWidgetInlineExposure(appKey: String) {
-        val isFav = preferencesManager.getFavoriteApps().contains(appKey)
-        preferencesManager.toggleWidgetExposedInline(appKey, isFav)
-        reloadAppsAfterMutation()
-    }
-
     // Active In-Situ Editing Container
     fun setActiveEditingContainer(containerKey: String?) {
         _state.update { it.copy(activeEditingContainerKey = containerKey) }
@@ -1048,16 +964,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             closeSearch()
         }
         repository.launchApp(app)
-    }
-
-    fun getAllAppsForLetter(letter: String): List<AppModel> {
-        if (letter == "★") {
-            val favs = _state.value.favoriteApps
-            return if (favs.isNotEmpty()) favs else _state.value.allApps
-        }
-        return _state.value.allApps.filter { app ->
-            sectionLetter(app.label).equals(letter, ignoreCase = true)
-        }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
     }
 
     fun launchShortcut(shortcut: ShortcutInfo) {
@@ -1346,31 +1252,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setBackgroundType(type: BackgroundType) {
         preferencesManager.backgroundType = type
         _state.update {
-            it.copy(
-                backgroundType = type,
-                themeMode = preferencesManager.themeMode
-            )
+            it.copy(backgroundType = type)
         }
     }
 
     fun setColorTone(tone: ColorTone) {
         preferencesManager.colorTone = tone
         _state.update {
-            it.copy(
-                colorTone = tone,
-                themeMode = preferencesManager.themeMode
-            )
-        }
-    }
-
-    fun setThemeMode(mode: ThemeMode) {
-        preferencesManager.themeMode = mode
-        _state.update {
-            it.copy(
-                themeMode = mode,
-                backgroundType = preferencesManager.backgroundType,
-                colorTone = preferencesManager.colorTone
-            )
+            it.copy(colorTone = tone)
         }
     }
 

@@ -17,7 +17,6 @@ import com.velocity.launcher.data.ColorTone
 import com.velocity.launcher.data.ScrollbarPosition
 import com.velocity.launcher.data.ScrollbarVerticalAlignment
 import com.velocity.launcher.data.SolidColorPreset
-import com.velocity.launcher.data.ThemeMode
 import com.velocity.launcher.data.TopSpacingMode
 
 /**
@@ -127,14 +126,12 @@ data class LauncherState(
     val pictureWallpaperColors: List<Color> = emptyList(),
     /** The system wallpaper's colours (WallpaperColors); empty when the system does not tell. */
     val systemWallpaperColors: List<Color> = emptyList(),
-    val customRadialPins: Map<String, List<String>> = emptyMap(),
 
     // Settings
     val scrollbarPosition: ScrollbarPosition = ScrollbarPosition.RIGHT,
     val scrollbarVerticalAlignment: ScrollbarVerticalAlignment = ScrollbarVerticalAlignment.BOTTOM,
     val backgroundType: BackgroundType = BackgroundType.WALLPAPER,
     val colorTone: ColorTone = ColorTone.ADAPTIVE,
-    val themeMode: ThemeMode = ThemeMode.ADAPTIVE,
     val topSpacingMode: TopSpacingMode = TopSpacingMode.NORMAL,
     val hapticFeedbackEnabled: Boolean = true,
     val allowWidgetResizeBelowMin: Boolean = false,
@@ -143,7 +140,6 @@ data class LauncherState(
     // Wallpaper & Custom Colors
     val customWallpaperBitmap: ImageBitmap? = null,
     val customWallpaperPath: String? = null,
-    val extractedPaletteColors: List<Color> = emptyList(),
     val wallpaperColors: List<Color> = emptyList(),
     val adaptiveAccentColor: Color? = null,
     val wallpaperFilterOpacity: Float = 0.40f,

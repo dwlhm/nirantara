@@ -20,7 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Favourites, hidden apps, muted badges, inline exposure and attached widgets move from bare
+ * Favourites, hidden apps, muted badges and attached widgets move from bare
  * package names to AppKey tokens (decision: same app in a work profile is a different app; old
  * data belongs to the personal profile).
  */

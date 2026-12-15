@@ -57,11 +57,6 @@ object WallpaperColorExtractor {
         return File(context.filesDir, WALLPAPER_FILE_NAME)
     }
 
-    fun hasCustomWallpaper(context: Context): Boolean {
-        val file = getCustomWallpaperFile(context)
-        return file.exists() && file.length() > 0
-    }
-
     fun deleteCustomWallpaper(context: Context): Boolean {
         val file = getCustomWallpaperFile(context)
         return if (file.exists()) file.delete() else true

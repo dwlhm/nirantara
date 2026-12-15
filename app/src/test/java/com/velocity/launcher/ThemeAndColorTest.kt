@@ -5,7 +5,6 @@ import com.velocity.launcher.data.BackgroundType
 import com.velocity.launcher.data.ColorTone
 import com.velocity.launcher.data.ExtractedColors
 import com.velocity.launcher.data.SolidColorPreset
-import com.velocity.launcher.data.ThemeMode
 import com.velocity.launcher.ui.theme.ARUS_ACCENT
 import com.velocity.launcher.ui.theme.contrastRatio
 import io.kotest.property.Arb
@@ -41,17 +40,6 @@ class ThemeAndColorTest {
         assertTrue(tones.contains(ColorTone.DARK))
         assertTrue(tones.contains(ColorTone.LIGHT))
         assertTrue(tones.contains(ColorTone.SYSTEM))
-    }
-
-    @Test
-    fun testThemeModeEnum() {
-        val modes = ThemeMode.entries
-        assertEquals(5, modes.size)
-        assertTrue(modes.contains(ThemeMode.ADAPTIVE))
-        assertTrue(modes.contains(ThemeMode.DARK))
-        assertTrue(modes.contains(ThemeMode.LIGHT))
-        assertTrue(modes.contains(ThemeMode.SYSTEM))
-        assertTrue(modes.contains(ThemeMode.SOLID_COLOR))
     }
 
     @Test
@@ -203,17 +191,6 @@ class ThemeAndColorTest {
                 }
             }
         }
-    }
-
-    @Test
-    fun testIsDarkUiLegacyThemeModeOverload() {
-        assertTrue(isDarkUi(ThemeMode.DARK))
-        assertFalse(isDarkUi(ThemeMode.LIGHT))
-        assertTrue(isDarkUi(ThemeMode.SYSTEM, isSystemInDarkTheme = true))
-        assertFalse(isDarkUi(ThemeMode.SYSTEM, isSystemInDarkTheme = false))
-        assertTrue(isDarkUi(ThemeMode.ADAPTIVE))
-        assertTrue(isDarkUi(ThemeMode.SOLID_COLOR, solidBackgroundColor = SolidColorPreset.AMOLED_BLACK.defaultBgColor))
-        assertFalse(isDarkUi(ThemeMode.SOLID_COLOR, solidBackgroundColor = SolidColorPreset.CLEAN_LIGHT.defaultBgColor))
     }
 
     @Test

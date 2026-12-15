@@ -19,6 +19,10 @@ import org.junit.Test
 
 class FoldersTest {
 
+    /** The folder holding [key], if any (the invariant: at most one). */
+    private fun folderOf(folders: List<Folder>, key: AppKey): Folder? = folders.firstOrNull { key in it.members }
+
+
     private val config = PropTestConfig(seed = 20261213L, iterations = 500)
 
     // Text with every codec separator and other awkward characters in it.
@@ -71,9 +75,9 @@ class FoldersTest {
                 folders = op.apply(folders)
                 assertInvariants(folders)
                 when (op) {
-                    is Add -> if (before.any { it.id == op.id }) assertEquals(op.id, Folders.folderOf(folders, op.key)?.id)
-                    is Create -> if (before.none { it.id == op.id }) assertEquals(op.id, Folders.folderOf(folders, op.key)?.id)
-                    is Remove -> assertNull(Folders.folderOf(folders, op.key))
+                    is Add -> if (before.any { it.id == op.id }) assertEquals(op.id, folderOf(folders, op.key)?.id)
+                    is Create -> if (before.none { it.id == op.id }) assertEquals(op.id, folderOf(folders, op.key)?.id)
+                    is Remove -> assertNull(folderOf(folders, op.key))
                     is Delete -> assertTrue(folders.none { it.id == op.id })
                     is Rename -> {}
                 }
@@ -81,7 +85,7 @@ class FoldersTest {
                 if (op is Add || op is Create || op is Remove) {
                     val touched = when (op) { is Add -> op.key; is Create -> op.key; is Remove -> op.key; else -> null }
                     for (key in keys - touched) {
-                        assertEquals(Folders.folderOf(before, key!!)?.id, Folders.folderOf(folders, key)?.id)
+                        assertEquals(folderOf(before, key!!)?.id, folderOf(folders, key)?.id)
                     }
                 }
             }

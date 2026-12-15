@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModelProvider
 import com.velocity.launcher.data.BackgroundType
 import com.velocity.launcher.data.ColorTone
-import com.velocity.launcher.data.ThemeMode
 import com.velocity.launcher.ui.compose.LauncherScreen
 import com.velocity.launcher.ui.compose.LauncherState
 import com.velocity.launcher.ui.compose.LauncherViewModel
@@ -41,7 +40,6 @@ import com.velocity.launcher.ui.widget.WidgetIdlePausers
 private data class LauncherThemeState(
     val backgroundType: BackgroundType,
     val colorTone: ColorTone,
-    val themeMode: ThemeMode,
     val adaptiveAccentColor: Int?,
     val solidBackgroundColor: Int,
     val solidAccentColor: Int,
@@ -108,7 +106,6 @@ class MainActivity : ComponentActivity() {
                     LauncherThemeState(
                         backgroundType = state.backgroundType,
                         colorTone = state.colorTone,
-                        themeMode = state.themeMode,
                         adaptiveAccentColor = state.adaptiveAccentColor?.toArgb(),
                         solidBackgroundColor = state.solidBackgroundColor.toArgb(),
                         solidAccentColor = state.solidAccentColor.toArgb(),
@@ -119,7 +116,6 @@ class MainActivity : ComponentActivity() {
             NirantaraTheme(
                 backgroundType = themeState.backgroundType,
                 colorTone = themeState.colorTone,
-                themeMode = themeState.themeMode,
                 adaptiveAccentColor = themeState.adaptiveAccentColor,
                 solidBackgroundColor = themeState.solidBackgroundColor,
                 solidAccentColor = themeState.solidAccentColor,

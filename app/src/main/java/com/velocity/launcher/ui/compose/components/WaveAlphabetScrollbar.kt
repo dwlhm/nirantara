@@ -443,47 +443,12 @@ object WavePhysicsEngine {
         return 1f + (WAVE_CREST_SCALE - 1f) * waveFactor.coerceIn(0f, 1f)
     }
 
-    fun calculateIndexFromTouchY(touchY: Float, totalHeight: Float, itemCount: Int): Int {
-        if (itemCount <= 0 || totalHeight <= 0f) return 0
-        val itemHeight = totalHeight / itemCount
-        val index = (touchY / itemHeight).toInt()
-        return index.coerceIn(0, itemCount - 1)
-    }
-
     fun calculateCentroidY(index: Int, itemHeight: Float): Float {
         return (index + 0.5f) * itemHeight
     }
 
     fun calculateBubbleY(touchY: Float, bubbleHeight: Float, totalHeight: Float): Float {
         return (touchY - bubbleHeight / 2f).coerceIn(0f, (totalHeight - bubbleHeight).coerceAtLeast(0f))
-    }
-
-    fun calculateTargetTouchY(
-        isDragging: Boolean,
-        touchY: Float,
-        currentScrollIndex: Int,
-        itemHeightPx: Float
-    ): Float {
-        return if (isDragging) {
-            touchY
-        } else if (currentScrollIndex >= 0) {
-            (currentScrollIndex + 0.5f) * itemHeightPx
-        } else {
-            touchY
-        }
-    }
-
-    fun calculateDisplayedActiveIndex(
-        isDragging: Boolean,
-        waveProgress: Float,
-        activeIndex: Int,
-        currentScrollIndex: Int
-    ): Int {
-        return if (isDragging) {
-            activeIndex
-        } else {
-            currentScrollIndex
-        }
     }
 
     fun resolveSectionIndex(indices: IntArray, scrollItemIndex: Int): Int {
@@ -505,21 +470,6 @@ object WavePhysicsEngine {
     ): String? {
         if (indices.isEmpty() || letters.isEmpty()) return fallback
         val matchIndex = resolveSectionIndex(indices, firstVisibleItemIndex)
-        return if (matchIndex in letters.indices) letters[matchIndex] else fallback
-    }
-
-    fun resolveFocalLetter(
-        indices: IntArray,
-        letters: Array<String>,
-        visibleItemOffsets: List<Pair<Int, Int>>,
-        focalOffsetPx: Int,
-        fallback: String? = null
-    ): String? {
-        if (indices.isEmpty() || letters.isEmpty() || visibleItemOffsets.isEmpty()) return fallback
-        val focalItem = visibleItemOffsets.firstOrNull { it.second >= focalOffsetPx - 8 }
-            ?: visibleItemOffsets.lastOrNull { it.second <= focalOffsetPx }
-            ?: visibleItemOffsets.first()
-        val matchIndex = resolveSectionIndex(indices, focalItem.first)
         return if (matchIndex in letters.indices) letters[matchIndex] else fallback
     }
 

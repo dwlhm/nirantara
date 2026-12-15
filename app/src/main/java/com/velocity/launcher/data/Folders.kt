@@ -44,8 +44,6 @@ object Folders {
     /** The entry a favourite folder has in the favourites set, beside package names. */
     fun favoriteKey(id: String): String = FAVORITE_PREFIX + id
 
-    fun folderOf(folders: List<Folder>, key: AppKey): Folder? = folders.firstOrNull { key in it.members }
-
     /** A new folder [id] holding [first], taken out of any folder it was in. */
     fun create(folders: List<Folder>, id: String, name: String, first: AppKey, fallbackName: String): List<Folder> {
         if (folders.any { it.id == id }) return folders

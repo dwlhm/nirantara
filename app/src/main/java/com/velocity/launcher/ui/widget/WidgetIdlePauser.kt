@@ -187,7 +187,6 @@ class WidgetIdlePauser(
     }
 
     fun setViewportWidgets(widgetIds: Set<Int>) {
-        val previousViewport = viewportWidgetIds
         viewportWidgetIds = widgetIds
         entries.values.forEach { entry ->
             val wasInViewport = entry.inViewport

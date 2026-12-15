@@ -109,7 +109,6 @@ import com.velocity.launcher.data.ColorTone
 import com.velocity.launcher.data.ScrollbarPosition
 import com.velocity.launcher.data.ScrollbarVerticalAlignment
 import com.velocity.launcher.data.SolidColorPreset
-import com.velocity.launcher.data.ThemeMode
 import com.velocity.launcher.data.TopSpacingMode
 import com.velocity.launcher.data.WallpaperColorExtractor
 import com.velocity.launcher.util.DefaultLauncherHelper
@@ -174,7 +173,6 @@ val CURATED_SOLID_BG_COLORS: List<Color> = listOf(
 fun NirantaraSettingsScreen(
     scrollbarPosition: ScrollbarPosition,
     scrollbarVerticalAlignment: ScrollbarVerticalAlignment,
-    themeMode: ThemeMode = ThemeMode.ADAPTIVE,
     backgroundType: BackgroundType = BackgroundType.WALLPAPER,
     colorTone: ColorTone = ColorTone.ADAPTIVE,
     topSpacingMode: TopSpacingMode,
@@ -193,7 +191,6 @@ fun NirantaraSettingsScreen(
     wallpaperFilterColor: Color = Color.Black,
     onScrollbarPositionChange: (ScrollbarPosition) -> Unit,
     onScrollbarVerticalAlignmentChange: (ScrollbarVerticalAlignment) -> Unit,
-    onThemeModeChange: (ThemeMode) -> Unit = {},
     onBackgroundTypeChange: (BackgroundType) -> Unit = {},
     onColorToneChange: (ColorTone) -> Unit = {},
     onTopSpacingModeChange: (TopSpacingMode) -> Unit,
@@ -283,30 +280,8 @@ fun NirantaraSettingsScreen(
                         wallpaperFilterOpacity = wallpaperFilterOpacity,
                         wallpaperFilterColor = wallpaperFilterColor,
                         topReachabilitySpacer = topReachabilitySpacer,
-                        onBackgroundTypeChange = { newBgType ->
-                            onBackgroundTypeChange(newBgType)
-                            onThemeModeChange(
-                                if (newBgType == BackgroundType.SOLID) ThemeMode.SOLID_COLOR
-                                else when (colorTone) {
-                                    ColorTone.ADAPTIVE -> ThemeMode.ADAPTIVE
-                                    ColorTone.DARK -> ThemeMode.DARK
-                                    ColorTone.LIGHT -> ThemeMode.LIGHT
-                                    ColorTone.SYSTEM -> ThemeMode.SYSTEM
-                                }
-                            )
-                        },
-                        onColorToneChange = { newTone ->
-                            onColorToneChange(newTone)
-                            onThemeModeChange(
-                                if (backgroundType == BackgroundType.SOLID) ThemeMode.SOLID_COLOR
-                                else when (newTone) {
-                                    ColorTone.ADAPTIVE -> ThemeMode.ADAPTIVE
-                                    ColorTone.DARK -> ThemeMode.DARK
-                                    ColorTone.LIGHT -> ThemeMode.LIGHT
-                                    ColorTone.SYSTEM -> ThemeMode.SYSTEM
-                                }
-                            )
-                        },
+                        onBackgroundTypeChange = onBackgroundTypeChange,
+                        onColorToneChange = onColorToneChange,
                         onPickWallpaperClick = onPickWallpaperClick,
                         onRemoveWallpaperClick = onRemoveWallpaperClick,
                         onAdaptiveAccentColorChange = onAdaptiveAccentColorChange,
@@ -1291,83 +1266,6 @@ private fun LookAndFeelSubPage(
 }
 
 @Composable
-private fun ThemeCardHeaderRow(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    swatchColor: Color? = null,
-    swatchGradient: List<Color>? = null,
-    isLightSwatch: Boolean = false
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .then(
-                        if (swatchGradient != null) {
-                            Modifier.background(Brush.linearGradient(swatchGradient))
-                        } else if (swatchColor != null) {
-                            Modifier.background(swatchColor)
-                        } else {
-                            Modifier.background(Color.Gray)
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (isLightSwatch) Color(0xFF333333) else Color.White,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column {
-                Text(
-                    text = title,
-                    fontSize = 15.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                    lineHeight = 16.sp
-                )
-            }
-        }
-
-        if (isSelected) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = stringResource(R.string.selected),
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-}
-
-@Composable
 private fun WallpaperPickerRow(
     customWallpaperBitmap: ImageBitmap?,
     onPickClick: () -> Unit,
@@ -1519,92 +1417,6 @@ private fun ColorSwatchButton(
                 contentDescription = stringResource(R.string.selected),
                 tint = if (isLight) Color.Black else Color.White,
                 modifier = Modifier.size(18.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun ThemeFlatSelectionRow(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    swatchColor: Color? = null,
-    swatchGradient: List<Color>? = null,
-    isLightSwatch: Boolean = false
-) {
-    val rowBg = if (isSelected) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-    } else {
-        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f)
-    }
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(rowBg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .then(
-                        if (swatchGradient != null) {
-                            Modifier.background(Brush.linearGradient(swatchGradient))
-                        } else if (swatchColor != null) {
-                            Modifier.background(swatchColor)
-                        } else {
-                            Modifier.background(Color.Gray)
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (isLightSwatch) Color(0xFF333333) else Color.White,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column {
-                Text(
-                    text = title,
-                    fontSize = 15.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                    lineHeight = 16.sp
-                )
-            }
-        }
-
-        if (isSelected) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = stringResource(R.string.selected),
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
             )
         }
     }
