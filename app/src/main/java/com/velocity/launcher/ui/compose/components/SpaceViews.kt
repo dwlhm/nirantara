@@ -23,6 +23,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WorkOff
+import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -153,13 +155,17 @@ fun SpaceSwitcherPopup(
     onSelectSpace: (String) -> Unit,
     onNewSpace: () -> Unit,
     onSpaceSettings: () -> Unit,
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
+    alignStart: Boolean = false,
+    hasWorkProfile: Boolean = false,
+    isWorkProfilePaused: Boolean = false,
+    onToggleWorkProfile: () -> Unit = {}
 ) {
     val density = LocalDensity.current
     // Sit 8dp above the 44dp SpacePill anchor.
     val offsetY = -with(density) { (44.dp + ArusTokens.space2).roundToPx() }
     Popup(
-        alignment = Alignment.BottomEnd,
+        alignment = if (alignStart) Alignment.BottomStart else Alignment.BottomEnd,
         offset = IntOffset(0, offsetY),
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true)
@@ -169,7 +175,10 @@ fun SpaceSwitcherPopup(
             activeSpaceId = activeSpaceId,
             onSelectSpace = onSelectSpace,
             onNewSpace = onNewSpace,
-            onSpaceSettings = onSpaceSettings
+            onSpaceSettings = onSpaceSettings,
+            hasWorkProfile = hasWorkProfile,
+            isWorkProfilePaused = isWorkProfilePaused,
+            onToggleWorkProfile = onToggleWorkProfile
         )
     }
 }
@@ -181,7 +190,10 @@ internal fun SpaceSwitcherPopupContent(
     onSelectSpace: (String) -> Unit,
     onNewSpace: () -> Unit,
     onSpaceSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hasWorkProfile: Boolean = false,
+    isWorkProfilePaused: Boolean = false,
+    onToggleWorkProfile: () -> Unit = {}
 ) {
     val colors = ArusTokens.colors
     Column(
@@ -242,6 +254,40 @@ internal fun SpaceSwitcherPopupContent(
                         )
                     }
                 }
+            }
+        }
+
+        if (hasWorkProfile) {
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = ArusTokens.space1),
+                color = colors.outline.copy(alpha = 0.25f)
+            )
+            val workLabel = stringResource(
+                if (isWorkProfilePaused) R.string.work_profile_resume else R.string.work_profile_pause
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(ArusTokens.space12)
+                    .clip(RoundedCornerShape(ArusTokens.radiusSm))
+                    .clickable(role = Role.Button, onClick = onToggleWorkProfile)
+                    .padding(horizontal = ArusTokens.space2),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ArusTokens.space3)
+            ) {
+                Icon(
+                    imageVector = if (isWorkProfilePaused) Icons.Outlined.WorkOutline else Icons.Outlined.WorkOff,
+                    contentDescription = null,
+                    tint = if (isWorkProfilePaused) colors.arus else colors.inkMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = workLabel,
+                    color = colors.ink,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 

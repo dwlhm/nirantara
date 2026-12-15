@@ -24,7 +24,9 @@ data class Space(
     /** Search finds every installed app, not only what this space shows. */
     val crossSpaceSearch: Boolean = false,
     /** Notification dots for apps this space does not show. */
-    val foreignBadges: Boolean = false
+    val foreignBadges: Boolean = false,
+    /** Pause Android Work Profile (OS Quiet Mode) automatically while this space is active. */
+    val pauseWorkProfile: Boolean = false
 )
 
 object Spaces {
@@ -123,7 +125,12 @@ object Spaces {
      * both separators.
      */
     fun encode(spaces: List<Space>): String = spaces.joinToString(",") { s ->
-        val flags = listOf(s.showAlphaList, s.crossSpaceSearch, s.foreignBadges).joinToString("") { if (it) "1" else "0" }
+        val bits = if (s.pauseWorkProfile) {
+            listOf(s.showAlphaList, s.crossSpaceSearch, s.foreignBadges, true)
+        } else {
+            listOf(s.showAlphaList, s.crossSpaceSearch, s.foreignBadges)
+        }
+        val flags = bits.joinToString("") { if (it) "1" else "0" }
         "${enc(s.id)};${enc(s.name)};${enc(s.iconKey)};$flags"
     }
 
@@ -134,9 +141,17 @@ object Spaces {
     fun decode(raw: String?): List<Space> {
         val decoded = raw.orEmpty().split(",").filter { it.isNotEmpty() }.mapNotNull { entry ->
             val fields = entry.split(";")
-            if (fields.size != 4 || fields[3].length != 3 || fields[3].any { it != '0' && it != '1' }) return@mapNotNull null
+            if (fields.size != 4 || fields[3].length !in 3..4 || fields[3].any { it != '0' && it != '1' }) return@mapNotNull null
             runCatching {
-                Space(dec(fields[0]), dec(fields[1]), dec(fields[2]), fields[3][0] == '1', fields[3][1] == '1', fields[3][2] == '1')
+                Space(
+                    dec(fields[0]),
+                    dec(fields[1]),
+                    dec(fields[2]),
+                    fields[3][0] == '1',
+                    fields[3][1] == '1',
+                    fields[3][2] == '1',
+                    fields[3].length >= 4 && fields[3][3] == '1'
+                )
             }.getOrNull()?.takeIf { it.id.isNotEmpty() }
         }.distinctBy { it.id }
         val biasa = decoded.firstOrNull { it.id == BIASA_ID } ?: biasa()

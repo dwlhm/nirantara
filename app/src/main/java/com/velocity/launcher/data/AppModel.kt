@@ -3,6 +3,13 @@ package com.velocity.launcher.data
 import android.os.UserHandle
 import androidx.compose.runtime.Immutable
 
+enum class UserProfileType {
+    PERSONAL,
+    WORK,
+    PRIVATE,
+    OTHER
+}
+
 @Immutable
 data class AppModel(
     val label: String,
@@ -10,6 +17,8 @@ data class AppModel(
     val className: String,
     val userHandle: UserHandle,
     val isWorkProfile: Boolean = false,
+    val profileType: UserProfileType = if (isWorkProfile) UserProfileType.WORK else UserProfileType.PERSONAL,
+    val isUninstallable: Boolean = true,
     val isFavorite: Boolean = false,
     val isHidden: Boolean = false,
     val popupWidgetIds: List<Int> = emptyList(),

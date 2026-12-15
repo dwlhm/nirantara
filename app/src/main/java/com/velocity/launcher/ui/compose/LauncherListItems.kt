@@ -78,6 +78,20 @@ sealed interface LauncherListItem {
         override val contentType: String = "show_all_apps"
     }
 
+    /** Android 15 Private Space header row (lock/unlock toggle); absent when no Private Space exists. */
+    @Immutable
+    data class PrivateSpaceHeaderItem(val locked: Boolean) : LauncherListItem {
+        override val key: String = "private_space_header"
+        override val contentType: String = "private_space_header"
+    }
+
+    /** An app inside Android 15 Private Space, shown only while unlocked. */
+    @Immutable
+    data class PrivateSpaceAppItem(val app: AppModel) : LauncherListItem {
+        override val key: String = "private_app_${app.id}"
+        override val contentType: String = "app_item"
+    }
+
     /** The list's last section, "Nirantara": the launcher's own entries, labelled like Favorit. */
     @Immutable
     data object NirantaraLabelItem : LauncherListItem {
@@ -115,7 +129,11 @@ fun buildLauncherListItems(
     /** False in landscape, where the header has its own pane beside the list. */
     includeHeader: Boolean = true,
     /** Non-null in a favourites-only space until the user taps "Lihat semua app". */
-    showAllAppsItem: LauncherListItem.ShowAllAppsItem? = null
+    showAllAppsItem: LauncherListItem.ShowAllAppsItem? = null,
+    /** True on Android 15+ devices with a Private Space profile configured. */
+    hasPrivateSpace: Boolean = false,
+    privateSpaceLocked: Boolean = true,
+    privateSpaceApps: List<AppModel> = emptyList()
 ): List<LauncherListItem> {
     val items = mutableListOf<LauncherListItem>()
 
@@ -147,6 +165,13 @@ fun buildLauncherListItems(
             if (hasWidgetItem(app, activeEditingContainerKey)) {
                 items.add(LauncherListItem.AppWidgetItem(app, WIDGET_KEY_PREFIX_SECTION))
             }
+        }
+    }
+
+    if (hasPrivateSpace) {
+        items.add(LauncherListItem.PrivateSpaceHeaderItem(locked = privateSpaceLocked))
+        if (!privateSpaceLocked) {
+            privateSpaceApps.forEach { items.add(LauncherListItem.PrivateSpaceAppItem(it)) }
         }
     }
 

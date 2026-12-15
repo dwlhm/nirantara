@@ -2,6 +2,8 @@ package com.velocity.launcher.ui.compose.components
 
 import com.velocity.launcher.R
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
@@ -57,6 +59,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -80,7 +84,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-private val FAVORITE_STAR_TINT = Color(0xFFFFD700).copy(alpha = 0.7f)
 private val SWIPE_HIGHLIGHT_CORNER_RADIUS_DP = 12.dp
 
 /** docs/design AppRow: app icons in the list are 40dp. */
@@ -141,13 +144,16 @@ fun AppListItem(
     appWidgetManager: AppWidgetManager? = null,
     hasNotification: Boolean = false,
     /** Held in its pressed state, e.g. while its shortcut popup is open (docs/design ShortcutPopup). */
-    pressed: Boolean = false
+    pressed: Boolean = false,
+    /** Desaturates the icon when this app's Work Profile is paused in OS Quiet Mode. */
+    isPausedProfile: Boolean = false
 ) {
     // A plain float state rather than an Animatable: the gesture body runs inside
     // AwaitPointerEventScope, which is @RestrictsSuspension and only permits awaiting pointer events,
     // so an Animatable.snapTo had to be escaped with a coroutine per pointer move (up to 120/s while
     // swiping). Writing a float state is not a suspension point, so the moves are direct writes.
     var offsetX by remember { mutableFloatStateOf(0f) }
+    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { 72.dp.toPx() }
     // drawBehind re-runs on every pointer move, so the corner radius and its density conversion are
@@ -226,6 +232,7 @@ fun AppListItem(
                             var totalDeltaX = 0f
                             var totalDeltaY = 0f
                             var longPressFired = false
+                            var thresholdCrossed = false
 
                             val longPressJob = gestureScope.launch {
                                 delay(viewConfiguration.longPressTimeoutMillis)
@@ -282,6 +289,11 @@ fun AppListItem(
                                             -swipeThresholdPx * 1.5f,
                                             swipeThresholdPx * 1.5f
                                         )
+                                        val nowCrossed = abs(newOffset) > swipeThresholdPx
+                                        if (nowCrossed && !thresholdCrossed) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        thresholdCrossed = nowCrossed
                                         offsetX = newOffset
                                     }
                                 }
@@ -351,10 +363,15 @@ fun AppListItem(
                     contentAlignment = Alignment.Center
                 ) {
                     if (iconBitmap != null) {
+                        val pausedFilter = remember(isPausedProfile) {
+                            if (isPausedProfile) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null
+                        }
                         Image(
                             bitmap = iconBitmap,
                             // The row reads the label below; naming the icon too would read it twice.
                             contentDescription = null,
+                            colorFilter = pausedFilter,
+                            alpha = if (isPausedProfile) 0.55f else 1f,
                             modifier = Modifier.size(APP_ICON_DP)
                         )
                     } else {
@@ -404,7 +421,7 @@ fun AppListItem(
                     Icon(
                         imageVector = Icons.Default.Star,
                         contentDescription = stringResource(R.string.row_favorite),
-                        tint = FAVORITE_STAR_TINT,
+                        tint = ArusTokens.colors.kunyit.copy(alpha = 0.85f),
                         modifier = Modifier.size(14.dp)
                     )
                 }
