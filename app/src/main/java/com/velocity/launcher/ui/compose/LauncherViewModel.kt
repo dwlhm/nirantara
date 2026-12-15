@@ -53,6 +53,8 @@ import com.velocity.launcher.ui.gestures.HomeGestures
 import com.velocity.launcher.ui.widget.LegacyWidgetPlacement
 import com.velocity.launcher.ui.widget.WidgetCellMigration
 import com.velocity.launcher.ui.widget.WidgetGrid2D
+import com.velocity.launcher.ui.widget.placeNewWidgetCell as storeNewWidgetCell
+import com.velocity.launcher.data.HomeChanges
 import com.velocity.launcher.data.WidgetAddLedger
 import com.velocity.launcher.data.WidgetAddStore
 import com.velocity.launcher.data.WidgetHostIds
@@ -69,6 +71,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -162,6 +165,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         initPackageChangeMonitoring()
         initSystemWallpaperColors()
         loadApps()
+        // A shortcut or widget pinned from another app (PinItemActivity): the first value is what
+        // the load above already read.
+        viewModelScope.launch {
+            HomeChanges.revision.drop(1).collect {
+                syncTopWidgets()
+                reloadAppsAfterMutation()
+            }
+        }
     }
 
     private var wallpaperColorsListener: Any? = null
@@ -853,15 +864,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
      * (in cells) or the provider's default.
      */
     private fun placeNewWidgetCell(add: PendingWidgetAdd, containerIds: List<Int>) {
-        val grid = WidgetGrid2D()
-        val layout = containerIds.filter { it != add.appWidgetId }
-            .mapNotNull { id -> preferencesManager.getWidgetCell(id)?.let { id to it } }.toMap()
         val (sx, sy) = if (add.spanX != null && add.spanY != null) add.spanX to add.spanY else {
             val cellDp = widgetCellDpForScreen(getApplication<Application>().resources.configuration.screenWidthDp)
             AppWidgetManager.getInstance(getApplication()).getAppWidgetInfo(add.appWidgetId)
                 ?.let { defaultWidgetCells(it, cellDp) } ?: (WidgetGrid2D.DEFAULT_COLUMNS to 1)
         }
-        grid.placeNew(layout, sx, sy)?.let { preferencesManager.setWidgetCells(mapOf(add.appWidgetId to it)) }
+        storeNewWidgetCell(preferencesManager, add.appWidgetId, containerIds, sx, sy)
         _state.update { it.copy(widgetsRevision = it.widgetsRevision + 1) }
     }
 

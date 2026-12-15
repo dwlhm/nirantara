@@ -1,0 +1,103 @@
+package com.velocity.launcher
+
+import com.velocity.launcher.data.PendingWidgetAdd
+import com.velocity.launcher.data.PinWidgetFlow
+import com.velocity.launcher.data.PinWidgetFlow.Step
+import com.velocity.launcher.data.WidgetAddLedger
+import com.velocity.launcher.data.WidgetAddStore
+import com.velocity.launcher.data.WidgetHostIds
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** A widget pinned from another app: every allocated id ends up shown or freed (spec/widget_lifecycle). */
+class PinWidgetFlowTest {
+
+    private class FakeHost(initial: Set<Int> = emptySet()) : WidgetHostIds {
+        val ids = initial.toMutableSet()
+        private var next = (initial.maxOrNull() ?: 0) + 1
+        override fun allocate(): Int = next++.also { ids += it }
+        override fun delete(id: Int) { ids -= id }
+        override fun ids(): Set<Int> = ids.toSet()
+    }
+
+    private class FakeStore(val shown: MutableSet<Int> = mutableSetOf()) : WidgetAddStore {
+        override var pending: PendingWidgetAdd? = null
+        override fun storedWidgetIds(): Set<Int> = shown.toSet()
+        override fun place(add: PendingWidgetAdd) { shown += add.appWidgetId }
+    }
+
+    private val host = FakeHost()
+    private val store = FakeStore()
+    private fun flow() = PinWidgetFlow(WidgetAddLedger(host, store), store)
+
+    @Test
+    fun boundWithoutDialogIsAcceptedWithItsIdAndPlaced() {
+        var acceptedId: Int? = null
+        val step = flow().start(bind = { true }, accept = { acceptedId = it; true })
+
+        assertEquals(Step.Finished(added = true), step)
+        assertEquals(setOf(acceptedId), store.shown)
+        assertEquals(store.shown, host.ids)
+        assertNull(store.pending)
+    }
+
+    @Test
+    fun refusedAcceptFreesTheId() {
+        assertEquals(Step.Finished(added = false), flow().start(bind = { true }, accept = { false }))
+        assertEquals(emptySet<Int>(), host.ids)
+        assertEquals(emptySet<Int>(), store.shown)
+        assertNull(store.pending)
+    }
+
+    @Test
+    fun bindDialogOkAfterProcessDeathPlacesTheWidget() {
+        val step = flow().start(bind = { false }, accept = { error("not before the bind") })
+        val id = (step as Step.NeedsBind).appWidgetId
+
+        // The process dies under the bind dialog; a new flow is built from what was persisted.
+        assertEquals(Step.Finished(added = true), flow().onBindResult(ok = true) { assertEquals(id, it); true })
+        assertEquals(setOf(id), store.shown)
+        assertEquals(store.shown, host.ids)
+    }
+
+    @Test
+    fun bindDialogRefusedFreesTheIdAndAllowsAnotherTry() {
+        flow().start(bind = { false }, accept = { true })
+
+        assertEquals(Step.BindRefused, flow().onBindResult(ok = false) { true })
+        assertEquals(emptySet<Int>(), host.ids)
+        assertNull(store.pending)
+        assertEquals(Step.Finished(added = true), flow().start(bind = { true }, accept = { true }))
+    }
+
+    @Test
+    fun homeAddStillWaitingRefusesThePinWithoutAllocating() {
+        val homeAdd = WidgetAddLedger(host, store).begin(targetAppKey = null, spanX = 2, spanY = 2)
+
+        assertEquals(Step.Busy, flow().start(bind = { true }, accept = { error("must not accept") }))
+        assertEquals(homeAdd, store.pending)
+        assertEquals(setOf(homeAdd.appWidgetId), host.ids)
+    }
+
+    @Test
+    fun bindResultAfterTheAddWasAbandonedDoesNothing() {
+        flow().start(bind = { false }, accept = { true })
+        // A cold start of the home screen abandons the pending add.
+        WidgetAddLedger(host, store).sweep(freshStart = true)
+
+        assertEquals(Step.Finished(added = false), flow().onBindResult(ok = true) { error("nothing to accept") })
+        assertEquals(emptySet<Int>(), host.ids)
+    }
+
+    @Test
+    fun abandonFreesOnlyItsOwnPendingId() {
+        val id = (flow().start(bind = { false }, accept = { true }) as Step.NeedsBind).appWidgetId
+
+        flow().abandon(id + 1)
+        assertEquals(setOf(id), host.ids)
+        flow().abandon(id)
+        assertEquals(emptySet<Int>(), host.ids)
+        assertNull(store.pending)
+    }
+}

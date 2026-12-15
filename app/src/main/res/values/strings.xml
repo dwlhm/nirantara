@@ -229,4 +229,15 @@
     <string name="framer_hint">Geser dan cubit untuk mengatur bagian yang tampil</string>
     <string name="framer_cancel">Batal</string>
     <string name="framer_set">Pasang</string>
+    <string name="pin_shortcut_label">Shortcut baru</string>
+    <string name="pin_widget_label">Widget baru</string>
+    <string name="pin_from">Dari %1$s</string>
+    <string name="pin_shortcut_hint">Tampil di Favorit di layar utama</string>
+    <string name="pin_widget_hint">Tampil di bawah jam di layar utama</string>
+    <string name="pin_cancel">Batal</string>
+    <string name="pin_shortcut_added">Ditambahkan ke favorit</string>
+    <string name="pin_widget_added">Widget ditambahkan</string>
+    <string name="pin_failed">Tidak bisa ditambahkan. Coba lagi dari aplikasinya.</string>
+    <string name="pin_widget_busy">Widget lain masih sedang ditambahkan. Selesaikan dulu, lalu coba lagi.</string>
+    <string name="pin_bind_refused">Izin widget tidak diberikan, jadi widget belum ditambahkan.</string>
 </resources>

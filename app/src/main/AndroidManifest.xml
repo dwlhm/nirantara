@@ -32,6 +32,19 @@
             </intent-filter>
         </activity>
 
+        <!-- "Add to home screen" from other apps (LauncherApps.PinItemRequest). -->
+        <activity
+            android:name=".ui.PinItemActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:autoRemoveFromRecents="true"
+            android:theme="@style/Theme.NirantaraLauncher.PinItem">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+                <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".data.LauncherNotificationListenerService"
             android:label="@string/app_name"

@@ -39,6 +39,13 @@ object PinnedShortcuts {
         if (ref in refs) refs - ref else refs + ref
 
     /**
+     * Pins [ref] at the end, keeping the list as it is when [ref] is already there. For pins that
+     * another app asked for, where a second request for the same shortcut must not unpin it.
+     */
+    fun add(refs: List<ShortcutRef>, ref: ShortcutRef): List<ShortcutRef> =
+        if (ref in refs) refs else refs + ref
+
+    /**
      * One call per (package, profile) whose pinned ids differ between [before] and [after], with
      * the full set of ids that should stay pinned (pinShortcuts replaces the set; an empty list
      * unpins everything of that package).

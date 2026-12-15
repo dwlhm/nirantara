@@ -33,6 +33,18 @@ class PinnedShortcutsTest {
         }
     }
 
+    /** A second "Add to home screen" for a pinned shortcut must keep it pinned (toggle would unpin it). */
+    @Test
+    fun addKeepsAPinnedShortcutAndNeverDuplicates() = runBlocking<Unit> {
+        checkAll(config, arbRefs, arbRef) { refs, ref ->
+            val once = PinnedShortcuts.add(refs, ref)
+            assertTrue(ref in once)
+            assertEquals(once.distinct(), once)
+            assertEquals(once, PinnedShortcuts.add(once, ref))
+            assertEquals(if (ref in refs) refs else refs + ref, once)
+        }
+    }
+
     @Test
     fun toggleTwiceIsIdentityAndNeverDuplicates() = runBlocking<Unit> {
         checkAll(config, arbRefs, arbRef) { refs, ref ->

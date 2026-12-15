@@ -71,6 +71,7 @@ object ArusTokens {
     val radiusLg = 28.dp
 
     const val OPACITY_DIMMED = 0.55f
+    const val OPACITY_DISABLED = 0.38f
 
     /** Picks the theme from the Material background the launcher is drawing on. */
     val colors: ArusColors
