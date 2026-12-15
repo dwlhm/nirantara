@@ -68,6 +68,36 @@ class AppIconLoader private constructor(context: Context) {
         _style.value = style
     }
 
+    private val _overrides = MutableStateFlow<Map<String, IconOverride>>(emptyMap())
+
+    /** Icons the user picked for single apps, by [AppModel.appKey] (sheet › Ganti ikon). */
+    val overrides: StateFlow<Map<String, IconOverride>> = _overrides.asStateFlow()
+
+    fun setOverrides(overrides: Map<String, IconOverride>) {
+        _overrides.value = overrides
+    }
+
+    private val packSource = IconPackSource(context)
+
+    /** The last pack loaded: icon packs are read once, not once per icon. */
+    @Volatile
+    private var loadedPack: Pair<String, LoadedIconPack?>? = null
+
+    /** [packageName]'s icon pack, loaded once. IO dispatcher only. */
+    fun iconPack(packageName: String): LoadedIconPack? {
+        loadedPack?.takeIf { it.first == packageName }?.let { return it.second }
+        return packSource.load(packageName).also { loadedPack = packageName to it }
+    }
+
+    /** Installed ADW icon packs. IO dispatcher only. */
+    fun installedIconPacks(): List<InstalledIconPack> = packSource.installed()
+
+    /** One icon of [pack] as the picker shows it. */
+    suspend fun loadPackIcon(pack: String, drawable: String, sizePx: Int): ImageBitmap? =
+        loadDrawable("packicon#$pack#$drawable#$sizePx", sizePx, sizePx, IconScope.SHORTCUT) {
+            iconPack(pack)?.drawable(drawable)
+        }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
@@ -75,13 +105,14 @@ class AppIconLoader private constructor(context: Context) {
      * is safe to call during composition as the initial value of an async load.
      */
     fun peekAppIcon(app: AppModel, sizePx: Int = APP_ICON_SIZE_PX): ImageBitmap? =
-        peek(appIconKey(app, sizePx, _style.value), IconScope.APP)
+        peek(appIconKey(app, sizePx, _style.value, _overrides.value[app.appKey]), IconScope.APP)
 
     /** See [peekAppIcon]. */
     suspend fun loadAppIcon(app: AppModel, sizePx: Int = APP_ICON_SIZE_PX): ImageBitmap? {
         val style = _style.value
-        return loadDrawable(appIconKey(app, sizePx, style), sizePx, sizePx, IconScope.APP) {
-            if (style.isSystemDefault) getAppIconDrawable(app) else styledAppIcon(app, sizePx, style)
+        val override = _overrides.value[app.appKey]
+        return loadDrawable(appIconKey(app, sizePx, style, override), sizePx, sizePx, IconScope.APP) {
+            if (style.isSystemDefault && override == null) getAppIconDrawable(app) else styledAppIcon(app, sizePx, style, override)
         }
     }
 
@@ -102,8 +133,29 @@ class AppIconLoader private constructor(context: Context) {
      * [app]'s icon cut to [style]: drawn from the unbadged icon, whose adaptive layers the shape
      * needs, and badged afterwards, so a work app still carries the system's work badge.
      */
-    private fun styledAppIcon(app: AppModel, sizePx: Int, style: IconStyle): Drawable? {
+    private fun styledAppIcon(app: AppModel, sizePx: Int, style: IconStyle, override: IconOverride?): Drawable? {
+        // An icon picked for this app, then the selected pack's icon for it. A pack's own icon is
+        // drawn as its designer drew it; only an adaptive one takes the shape and theming.
+        val chosen = override?.let { iconPack(it.pack)?.drawable(it.drawable) }
+        val pack = style.iconPack?.let(::iconPack)
+        val packIcon = chosen ?: pack?.filter?.iconFor(app.packageName, app.className)?.let(pack::drawable)
+        if (packIcon != null) {
+            val bitmap = if (packIcon is android.graphics.drawable.AdaptiveIconDrawable) IconRenderer.render(packIcon, sizePx, style)
+            else packIcon.toBitmap(sizePx, sizePx)
+            return badged(bitmap, app.userHandle)
+        }
         val icon = getAppIconDrawable(app, badged = false) ?: return null
+        if (pack != null && pack.filter.dressesOthers) {
+            val dressed = IconRenderer.dress(
+                icon,
+                IconPacks.backFor(pack.filter, app.packageName)?.let(pack::drawable),
+                pack.filter.mask?.let(pack::drawable),
+                pack.filter.upon?.let(pack::drawable),
+                pack.filter.scale,
+                sizePx
+            )
+            return badged(dressed, app.userHandle)
+        }
         return badged(IconRenderer.render(icon, sizePx, style), app.userHandle)
     }
 
@@ -325,8 +377,8 @@ class AppIconLoader private constructor(context: Context) {
             }
         }
 
-        private fun appIconKey(app: AppModel, sizePx: Int, style: IconStyle): String =
-            "${app.packageName}#${app.userHandle.hashCode()}#$sizePx#${style.token}"
+        private fun appIconKey(app: AppModel, sizePx: Int, style: IconStyle, override: IconOverride?): String =
+            "${app.packageName}#${app.className}#${app.userHandle.hashCode()}#$sizePx#${style.token}#${override?.token ?: ""}"
 
         private fun shortcutIconKey(shortcut: ShortcutInfo, sizePx: Int, style: IconStyle): String {
             val userHash = shortcut.userHandle?.hashCode() ?: 0

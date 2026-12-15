@@ -38,9 +38,10 @@ fun rememberAppIconBitmap(
     sizePx: Int = AppIconLoader.APP_ICON_SIZE_PX
 ): ImageBitmap? {
     val loader = rememberAppIconLoader()
-    // A new icon style (shape, theming) loads every icon again.
+    // A new icon style (shape, theming, pack) or a picked icon loads the icon again.
     val style by loader.style.collectAsState()
-    return produceState(initialValue = cachedIcon, app, sizePx, loader, style) {
+    val override = loader.overrides.collectAsState().value[app.appKey]
+    return produceState(initialValue = cachedIcon, app, sizePx, loader, style, override) {
         // Assign first: when the row is recycled the previous app's raster must not survive a frame.
         value = cachedIcon
         if (cachedIcon == null) {

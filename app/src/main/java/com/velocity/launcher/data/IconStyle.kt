@@ -30,13 +30,16 @@ data class IconStyle(
     val shape: IconShape = IconShape.SYSTEM,
     val themed: Boolean = false,
     val themedBackground: Int = 0,
-    val themedForeground: Int = 0
+    val themedForeground: Int = 0,
+    /** Package of the ADW icon pack icons come from, or null for the apps' own icons. */
+    val iconPack: String? = null
 ) {
     /** Part of every icon cache key, so a change of style never serves an icon in the old one. */
-    val token: String get() = if (themed) "${shape.name}:t:$themedBackground:$themedForeground" else shape.name
+    val token: String get() =
+        (if (themed) "${shape.name}:t:$themedBackground:$themedForeground" else shape.name) + (iconPack?.let { ":p:$it" } ?: "")
 
     /** Whether icons are drawn exactly as the system draws them. */
-    val isSystemDefault: Boolean get() = shape == IconShape.SYSTEM && !themed
+    val isSystemDefault: Boolean get() = shape == IconShape.SYSTEM && !themed && iconPack == null
 }
 
 object IconShapes {
@@ -90,6 +93,28 @@ object IconShapes {
 
 /** Draws launcher icons in an [IconStyle]. */
 object IconRenderer {
+
+    /**
+     * An app an icon pack has no icon for, in the pack's dress (ADW iconback, iconmask, iconupon,
+     * scale): [icon] at [scale] on [back], with [mask] cut out of it and [upon] drawn over.
+     */
+    fun dress(icon: Drawable, back: Drawable?, mask: Drawable?, upon: Drawable?, scale: Float, sizePx: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        back?.let { it.setBounds(0, 0, sizePx, sizePx); it.draw(canvas) }
+        // The icon and its mask go on a layer of their own, so the mask cuts only the icon.
+        val layer = canvas.saveLayer(null, null)
+        val inset = ((1 - scale) / 2 * sizePx).toInt()
+        icon.setBounds(inset, inset, sizePx - inset, sizePx - inset)
+        icon.draw(canvas)
+        mask?.let {
+            val maskBitmap = it.toBitmap(sizePx, sizePx)
+            canvas.drawBitmap(maskBitmap, 0f, 0f, Paint().apply { xfermode = android.graphics.PorterDuffXfermode(PorterDuff.Mode.DST_OUT) })
+        }
+        canvas.restoreToCount(layer)
+        upon?.let { it.setBounds(0, 0, sizePx, sizePx); it.draw(canvas) }
+        return bitmap
+    }
 
     /** How much of a plain (not adaptive) icon's square it fills when set on a background. */
     private const val LEGACY_SCALE = 0.7f

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -112,6 +113,7 @@ fun AppOptionsBottomSheet(
     onAppInfoClick: () -> Unit,
     onUninstallClick: () -> Unit,
     onHideAppClick: () -> Unit,
+    onChangeIconClick: () -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -229,6 +231,7 @@ fun AppOptionsBottomSheet(
                     active = isBadgeMuted,
                     onClick = onToggleBadge
                 )
+                LabeledAction(icon = Icons.Outlined.Palette, caption = stringResource(R.string.caption_icon), label = stringResource(R.string.icon_pick_action), onClick = onChangeIconClick)
                 LabeledAction(icon = Icons.Outlined.VisibilityOff, caption = stringResource(R.string.caption_hide), label = stringResource(R.string.app_hide), onClick = onHideAppClick)
                 LabeledAction(icon = Icons.Outlined.Info, caption = stringResource(R.string.caption_info), label = stringResource(R.string.app_info), onClick = onAppInfoClick)
                 LabeledAction(icon = Icons.Outlined.Delete, caption = stringResource(R.string.app_uninstall), label = stringResource(R.string.app_uninstall), tint = colors.danger, onClick = onUninstallClick)

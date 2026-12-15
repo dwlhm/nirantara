@@ -57,7 +57,10 @@ internal fun IconStyleSection(
     hideAppIcons: Boolean,
     onShapeChange: (IconShape) -> Unit,
     onThemedIconsChange: (Boolean) -> Unit,
-    onHideAppIconsChange: (Boolean) -> Unit
+    onHideAppIconsChange: (Boolean) -> Unit,
+    iconPacks: List<com.velocity.launcher.data.InstalledIconPack> = emptyList(),
+    iconPack: String? = null,
+    onIconPackChange: (String?) -> Unit = {}
 ) {
     val colors = ArusTokens.colors
     Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -110,6 +113,8 @@ internal fun IconStyleSection(
                 }
             }
         }
+
+        IconPackRow(iconPacks, iconPack, onIconPackChange)
 
         // The monochrome layer arrived with Android 13; before it there is nothing to theme.
         val themingAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU

@@ -213,6 +213,8 @@ class PreferencesManager(context: Context) {
         private const val KEY_ICON_SHAPE = "icon_shape"
         private const val KEY_THEMED_ICONS = "themed_icons"
         private const val KEY_HIDE_APP_ICONS = "hide_app_icons"
+        private const val KEY_ICON_PACK = "icon_pack"
+        private const val KEY_ICON_OVERRIDES = "icon_overrides"
         private const val KEY_ACTIVE_SPACE = "active_space"
         /** Favourites and hidden items of a space other than Biasa, which keeps the keys from before spaces. */
         private const val KEY_SPACE_FAVORITES_PREFIX = "space_favorites_"
@@ -437,6 +439,23 @@ class PreferencesManager(context: Context) {
         get() = prefs.getBoolean(KEY_THEMED_ICONS, false)
         set(value) {
             prefs.edit().putBoolean(KEY_THEMED_ICONS, value).apply()
+        }
+
+    /** Package of the ADW icon pack app icons come from; null for the apps' own icons. */
+    var iconPack: String?
+        get() = prefs.getString(KEY_ICON_PACK, null)
+        set(value) {
+            if (value == null) prefs.edit().remove(KEY_ICON_PACK).apply() else prefs.edit().putString(KEY_ICON_PACK, value).apply()
+        }
+
+    /** Icons picked by hand, by app key token. Stored as `<app key>=<pack>|<drawable>`. */
+    var iconOverrides: Map<String, IconOverride>
+        get() = stringSet(KEY_ICON_OVERRIDES).mapNotNull { entry ->
+            val key = entry.substringBeforeLast("=", "")
+            IconOverride.parse(entry.substringAfterLast("=")).takeIf { key.isNotEmpty() }?.let { key to it }
+        }.toMap()
+        set(value) {
+            prefs.edit().putStringSet(KEY_ICON_OVERRIDES, value.map { (key, icon) -> "$key=${icon.token}" }.toSet()).apply()
         }
 
     /** The home list shows labels only; search and sheets keep their icons. */

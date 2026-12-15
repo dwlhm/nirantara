@@ -123,6 +123,7 @@ import com.velocity.launcher.ui.compose.components.SettingsPage
 import com.velocity.launcher.ui.compose.components.NirantaraHeader
 import com.velocity.launcher.ui.compose.components.NirantaraSearchSheet
 import com.velocity.launcher.ui.compose.components.ShortcutSheet
+import com.velocity.launcher.ui.compose.components.IconPickerSheet
 import androidx.compose.ui.graphics.toArgb
 import com.velocity.launcher.data.IconStyle
 import com.velocity.launcher.data.AppIconLoader
@@ -184,11 +185,12 @@ fun LauncherScreen(
     val context = LocalContext.current
     // Every app and shortcut icon is drawn in the chosen shape, themed in the current accent.
     val iconColors = ArusTokens.colors
-    LaunchedEffect(state.iconShape, state.themedIcons, iconColors.arusTint, iconColors.arus) {
+    LaunchedEffect(state.iconShape, state.themedIcons, iconColors.arusTint, iconColors.arus, state.iconPack) {
         AppIconLoader.get(context).setStyle(
-            IconStyle(state.iconShape, state.themedIcons, iconColors.arusTint.toArgb(), iconColors.arus.toArgb())
+            IconStyle(state.iconShape, state.themedIcons, iconColors.arusTint.toArgb(), iconColors.arus.toArgb(), state.iconPack)
         )
     }
+    LaunchedEffect(state.iconOverrides) { AppIconLoader.get(context).setOverrides(state.iconOverrides) }
 
     val versionName = remember(context) { context.appVersionName() }
 
@@ -1046,6 +1048,17 @@ fun LauncherScreen(
             )
         }
 
+        state.iconPickerApp?.let { app ->
+            IconPickerSheet(
+                app = app,
+                packs = state.installedIconPacks,
+                selectedPack = state.iconPack,
+                current = state.iconOverrides[app.appKey],
+                onPick = { icon -> viewModel.setIconOverride(app, icon) },
+                onDismissRequest = viewModel::closeIconPicker
+            )
+        }
+
         // 5. App Options BottomSheet (Swipe Left / Long Press)
         state.activeBottomSheetApp?.let { app ->
             AppOptionsBottomSheet(
@@ -1082,6 +1095,7 @@ fun LauncherScreen(
                 onAppInfoClick = { viewModel.openAppInfo(app) },
                 onUninstallClick = { viewModel.uninstallApp(app) },
                 onHideAppClick = { viewModel.toggleHideApp(app) },
+                onChangeIconClick = { viewModel.openIconPicker(app) },
                 onDismissRequest = viewModel::closeBottomSheet
             )
         }
@@ -1192,6 +1206,9 @@ fun LauncherScreen(
                 onIconShapeChange = viewModel::setIconShape,
                 onThemedIconsChange = viewModel::setThemedIcons,
                 onHideAppIconsChange = viewModel::setHideAppIcons,
+                iconPacks = state.installedIconPacks,
+                iconPack = state.iconPack,
+                onIconPackChange = viewModel::setIconPack,
                 hiddenFolders = state.hiddenFolders,
                 hiddenShortcuts = state.hiddenShortcuts,
                 activeSpaceName = activeSpaceName,

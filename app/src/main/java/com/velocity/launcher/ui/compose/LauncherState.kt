@@ -178,6 +178,13 @@ data class LauncherState(
     val themedIcons: Boolean = false,
     /** The home list shows labels without icons (Pengaturan › Tampilan). */
     val hideAppIcons: Boolean = false,
+    /** Package of the selected icon pack, or null for the apps' own icons. */
+    val iconPack: String? = null,
+    val installedIconPacks: List<com.velocity.launcher.data.InstalledIconPack> = emptyList(),
+    /** Icons picked by hand, by app key token. */
+    val iconOverrides: Map<String, com.velocity.launcher.data.IconOverride> = emptyMap(),
+    /** The app whose icon is being picked (sheet › Ganti ikon), or null. */
+    val iconPickerApp: AppModel? = null,
     val allowWidgetResizeBelowMin: Boolean = false,
     val isLoading: Boolean = true,
 

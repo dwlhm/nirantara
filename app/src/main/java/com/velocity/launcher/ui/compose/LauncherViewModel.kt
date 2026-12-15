@@ -350,6 +350,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val iconShape = preferencesManager.iconShape
         val themedIcons = preferencesManager.themedIcons
         val hideAppIcons = preferencesManager.hideAppIcons
+        val installedIconPacks = AppIconLoader.get(getApplication()).installedIconPacks()
+        // A pack that was uninstalled reads as none.
+        val iconPack = preferencesManager.iconPack?.takeIf { pack -> installedIconPacks.any { it.packageName == pack } }
+        val iconOverrides = preferencesManager.iconOverrides
         val allowResizeBelowMin = preferencesManager.allowWidgetResizeBelowMin
         val topWidgetIds = preferencesManager.getTopWidgetIds(preferencesManager.activeSpaceId)
         val history = preferencesManager.getSearchHistory()
@@ -535,6 +539,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 iconShape = iconShape,
                 themedIcons = themedIcons,
                 hideAppIcons = hideAppIcons,
+                iconPack = iconPack,
+                installedIconPacks = installedIconPacks,
+                iconOverrides = iconOverrides,
                 allowWidgetResizeBelowMin = allowResizeBelowMin,
                 recentSearches = history,
                 suggestions = suggestions,
@@ -1541,6 +1548,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setThemedIcons(enabled: Boolean) {
         preferencesManager.themedIcons = enabled
         _state.update { it.copy(themedIcons = enabled) }
+    }
+
+    fun setIconPack(pack: String?) {
+        preferencesManager.iconPack = pack
+        _state.update { it.copy(iconPack = pack) }
+    }
+
+    fun openIconPicker(app: AppModel) = _state.update { it.copy(iconPickerApp = app, activeBottomSheetApp = null) }
+
+    fun closeIconPicker() = _state.update { it.copy(iconPickerApp = null) }
+
+    /** Gives [app] the icon [icon] (null: back to its own or the pack's). */
+    fun setIconOverride(app: AppModel, icon: com.velocity.launcher.data.IconOverride?) {
+        val next = preferencesManager.iconOverrides.let { if (icon == null) it - app.appKey else it + (app.appKey to icon) }
+        preferencesManager.iconOverrides = next
+        _state.update { it.copy(iconOverrides = next, iconPickerApp = null) }
     }
 
     fun setHideAppIcons(enabled: Boolean) {

@@ -226,6 +226,9 @@ fun NirantaraSettingsScreen(
     onIconShapeChange: (IconShape) -> Unit = {},
     onThemedIconsChange: (Boolean) -> Unit = {},
     onHideAppIconsChange: (Boolean) -> Unit = {},
+    iconPacks: List<com.velocity.launcher.data.InstalledIconPack> = emptyList(),
+    iconPack: String? = null,
+    onIconPackChange: (String?) -> Unit = {},
     hiddenFolders: List<com.velocity.launcher.ui.compose.FolderModel> = emptyList(),
     hiddenShortcuts: List<android.content.pm.ShortcutInfo> = emptyList(),
     activeSpaceName: String = "",
@@ -309,6 +312,9 @@ fun NirantaraSettingsScreen(
                         onIconShapeChange = onIconShapeChange,
                         onThemedIconsChange = onThemedIconsChange,
                         onHideAppIconsChange = onHideAppIconsChange,
+                        iconPacks = iconPacks,
+                        iconPack = iconPack,
+                        onIconPackChange = onIconPackChange,
                         onBack = onBack
                     )
                 }
@@ -640,6 +646,9 @@ private fun LookAndFeelSubPage(
     onIconShapeChange: (IconShape) -> Unit = {},
     onThemedIconsChange: (Boolean) -> Unit = {},
     onHideAppIconsChange: (Boolean) -> Unit = {},
+    iconPacks: List<com.velocity.launcher.data.InstalledIconPack> = emptyList(),
+    iconPack: String? = null,
+    onIconPackChange: (String?) -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1300,7 +1309,10 @@ private fun LookAndFeelSubPage(
                     hideAppIcons = hideAppIcons,
                     onShapeChange = onIconShapeChange,
                     onThemedIconsChange = onThemedIconsChange,
-                    onHideAppIconsChange = onHideAppIconsChange
+                    onHideAppIconsChange = onHideAppIconsChange,
+                    iconPacks = iconPacks,
+                    iconPack = iconPack,
+                    onIconPackChange = onIconPackChange
                 )
             }
         }
