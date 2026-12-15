@@ -11,7 +11,7 @@ Nirantara adalah launcher Android satu layar untuk dipakai dengan satu jempol. S
 ## Prinsip
 
 1. **Satu arus gerak.** Setiap perpindahan meneruskan kecepatan jari, tidak dimulai dari nol. Semua animasi memakai salah satu dari tiga spring di bagian Gerak. Tidak ada `tween` dengan durasi buatan sendiri, kecuali fade opacity 120ms.
-2. **Diam itu kosong.** Mengikuti *Zero-Pixel Idle Rule*: saat diam, home hanya menampilkan jam, widget dan app yang dipasang pengguna. Grid, handle, bubble dan label ukuran muncul hanya selama disentuh.
+2. **Diam itu kosong.** Mengikuti *Zero-Pixel Idle Rule*: saat diam, home hanya menampilkan jam, widget dan app yang dipasang pengguna. Grid, handle, bubble dan label ukuran muncul hanya selama disentuh. Satu-satunya kontrol tetap adalah pil space dan cari di kanan bawah (`components/SpacePill.md`): itu navigasi inti, menggantikan tombol cari yang dulu berada di bawah rail, bukan elemen idle.
 3. **Jempol dulu.** Semua aksi inti berada di zona jempol bawah. Target sentuh minimal `space-12` (48dp).
 4. **Satu aksen.** `kunyit` hanya muncul di titik perhatian: huruf di puncak gelombang, handle resize, badge, tombol utama. Kalau ada dua hal berwarna kunyit di satu layar, salah satunya keliru.
 5. **Grid yang jujur.** Widget menempati sel nyata di grid 2D. Ukuran yang dilaporkan ke widget adalah ukuran yang benar-benar digambar.
