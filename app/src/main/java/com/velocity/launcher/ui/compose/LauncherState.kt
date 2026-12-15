@@ -28,6 +28,15 @@ sealed interface PendingUndo {
 
     data class HiddenApp(val app: AppModel, override val token: Long) : PendingUndo
 
+    /** A folder or pinned shortcut hidden in [spaceId]; undo puts its favourite back if it had one. */
+    data class HiddenItem(
+        val label: String,
+        val spaceId: String,
+        val key: String,
+        val wasFavorite: Boolean,
+        override val token: Long
+    ) : PendingUndo
+
     /** The widget's prefs are gone but its host id is held until the undo is dismissed. */
     data class RemovedWidget(val snapshot: WidgetPrefsSnapshot, override val token: Long) : PendingUndo
 
@@ -52,7 +61,9 @@ data class AppAlphabetSection(
     val letter: String,
     val apps: List<AppModel>,
     /** Folders filed under [letter] by name, listed among [apps] in label order. */
-    val folders: List<FolderModel> = emptyList()
+    val folders: List<FolderModel> = emptyList(),
+    /** Pinned shortcuts filed under [letter] by label, listed among [apps] in label order. */
+    val shortcuts: List<android.content.pm.ShortcutInfo> = emptyList()
 )
 
 /** A folder as the list shows it: its apps that are available now, in folder order (never empty). */
@@ -70,10 +81,17 @@ data class LauncherState(
     /** What search and its suggestions look through in the active space (SpaceListing.searchApps). */
     val searchApps: List<AppModel> = emptyList(),
     val favoriteApps: List<AppModel> = emptyList(),
-    /** Shortcuts pinned to the favourites, resolved and in order. */
+    /** Pinned shortcuts that are favourites in the active space, resolved and in pin order. */
     val pinnedShortcuts: List<ShortcutInfo> = emptyList(),
-    /** Refs of [pinnedShortcuts], for "is this shortcut pinned" checks in the sheet and popup. */
+    /** Refs of every pinned shortcut, for "is this shortcut pinned" checks in the sheet and popup. */
     val pinnedShortcutRefs: Set<ShortcutRef> = emptySet(),
+    /** Refs of [pinnedShortcuts]. */
+    val favoriteShortcutRefs: Set<ShortcutRef> = emptySet(),
+    /** Pinned shortcuts and folders hidden in the active space, for the hidden items page. */
+    val hiddenShortcuts: List<ShortcutInfo> = emptyList(),
+    val hiddenFolders: List<FolderModel> = emptyList(),
+    /** The pinned shortcut whose sheet is open (hold its row), or null. */
+    val activeShortcutSheet: ShortcutInfo? = null,
     val alphabetSections: List<AppAlphabetSection> = emptyList(),
     val availableAlphabet: List<String> = emptyList(),
     val hiddenApps: List<AppModel> = emptyList(),

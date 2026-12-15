@@ -219,6 +219,11 @@ fun NirantaraSettingsScreen(
     onNavigate: (SettingsPage) -> Unit,
     onBack: () -> Unit,
     hiddenApps: List<AppModel> = emptyList(),
+    hiddenFolders: List<com.velocity.launcher.ui.compose.FolderModel> = emptyList(),
+    hiddenShortcuts: List<android.content.pm.ShortcutInfo> = emptyList(),
+    getShortcutIconBitmap: (android.content.pm.ShortcutInfo) -> ImageBitmap? = { null },
+    onUnhideFolder: (com.velocity.launcher.ui.compose.FolderModel) -> Unit = {},
+    onUnhideShortcut: (android.content.pm.ShortcutInfo) -> Unit = {},
     getIconBitmap: (AppModel) -> ImageBitmap? = { null },
     onUnhideApp: (AppModel) -> Unit = {},
     modifier: Modifier = Modifier
@@ -344,6 +349,11 @@ fun NirantaraSettingsScreen(
                 SettingsPage.HIDDEN_APPS -> {
                     HiddenAppsScreen(
                         hiddenApps = hiddenApps,
+                        hiddenFolders = hiddenFolders,
+                        hiddenShortcuts = hiddenShortcuts,
+                        getShortcutIconBitmap = getShortcutIconBitmap,
+                        onUnhideFolder = onUnhideFolder,
+                        onUnhideShortcut = onUnhideShortcut,
                         getIconBitmap = getIconBitmap,
                         onUnhideApp = onUnhideApp,
                         onClose = onBack

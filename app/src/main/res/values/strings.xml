@@ -80,8 +80,9 @@
     <string name="settings">Pengaturan</string>
     <string name="shortcut_fallback">Shortcut</string>
     <string name="shortcut_of_app">%1$s, shortcut %2$s</string>
-    <string name="shortcut_pin">Sematkan ke favorit</string>
-    <string name="shortcut_unpin">Lepas dari favorit</string>
+    <string name="shortcut_pin">Sematkan ke daftar</string>
+    <string name="shortcut_unpin">Lepas sematan</string>
+    <string name="shortcut_open_app_sheet">Atur %1$s</string>
     <string name="shortcuts_need_default">Jadikan Nirantara peluncur default untuk melihat shortcut</string>
     <string name="undo">Urungkan</string>
     <string name="undo_hidden">%1$s disembunyikan</string>
@@ -223,6 +224,7 @@
     <string name="caption_widget">Widget</string>
     <string name="caption_badge">Badge</string>
     <string name="caption_hide">Sembunyi</string>
+    <string name="caption_unpin">Lepas</string>
     <string name="caption_info">Info</string>
     <!-- Framing a gallery picture -->
     <string name="framer_picture">Gambar wallpaper. Geser dan cubit untuk mengatur bagian yang tampil.</string>
@@ -232,7 +234,7 @@
     <string name="pin_shortcut_label">Shortcut baru</string>
     <string name="pin_widget_label">Widget baru</string>
     <string name="pin_from">Dari %1$s</string>
-    <string name="pin_shortcut_hint">Tampil di Favorit di layar utama</string>
+    <string name="pin_shortcut_hint">Tampil di daftar aplikasi di layar utama</string>
     <string name="pin_widget_hint">Tampil di bawah jam di layar utama</string>
     <string name="pin_cancel">Batal</string>
     <string name="pin_shortcut_added">Ditambahkan ke favorit</string>

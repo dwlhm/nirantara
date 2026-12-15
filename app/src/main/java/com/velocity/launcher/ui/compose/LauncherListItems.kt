@@ -47,7 +47,7 @@ sealed interface LauncherListItem {
         override val contentType: String = "folder_item"
     }
 
-    /** A shortcut pinned to the favourites, shown like an app row with the shortcut's icon. */
+    /** A pinned shortcut, shown like an app row with the shortcut's icon (in Favorit or A-Z). */
     data class ShortcutRowItem(val shortcut: android.content.pm.ShortcutInfo) : LauncherListItem {
         override val key: String = "shortcut_${shortcut.`package`}_${shortcut.id}_${shortcut.userHandle.hashCode()}"
         override val contentType: String = "shortcut_item"
@@ -129,7 +129,7 @@ fun buildLauncherListItems(
 
     alphabetSections.forEach { section ->
         items.add(LauncherListItem.SectionHeaderItem(section.letter))
-        items.addAll(rowsInLabelOrder(section.apps, section.folders))
+        items.addAll(rowsInLabelOrder(section.apps, section.folders, section.shortcuts))
         section.apps.forEach { app ->
             if (hasWidgetItem(app, activeEditingContainerKey)) {
                 items.add(LauncherListItem.AppWidgetItem(app, WIDGET_KEY_PREFIX_SECTION))
@@ -144,11 +144,16 @@ fun buildLauncherListItems(
     return items
 }
 
-/** App and folder rows merged by label, case-insensitively, as one alphabetical run. */
-private fun rowsInLabelOrder(apps: List<AppModel>, folders: List<FolderModel>): List<LauncherListItem> {
-    if (folders.isEmpty()) return apps.map { LauncherListItem.AppRowItem(it) }
+/** App, folder and pinned shortcut rows merged by label, case-insensitively, as one alphabetical run. */
+private fun rowsInLabelOrder(
+    apps: List<AppModel>,
+    folders: List<FolderModel>,
+    shortcuts: List<android.content.pm.ShortcutInfo> = emptyList()
+): List<LauncherListItem> {
+    if (folders.isEmpty() && shortcuts.isEmpty()) return apps.map { LauncherListItem.AppRowItem(it) }
     val rows = apps.map { it.label to LauncherListItem.AppRowItem(it) } +
-        folders.map { it.name to LauncherListItem.FolderRowItem(it) }
+        folders.map { it.name to LauncherListItem.FolderRowItem(it) } +
+        shortcuts.map { it.shortLabel?.toString().orEmpty() to LauncherListItem.ShortcutRowItem(it) }
     return rows.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first }).map { it.second }
 }
 

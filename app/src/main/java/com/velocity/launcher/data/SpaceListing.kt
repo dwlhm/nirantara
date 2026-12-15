@@ -13,6 +13,8 @@ data class SpaceListing(
     val alphabetApps: List<AppModel>,
     /** Folders shown, in folder order. */
     val folders: List<ShownFolder>,
+    /** Folders hidden in this space, for the hidden items page. */
+    val hiddenFolders: List<ShownFolder>,
     /** What search and its suggestions look through. */
     val searchApps: List<AppModel>
 ) {
@@ -39,6 +41,8 @@ data class SpaceListing(
                 val state = states[Folders.favoriteKey(folder.id)]
                 if (Spaces.folderOpen(space, state)) ShownFolder(folder, apps, state == ItemState.FAVORITE) else null
             }
+            val hiddenFolders = resolved.filter { (folder, _) -> states[Folders.favoriteKey(folder.id)] == ItemState.HIDDEN }
+                .map { (folder, apps) -> ShownFolder(folder, apps, isFavorite = false) }
             val favorites = homeApps.filter { it.isFavorite }
             val alphabetApps = if (space.showAlphaList) homeApps.filter { !it.isFavorite && it.id !in inFolders } else emptyList()
 
@@ -52,7 +56,7 @@ data class SpaceListing(
                 val homeIds = homeApps.mapTo(HashSet()) { it.id }
                 visibleApps.filter { it.id in shown || it.id !in homeIds }
             }
-            return SpaceListing(favorites, alphabetApps, shownFolders, searchApps)
+            return SpaceListing(favorites, alphabetApps, shownFolders, hiddenFolders, searchApps)
         }
     }
 }

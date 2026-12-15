@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -225,6 +226,7 @@ fun FolderSheet(
     onRemoveApp: (AppModel) -> Unit,
     onAddApp: (AppModel) -> Unit,
     onToggleFavorite: () -> Unit,
+    onHide: () -> Unit,
     onDelete: () -> Unit,
     onDismissRequest: () -> Unit
 ) {
@@ -331,6 +333,12 @@ fun FolderSheet(
                     label = if (folder.isFavorite) stringResource(R.string.favorite_remove) else stringResource(R.string.favorite_add),
                     active = folder.isFavorite,
                     onClick = onToggleFavorite
+                )
+                LabeledAction(
+                    icon = Icons.Outlined.VisibilityOff,
+                    caption = stringResource(R.string.caption_hide),
+                    label = stringResource(R.string.app_hide),
+                    onClick = onHide
                 )
                 LabeledAction(icon = Icons.Outlined.Delete, caption = stringResource(R.string.widget_remove), label = stringResource(R.string.folder_delete), tint = colors.danger, onClick = onDelete)
             }

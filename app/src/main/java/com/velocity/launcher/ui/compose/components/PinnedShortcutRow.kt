@@ -39,9 +39,9 @@ import com.velocity.launcher.ui.theme.SoftTextShadow
 import com.velocity.launcher.ui.theme.shadowedTextStyle
 
 /**
- * A shortcut pinned to the favourites (docs/design AppRow): laid out like a favourite app row,
- * with the shortcut's own icon badged with its [app]'s icon, so it reads as that app's shortcut
- * among the favourite apps. Tap runs it; holding opens its app's sheet, where it is unpinned.
+ * A pinned shortcut (docs/design AppRow): laid out like an app row, in Favorit or A-Z, with the
+ * shortcut's own icon badged with its [app]'s icon, so it reads as that app's shortcut among the
+ * apps. Tap runs it; holding opens its own sheet (ShortcutSheet).
  */
 private val SHORTCUT_APP_BADGE = 20.dp
 

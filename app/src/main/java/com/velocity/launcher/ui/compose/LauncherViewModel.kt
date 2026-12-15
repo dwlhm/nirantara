@@ -399,7 +399,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         val folderSections = folders.filterNot { it.isFavorite }.groupBy { sectionLetter(it.name) }
 
-        val sortedKeys = (sectionsMap.keys + folderSections.keys).sortedWith { a, b ->
+        // Pinned shortcuts are items like apps: favourite, listed A-Z, or hidden in this space.
+        val itemStates = preferencesManager.itemStates(activeSpaceId)
+        val pinnedRefs = preferencesManager.pinnedShortcuts
+        val resolvedShortcuts = repository.resolveShortcuts(pinnedRefs)
+        val shortcutsByState = resolvedShortcuts.groupBy { itemStates[Spaces.shortcutKey(repository.shortcutRef(it))] }
+        val pinnedShortcuts = shortcutsByState[ItemState.FAVORITE].orEmpty()
+        val listedShortcuts = if (space.showAlphaList) shortcutsByState[null].orEmpty() else emptyList()
+        val shortcutSections = listedShortcuts.groupBy { sectionLetter(it.shortLabel?.toString().orEmpty()) }
+
+        val sortedKeys = (sectionsMap.keys + folderSections.keys + shortcutSections.keys).sortedWith { a, b ->
             when {
                 a == b -> 0
                 a == "#" -> 1
@@ -412,7 +421,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             AppAlphabetSection(
                 letter = key,
                 apps = sectionsMap[key]?.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label }) ?: emptyList(),
-                folders = folderSections[key]?.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }) ?: emptyList()
+                folders = folderSections[key]?.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }) ?: emptyList(),
+                shortcuts = shortcutSections[key]?.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.shortLabel?.toString().orEmpty() })
+                    ?: emptyList()
             )
         }
 
@@ -425,9 +436,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
 
         val suggestions = Suggestions.of(listing.searchApps, launchCounts)
-
-        val pinnedRefs = preferencesManager.pinnedShortcuts
-        val pinnedShortcuts = repository.resolveShortcuts(pinnedRefs)
 
         _state.update { current ->
             val currentPopupKey = current.activePopupApp?.appKey
@@ -448,6 +456,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 favoriteApps = favoriteApps,
                 pinnedShortcuts = pinnedShortcuts,
                 pinnedShortcutRefs = pinnedRefs.toSet(),
+                favoriteShortcutRefs = pinnedShortcuts.mapTo(HashSet()) { repository.shortcutRef(it) },
+                hiddenShortcuts = shortcutsByState[ItemState.HIDDEN].orEmpty(),
+                hiddenFolders = listing.hiddenFolders.map { FolderModel(it.folder.id, it.folder.name, it.apps) },
                 alphabetSections = alphabetSections,
                 availableAlphabet = availableAlphabet,
                 folders = folders,
@@ -657,20 +668,64 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
-     * Pins [shortcut] to the favourites, or unpins it, and brings LauncherApps' pinned set in line
-     * so the system never pins something the list does not show (or the reverse).
+     * Pins [shortcut] to the list (listed A-Z, like an app) or unpins it, and brings LauncherApps'
+     * pinned set in line so the system never pins something the list does not show (or the
+     * reverse). An unpinned shortcut leaves every space.
      */
     fun togglePinnedShortcut(shortcut: ShortcutInfo) {
         viewModelScope.launch(Dispatchers.IO) {
+            val ref = repository.shortcutRef(shortcut)
             val before = preferencesManager.pinnedShortcuts
-            val after = PinnedShortcuts.toggle(before, repository.shortcutRef(shortcut))
+            val after = PinnedShortcuts.toggle(before, ref)
             PinnedShortcuts.syncCalls(before, after).forEach { (key, ids) ->
                 repository.pinShortcuts(key.first, key.second, ids)
             }
             preferencesManager.pinnedShortcuts = after
-            val resolved = repository.resolveShortcuts(after)
-            _state.update { it.copy(pinnedShortcuts = resolved, pinnedShortcutRefs = after.toSet()) }
+            if (ref !in after) preferencesManager.spaces.forEach { preferencesManager.setItemState(it.id, Spaces.shortcutKey(ref), null) }
+            _state.update { it.copy(pinnedShortcutRefs = after.toSet(), activeShortcutSheet = null) }
+            reloadAppsAfterMutation()
         }
+    }
+
+    fun openShortcutSheet(shortcut: ShortcutInfo) = _state.update { it.copy(activeShortcutSheet = shortcut) }
+
+    fun closeShortcutSheet() = _state.update { it.copy(activeShortcutSheet = null) }
+
+    /** Favourites a pinned shortcut in the active space, or drops the favourite. */
+    fun toggleShortcutFavorite(shortcut: ShortcutInfo) {
+        val ref = repository.shortcutRef(shortcut)
+        val favorite = ref in _state.value.favoriteShortcutRefs
+        preferencesManager.setItemState(preferencesManager.activeSpaceId, Spaces.shortcutKey(ref), if (favorite) null else ItemState.FAVORITE)
+        closeShortcutSheet()
+        reloadAppsAfterMutation()
+    }
+
+    fun hideShortcut(shortcut: ShortcutInfo) {
+        val ref = repository.shortcutRef(shortcut)
+        closeShortcutSheet()
+        hideItem(shortcut.shortLabel?.toString().orEmpty(), Spaces.shortcutKey(ref), ref in _state.value.favoriteShortcutRefs)
+    }
+
+    fun unhideShortcut(shortcut: ShortcutInfo) = unhideItem(Spaces.shortcutKey(repository.shortcutRef(shortcut)))
+
+    fun hideFolder(folder: FolderModel) {
+        closeFolderSheet()
+        hideItem(folder.name, Folders.favoriteKey(folder.id), folder.isFavorite)
+    }
+
+    fun unhideFolder(folder: FolderModel) = unhideItem(Folders.favoriteKey(folder.id))
+
+    /** Hides a folder or shortcut in the active space, dropping its favourite, with an undo. */
+    private fun hideItem(label: String, key: String, wasFavorite: Boolean) {
+        val spaceId = preferencesManager.activeSpaceId
+        preferencesManager.setItemState(spaceId, key, ItemState.HIDDEN)
+        reloadAppsAfterMutation()
+        offerUndo(PendingUndo.HiddenItem(label, spaceId, key, wasFavorite, ++undoTokens), appWidgetHost = null)
+    }
+
+    private fun unhideItem(key: String) {
+        preferencesManager.setItemState(preferencesManager.activeSpaceId, key, null)
+        reloadAppsAfterMutation()
     }
 
     fun shortcutRef(shortcut: ShortcutInfo): ShortcutRef = repository.shortcutRef(shortcut)
@@ -1201,7 +1256,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun finish(pending: PendingUndo, appWidgetHost: AppWidgetHost?) {
         when (pending) {
-            is PendingUndo.HiddenApp -> Unit
+            is PendingUndo.HiddenApp, is PendingUndo.HiddenItem -> Unit
             is PendingUndo.RemovedWidget -> {
                 val id = pending.snapshot.id
                 heldWidgetIds -= id
@@ -1225,6 +1280,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 preferencesManager.setItemState(
                     preferencesManager.activeSpaceId, pending.app.appKey, if (pending.app.isFavorite) ItemState.FAVORITE else null
                 )
+                reloadAppsAfterMutation()
+            }
+            is PendingUndo.HiddenItem -> {
+                preferencesManager.setItemState(pending.spaceId, pending.key, if (pending.wasFavorite) ItemState.FAVORITE else null)
                 reloadAppsAfterMutation()
             }
             is PendingUndo.RemovedWidget -> {

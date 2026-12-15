@@ -43,7 +43,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.pm.ShortcutInfo
 import com.velocity.launcher.data.AppModel
+import com.velocity.launcher.ui.compose.FolderModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,6 +53,11 @@ fun HiddenAppsScreen(
     hiddenApps: List<AppModel>,
     getIconBitmap: (AppModel) -> ImageBitmap?,
     onUnhideApp: (AppModel) -> Unit,
+    hiddenFolders: List<FolderModel> = emptyList(),
+    hiddenShortcuts: List<ShortcutInfo> = emptyList(),
+    getShortcutIconBitmap: (ShortcutInfo) -> ImageBitmap? = { null },
+    onUnhideFolder: (FolderModel) -> Unit = {},
+    onUnhideShortcut: (ShortcutInfo) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -95,7 +102,7 @@ fun HiddenAppsScreen(
                 )
             )
 
-            if (hiddenApps.isEmpty()) {
+            if (hiddenApps.isEmpty() && hiddenFolders.isEmpty() && hiddenShortcuts.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -137,59 +144,75 @@ fun HiddenAppsScreen(
                     val subtitles = AppSubtitles.of(hiddenApps)
                     items(hiddenApps, key = { it.id }) { app ->
                         val iconBitmap = rememberAppIconBitmap(app, getIconBitmap(app))
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (iconBitmap != null) {
-                                    Image(
-                                        bitmap = iconBitmap,
-                                        contentDescription = app.spokenLabel(),
-                                        modifier = Modifier.size(40.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(14.dp))
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = app.label,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    subtitles[app.id]?.let { subtitle ->
-                                        Text(
-                                            text = subtitle,
-                                            fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
-                                OutlinedButton(
-                                    onClick = { onUnhideApp(app) },
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text(text = stringResource(R.string.hidden_apps_unhide), fontSize = 13.sp)
-                                }
-                            }
-                        }
+                        HiddenRow(
+                            icon = { iconBitmap?.let { Image(bitmap = it, contentDescription = app.spokenLabel(), modifier = Modifier.size(40.dp)) } },
+                            label = app.label,
+                            subtitle = subtitles[app.id],
+                            onUnhide = { onUnhideApp(app) }
+                        )
+                    }
+                    items(hiddenFolders, key = { "folder_${it.id}" }) { folder ->
+                        HiddenRow(
+                            icon = { FolderIcon(folder.apps, getIconBitmap, size = 40.dp) },
+                            label = folder.name,
+                            subtitle = null,
+                            onUnhide = { onUnhideFolder(folder) }
+                        )
+                    }
+                    items(hiddenShortcuts, key = { "shortcut_${it.`package`}_${it.id}_${it.userHandle.hashCode()}" }) { shortcut ->
+                        val iconBitmap = rememberShortcutIconBitmap(shortcut, getShortcutIconBitmap(shortcut))
+                        HiddenRow(
+                            icon = { iconBitmap?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(40.dp)) } },
+                            label = shortcut.shortLabel?.toString() ?: shortcut.id,
+                            subtitle = null,
+                            onUnhide = { onUnhideShortcut(shortcut) }
+                        )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** One hidden item (app, folder or pinned shortcut) with its "Tampilkan" button. */
+@Composable
+private fun HiddenRow(icon: @Composable () -> Unit, label: String, subtitle: String?, onUnhide: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            icon()
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                subtitle?.let {
+                    Text(
+                        text = it,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            OutlinedButton(onClick = onUnhide, shape = RoundedCornerShape(12.dp)) {
+                Text(text = stringResource(R.string.hidden_apps_unhide), fontSize = 13.sp)
             }
         }
     }

@@ -122,6 +122,7 @@ import com.velocity.launcher.ui.compose.components.PinnedShortcutRow
 import com.velocity.launcher.ui.compose.components.SettingsPage
 import com.velocity.launcher.ui.compose.components.NirantaraHeader
 import com.velocity.launcher.ui.compose.components.NirantaraSearchSheet
+import com.velocity.launcher.ui.compose.components.ShortcutSheet
 import com.velocity.launcher.ui.compose.components.NirantaraSettingsScreen
 import com.velocity.launcher.ui.compose.components.WaveAlphabetScrollbar
 import com.velocity.launcher.ui.compose.components.WavePhysicsEngine
@@ -746,7 +747,7 @@ fun LauncherScreen(
                             getShortcutIconBitmap = viewModel::getShortcutIconBitmap,
                             getIconBitmap = viewModel::getIconBitmap,
                             onClick = { viewModel.launchShortcut(shortcut) },
-                            onLongClick = { owner?.let { viewModel.openBottomSheet(it) } }
+                            onLongClick = { viewModel.openShortcutSheet(shortcut) }
                         )
                     }
 
@@ -944,8 +945,27 @@ fun LauncherScreen(
                 onRemoveApp = viewModel::removeAppFromFolder,
                 onAddApp = { app -> viewModel.moveAppToFolder(app, folder.id) },
                 onToggleFavorite = { viewModel.toggleFolderFavorite(folder.id) },
+                onHide = { viewModel.hideFolder(folder) },
                 onDelete = { viewModel.deleteFolder(folder.id) },
                 onDismissRequest = viewModel::closeFolderSheet
+            )
+        }
+
+        state.activeShortcutSheet?.let { shortcut ->
+            val ref = viewModel.shortcutRef(shortcut)
+            ShortcutSheet(
+                shortcut = shortcut,
+                app = state.allApps.firstOrNull { it.packageName == shortcut.`package` && it.userHandle == shortcut.userHandle },
+                isFavorite = ref in state.favoriteShortcutRefs,
+                getShortcutIconBitmap = viewModel::getShortcutIconBitmap,
+                onToggleFavorite = { viewModel.toggleShortcutFavorite(shortcut) },
+                onHide = { viewModel.hideShortcut(shortcut) },
+                onUnpin = { viewModel.togglePinnedShortcut(shortcut) },
+                onOpenApp = { app ->
+                    viewModel.closeShortcutSheet()
+                    viewModel.openBottomSheet(app)
+                },
+                onDismissRequest = viewModel::closeShortcutSheet
             )
         }
 
@@ -1048,7 +1068,7 @@ fun LauncherScreen(
                 topSpacingMode = state.topSpacingMode,
                 hapticFeedbackEnabled = state.hapticFeedbackEnabled,
                 allowWidgetResizeBelowMin = state.allowWidgetResizeBelowMin,
-                hiddenAppsCount = state.hiddenApps.size,
+                hiddenAppsCount = state.hiddenApps.size + state.hiddenFolders.size + state.hiddenShortcuts.size,
                 topWidgetId = state.topWidgetId,
                 isNotificationAccessGranted = state.isNotificationAccessGranted,
                 customWallpaperBitmap = state.customWallpaperBitmap,
@@ -1089,6 +1109,11 @@ fun LauncherScreen(
                 onNavigate = viewModel::navigateSettings,
                 onBack = viewModel::settingsBack,
                 hiddenApps = state.hiddenApps,
+                hiddenFolders = state.hiddenFolders,
+                hiddenShortcuts = state.hiddenShortcuts,
+                getShortcutIconBitmap = viewModel::getShortcutIconBitmap,
+                onUnhideFolder = viewModel::unhideFolder,
+                onUnhideShortcut = viewModel::unhideShortcut,
                 getIconBitmap = viewModel::getIconBitmap,
                 onUnhideApp = viewModel::unhideApp
             )
@@ -1152,6 +1177,7 @@ private fun UndoSnackbar(
         val offer = pending ?: return@LaunchedEffect
         val message = when (offer) {
             is PendingUndo.HiddenApp -> resources.getString(R.string.undo_hidden, offer.app.label)
+            is PendingUndo.HiddenItem -> resources.getString(R.string.undo_hidden, offer.label)
             is PendingUndo.RemovedWidget -> resources.getString(R.string.undo_widget)
             is PendingUndo.RemovedWallpaper -> resources.getString(R.string.undo_wallpaper)
         }

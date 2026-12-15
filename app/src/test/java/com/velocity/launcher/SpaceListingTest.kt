@@ -100,13 +100,16 @@ class SpaceListingTest {
     }
 
     @Test
-    fun `a hidden folder never shows, and a shown folder is never empty`() = runBlocking<Unit> {
+    fun `a hidden folder never shows but is listed as hidden, and a shown folder is never empty`() = runBlocking<Unit> {
         checkAll(config, arbHome) { home ->
             val (listing, _) = list(home)
             for (f in listing.folders) {
                 assertTrue(home.folderStates[Folders.favoriteKey(f.folder.id)] != ItemState.HIDDEN)
                 assertTrue(f.apps.isNotEmpty())
             }
+            val hiddenWithApps = listing.hiddenFolders.map { it.folder.id }
+            for (f in listing.hiddenFolders) assertEquals(ItemState.HIDDEN, home.folderStates[Folders.favoriteKey(f.folder.id)])
+            assertTrue(listing.folders.none { it.folder.id in hiddenWithApps })
         }
     }
 
