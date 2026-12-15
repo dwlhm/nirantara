@@ -4,6 +4,8 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.pm.ShortcutInfo
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
@@ -36,7 +38,9 @@ fun rememberAppIconBitmap(
     sizePx: Int = AppIconLoader.APP_ICON_SIZE_PX
 ): ImageBitmap? {
     val loader = rememberAppIconLoader()
-    return produceState(initialValue = cachedIcon, app, sizePx, loader) {
+    // A new icon style (shape, theming) loads every icon again.
+    val style by loader.style.collectAsState()
+    return produceState(initialValue = cachedIcon, app, sizePx, loader, style) {
         // Assign first: when the row is recycled the previous app's raster must not survive a frame.
         value = cachedIcon
         if (cachedIcon == null) {
@@ -53,7 +57,8 @@ fun rememberShortcutIconBitmap(
     sizePx: Int = AppIconLoader.SHORTCUT_ICON_SIZE_PX
 ): ImageBitmap? {
     val loader = rememberAppIconLoader()
-    return produceState(initialValue = cachedIcon, shortcut.id, shortcut.`package`, sizePx, loader) {
+    val style by loader.style.collectAsState()
+    return produceState(initialValue = cachedIcon, shortcut.id, shortcut.`package`, sizePx, loader, style) {
         value = cachedIcon
         if (cachedIcon == null) {
             value = loader.loadShortcutIcon(shortcut, sizePx)

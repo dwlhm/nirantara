@@ -123,6 +123,11 @@ import com.velocity.launcher.ui.compose.components.SettingsPage
 import com.velocity.launcher.ui.compose.components.NirantaraHeader
 import com.velocity.launcher.ui.compose.components.NirantaraSearchSheet
 import com.velocity.launcher.ui.compose.components.ShortcutSheet
+import androidx.compose.ui.graphics.toArgb
+import com.velocity.launcher.data.IconStyle
+import com.velocity.launcher.data.AppIconLoader
+import com.velocity.launcher.ui.compose.components.LocalShowAppIcons
+import androidx.compose.runtime.CompositionLocalProvider
 import com.velocity.launcher.ui.compose.components.NewSpaceScreen
 import com.velocity.launcher.ui.compose.components.NirantaraSettingsScreen
 import com.velocity.launcher.ui.compose.components.ShowAllAppsRow
@@ -177,6 +182,13 @@ fun LauncherScreen(
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val context = LocalContext.current
+    // Every app and shortcut icon is drawn in the chosen shape, themed in the current accent.
+    val iconColors = ArusTokens.colors
+    LaunchedEffect(state.iconShape, state.themedIcons, iconColors.arusTint, iconColors.arus) {
+        AppIconLoader.get(context).setStyle(
+            IconStyle(state.iconShape, state.themedIcons, iconColors.arusTint.toArgb(), iconColors.arus.toArgb())
+        )
+    }
 
     val versionName = remember(context) { context.appVersionName() }
 
@@ -636,7 +648,8 @@ fun LauncherScreen(
             }
         }
 
-        // Main Vertical Ergonomic Apps List
+        // Main Vertical Ergonomic Apps List; Pengaturan › Tampilan can hide its icons.
+        CompositionLocalProvider(LocalShowAppIcons provides !state.hideAppIcons) {
         LazyColumn(
             state = listState,
             userScrollEnabled = true,
@@ -887,6 +900,7 @@ fun LauncherScreen(
                     }
                 }
             }
+        }
         }
 
         // Wave Alphabet Scrollbar & Morphing Radial Arc (Top Layer)
@@ -1172,6 +1186,12 @@ fun LauncherScreen(
                 onNavigate = viewModel::navigateSettings,
                 onBack = viewModel::settingsBack,
                 hiddenApps = state.hiddenApps,
+                iconShape = state.iconShape,
+                themedIcons = state.themedIcons,
+                hideAppIcons = state.hideAppIcons,
+                onIconShapeChange = viewModel::setIconShape,
+                onThemedIconsChange = viewModel::setThemedIcons,
+                onHideAppIconsChange = viewModel::setHideAppIcons,
                 hiddenFolders = state.hiddenFolders,
                 hiddenShortcuts = state.hiddenShortcuts,
                 activeSpaceName = activeSpaceName,

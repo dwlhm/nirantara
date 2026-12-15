@@ -70,7 +70,8 @@ fun PinnedShortcutRow(
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(modifier = Modifier.size(APP_ICON_DP).testTag("shortcut-icon"), contentAlignment = Alignment.Center) {
+        val showIcon = LocalShowAppIcons.current
+        if (showIcon) Box(modifier = Modifier.size(APP_ICON_DP).testTag("shortcut-icon"), contentAlignment = Alignment.Center) {
             if (icon != null) {
                 Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(APP_ICON_DP))
             } else {
@@ -99,15 +100,23 @@ fun PinnedShortcutRow(
                 }
             }
         }
-        Spacer(modifier = Modifier.width(16.dp))
-        Text(
-            text = label,
-            style = shadowedTextStyle(SoftTextShadow),
-            color = MaterialTheme.colorScheme.onBackground,
-            fontSize = AppLabelFontSize,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        val shortcutLabel: @Composable (Modifier) -> Unit = { labelModifier ->
+            Text(
+                text = label,
+                style = shadowedTextStyle(SoftTextShadow),
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = AppLabelFontSize,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = labelModifier
+            )
+        }
+        if (showIcon) {
+            Spacer(modifier = Modifier.width(16.dp))
+            shortcutLabel(Modifier.weight(1f))
+        } else {
+            IconlessLabel(hasNotification = false, label = shortcutLabel)
+        }
     }
 }

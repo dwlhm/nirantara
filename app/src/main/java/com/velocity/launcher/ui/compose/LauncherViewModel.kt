@@ -347,6 +347,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val colorTone = preferencesManager.colorTone
         val topSpacing = preferencesManager.topSpacingMode
         val haptic = preferencesManager.hapticFeedbackEnabled
+        val iconShape = preferencesManager.iconShape
+        val themedIcons = preferencesManager.themedIcons
+        val hideAppIcons = preferencesManager.hideAppIcons
         val allowResizeBelowMin = preferencesManager.allowWidgetResizeBelowMin
         val topWidgetIds = preferencesManager.getTopWidgetIds(preferencesManager.activeSpaceId)
         val history = preferencesManager.getSearchHistory()
@@ -529,6 +532,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 colorTone = colorTone,
                 topSpacingMode = topSpacing,
                 hapticFeedbackEnabled = haptic,
+                iconShape = iconShape,
+                themedIcons = themedIcons,
+                hideAppIcons = hideAppIcons,
                 allowWidgetResizeBelowMin = allowResizeBelowMin,
                 recentSearches = history,
                 suggestions = suggestions,
@@ -1525,6 +1531,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setHapticFeedbackEnabled(enabled: Boolean) {
         preferencesManager.hapticFeedbackEnabled = enabled
         _state.update { it.copy(hapticFeedbackEnabled = enabled) }
+    }
+
+    fun setIconShape(shape: com.velocity.launcher.data.IconShape) {
+        preferencesManager.iconShape = shape
+        _state.update { it.copy(iconShape = shape) }
+    }
+
+    fun setThemedIcons(enabled: Boolean) {
+        preferencesManager.themedIcons = enabled
+        _state.update { it.copy(themedIcons = enabled) }
+    }
+
+    fun setHideAppIcons(enabled: Boolean) {
+        preferencesManager.hideAppIcons = enabled
+        _state.update { it.copy(hideAppIcons = enabled) }
     }
 
     fun setAllowWidgetResizeBelowMin(enabled: Boolean) {

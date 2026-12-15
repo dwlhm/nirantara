@@ -50,6 +50,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -82,6 +85,23 @@ private val SWIPE_HIGHLIGHT_CORNER_RADIUS_DP = 12.dp
 
 /** docs/design AppRow: app icons in the list are 40dp. */
 internal val APP_ICON_DP = 40.dp
+
+/**
+ * Whether the home list's rows draw their icons (Pengaturan › Tampilan › Sembunyikan ikon). Only the
+ * home list provides false; search and sheets keep the default, so their icons always show.
+ */
+val LocalShowAppIcons = staticCompositionLocalOf { true }
+
+/**
+ * A row's label without its icon: as tall as the icon was, so the list and its rail keep their
+ * geometry, with the notification dot moved beside the name.
+ */
+@Composable
+internal fun RowScope.IconlessLabel(hasNotification: Boolean, label: @Composable (Modifier) -> Unit) {
+    label(Modifier.weight(1f, fill = false).heightIn(min = APP_ICON_DP).wrapContentHeight(Alignment.CenterVertically))
+    if (hasNotification) NotificationDot(Modifier.padding(start = 8.dp))
+    Spacer(modifier = Modifier.weight(0.0001f))
+}
 
 /**
  * docs/design AppRow: the notification dot is 8dp kunyit on the icon's top right, ringed 2dp in
@@ -324,8 +344,9 @@ fun AppListItem(
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val showIcon = LocalShowAppIcons.current
                 // App icon, 40dp (docs/design AppRow), with the notification dot on its top right.
-                Box(
+                if (showIcon) Box(
                     modifier = Modifier.size(APP_ICON_DP).testTag("app-icon"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -347,21 +368,24 @@ fun AppListItem(
                     if (hasNotification) NotificationDot(Modifier.align(Alignment.TopEnd))
                 }
 
-                Spacer(modifier = Modifier.width(16.dp))
-
-                // App Label
-                Text(
-                    text = app.label,
-                    style = shadowedTextStyle(SoftTextShadow),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = AppLabelFontSize,
-                    fontWeight = if (isFavoriteItem) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { contentDescription = spokenLabel }
-                )
+                val appLabel: @Composable (Modifier) -> Unit = { labelModifier ->
+                    Text(
+                        text = app.label,
+                        style = shadowedTextStyle(SoftTextShadow),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontSize = AppLabelFontSize,
+                        fontWeight = if (isFavoriteItem) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = labelModifier.semantics { contentDescription = spokenLabel }
+                    )
+                }
+                if (showIcon) {
+                    Spacer(modifier = Modifier.width(16.dp))
+                    appLabel(Modifier.weight(1f))
+                } else {
+                    IconlessLabel(hasNotification, appLabel)
+                }
 
                 // Attached Pop-up Widget Indicator
                 if (app.popupWidgetId != null && app.popupWidgetId != -1) {

@@ -210,6 +210,9 @@ class PreferencesManager(context: Context) {
         private const val KEY_BADGE_MUTED_APPS = "badge_muted_apps"
         private const val KEY_FOLDERS = "folders"
         private const val KEY_SPACES = "spaces"
+        private const val KEY_ICON_SHAPE = "icon_shape"
+        private const val KEY_THEMED_ICONS = "themed_icons"
+        private const val KEY_HIDE_APP_ICONS = "hide_app_icons"
         private const val KEY_ACTIVE_SPACE = "active_space"
         /** Favourites and hidden items of a space other than Biasa, which keeps the keys from before spaces. */
         private const val KEY_SPACE_FAVORITES_PREFIX = "space_favorites_"
@@ -420,6 +423,27 @@ class PreferencesManager(context: Context) {
         get() = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
         set(value) {
             prefs.edit().putBoolean(KEY_HAPTIC_FEEDBACK, value).apply()
+        }
+
+    /** The shape app icons are cut to; an unknown stored name reads as the system's own. */
+    var iconShape: IconShape
+        get() = prefs.getString(KEY_ICON_SHAPE, null)?.let { name -> IconShape.entries.firstOrNull { it.name == name } } ?: IconShape.SYSTEM
+        set(value) {
+            prefs.edit().putString(KEY_ICON_SHAPE, value.name).apply()
+        }
+
+    /** Icons drawn from their monochrome layer in the accent colour (Pixel's themed icons). */
+    var themedIcons: Boolean
+        get() = prefs.getBoolean(KEY_THEMED_ICONS, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_THEMED_ICONS, value).apply()
+        }
+
+    /** The home list shows labels only; search and sheets keep their icons. */
+    var hideAppIcons: Boolean
+        get() = prefs.getBoolean(KEY_HIDE_APP_ICONS, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_HIDE_APP_ICONS, value).apply()
         }
 
     var allowWidgetResizeBelowMin: Boolean

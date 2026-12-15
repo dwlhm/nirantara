@@ -2,6 +2,7 @@ package com.velocity.launcher.ui.compose.components
 
 import com.velocity.launcher.ui.theme.ArusTokens
 import com.velocity.launcher.R
+import com.velocity.launcher.data.IconShape
 import androidx.compose.ui.res.stringResource
 import com.velocity.launcher.util.appVersionName
 import android.content.Context
@@ -219,6 +220,12 @@ fun NirantaraSettingsScreen(
     onNavigate: (SettingsPage) -> Unit,
     onBack: () -> Unit,
     hiddenApps: List<AppModel> = emptyList(),
+    iconShape: IconShape = IconShape.SYSTEM,
+    themedIcons: Boolean = false,
+    hideAppIcons: Boolean = false,
+    onIconShapeChange: (IconShape) -> Unit = {},
+    onThemedIconsChange: (Boolean) -> Unit = {},
+    onHideAppIconsChange: (Boolean) -> Unit = {},
     hiddenFolders: List<com.velocity.launcher.ui.compose.FolderModel> = emptyList(),
     hiddenShortcuts: List<android.content.pm.ShortcutInfo> = emptyList(),
     activeSpaceName: String = "",
@@ -296,6 +303,12 @@ fun NirantaraSettingsScreen(
                         onSolidPresetChange = onSolidPresetChange,
                         onSolidBackgroundColorChange = onSolidBackgroundColorChange,
                         onSolidAccentColorChange = onSolidAccentColorChange,
+                        iconShape = iconShape,
+                        themedIcons = themedIcons,
+                        hideAppIcons = hideAppIcons,
+                        onIconShapeChange = onIconShapeChange,
+                        onThemedIconsChange = onThemedIconsChange,
+                        onHideAppIconsChange = onHideAppIconsChange,
                         onBack = onBack
                     )
                 }
@@ -621,6 +634,12 @@ private fun LookAndFeelSubPage(
     onSolidPresetChange: (SolidColorPreset) -> Unit,
     onSolidBackgroundColorChange: (Color) -> Unit,
     onSolidAccentColorChange: (Color) -> Unit,
+    iconShape: IconShape = IconShape.SYSTEM,
+    themedIcons: Boolean = false,
+    hideAppIcons: Boolean = false,
+    onIconShapeChange: (IconShape) -> Unit = {},
+    onThemedIconsChange: (Boolean) -> Unit = {},
+    onHideAppIconsChange: (Boolean) -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1273,6 +1292,17 @@ private fun LookAndFeelSubPage(
                     }
                 }
             }
+
+            item(key = "icon_style") {
+                IconStyleSection(
+                    shape = iconShape,
+                    themedIcons = themedIcons,
+                    hideAppIcons = hideAppIcons,
+                    onShapeChange = onIconShapeChange,
+                    onThemedIconsChange = onThemedIconsChange,
+                    onHideAppIconsChange = onHideAppIconsChange
+                )
+            }
         }
     }
 }
@@ -1582,7 +1612,7 @@ private fun ReachabilitySubPage(
 }
 
 @Composable
-private fun GestureSwitchRow(
+internal fun GestureSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,

@@ -226,6 +226,20 @@
     <string name="caption_badge">Badge</string>
     <string name="caption_hide">Sembunyi</string>
     <string name="caption_unpin">Lepas</string>
+    <!-- Pengaturan › Tampilan › Ikon -->
+    <string name="icon_style_title">Ikon</string>
+    <string name="icon_style_subtitle">Bentuk dan gaya ikon app, folder dan shortcut</string>
+    <string name="icon_shape_system">Bawaan</string>
+    <string name="icon_shape_circle">Lingkaran</string>
+    <string name="icon_shape_rounded_square">Kotak</string>
+    <string name="icon_shape_cookie_4">Cookie 4</string>
+    <string name="icon_shape_cookie_7">Cookie 7</string>
+    <string name="icon_shape_arch">Lengkung</string>
+    <string name="icon_themed">Ikon bertema</string>
+    <string name="icon_themed_body">Ikon satu warna mengikuti aksen; app tanpa ikon satu warna tetap memakai warnanya sendiri</string>
+    <string name="icon_themed_unavailable">Butuh Android 13 atau lebih baru</string>
+    <string name="icon_hide">Sembunyikan ikon</string>
+    <string name="icon_hide_body">Daftar hanya menampilkan nama; pencarian tetap memakai ikon</string>
     <string name="caption_info">Info</string>
     <!-- Framing a gallery picture -->
     <string name="framer_picture">Gambar wallpaper. Geser dan cubit untuk mengatur bagian yang tampil.</string>

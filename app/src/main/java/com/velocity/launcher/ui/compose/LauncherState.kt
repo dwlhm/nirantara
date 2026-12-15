@@ -174,6 +174,10 @@ data class LauncherState(
     val colorTone: ColorTone = ColorTone.ADAPTIVE,
     val topSpacingMode: TopSpacingMode = TopSpacingMode.NORMAL,
     val hapticFeedbackEnabled: Boolean = true,
+    val iconShape: com.velocity.launcher.data.IconShape = com.velocity.launcher.data.IconShape.SYSTEM,
+    val themedIcons: Boolean = false,
+    /** The home list shows labels without icons (Pengaturan › Tampilan). */
+    val hideAppIcons: Boolean = false,
     val allowWidgetResizeBelowMin: Boolean = false,
     val isLoading: Boolean = true,
 

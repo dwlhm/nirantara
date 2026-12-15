@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.Log
@@ -19,6 +20,9 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -54,6 +58,16 @@ class AppIconLoader private constructor(context: Context) {
 
     private val inFlight = HashMap<String, Deferred<ImageBitmap?>>()
 
+    private val _style = MutableStateFlow(IconStyle())
+
+    /** The shape and theming every app and shortcut icon is drawn in (Pengaturan › Tampilan). */
+    val style: StateFlow<IconStyle> = _style.asStateFlow()
+
+    /** Draws icons in [style] from now on; icons in the old style stay cached under their own keys. */
+    fun setStyle(style: IconStyle) {
+        _style.value = style
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
@@ -61,23 +75,48 @@ class AppIconLoader private constructor(context: Context) {
      * is safe to call during composition as the initial value of an async load.
      */
     fun peekAppIcon(app: AppModel, sizePx: Int = APP_ICON_SIZE_PX): ImageBitmap? =
-        peek(appIconKey(app, sizePx), IconScope.APP)
+        peek(appIconKey(app, sizePx, _style.value), IconScope.APP)
 
     /** See [peekAppIcon]. */
-    suspend fun loadAppIcon(app: AppModel, sizePx: Int = APP_ICON_SIZE_PX): ImageBitmap? =
-        loadDrawable(appIconKey(app, sizePx), sizePx, sizePx, IconScope.APP) {
-            getAppIconDrawable(app)
+    suspend fun loadAppIcon(app: AppModel, sizePx: Int = APP_ICON_SIZE_PX): ImageBitmap? {
+        val style = _style.value
+        return loadDrawable(appIconKey(app, sizePx, style), sizePx, sizePx, IconScope.APP) {
+            if (style.isSystemDefault) getAppIconDrawable(app) else styledAppIcon(app, sizePx, style)
         }
+    }
 
     /** Cache-only read of an already rasterized shortcut icon. See [peekAppIcon]. */
     fun peekShortcutIcon(shortcut: ShortcutInfo, sizePx: Int = SHORTCUT_ICON_SIZE_PX): ImageBitmap? =
-        peek(shortcutIconKey(shortcut, sizePx), IconScope.SHORTCUT)
+        peek(shortcutIconKey(shortcut, sizePx, _style.value), IconScope.SHORTCUT)
 
     /** See [peekAppIcon]. */
-    suspend fun loadShortcutIcon(shortcut: ShortcutInfo, sizePx: Int = SHORTCUT_ICON_SIZE_PX): ImageBitmap? =
-        loadDrawable(shortcutIconKey(shortcut, sizePx), sizePx, sizePx, IconScope.SHORTCUT) {
-            getShortcutIconDrawable(shortcut)
+    suspend fun loadShortcutIcon(shortcut: ShortcutInfo, sizePx: Int = SHORTCUT_ICON_SIZE_PX): ImageBitmap? {
+        val style = _style.value
+        return loadDrawable(shortcutIconKey(shortcut, sizePx, style), sizePx, sizePx, IconScope.SHORTCUT) {
+            val icon = getShortcutIconDrawable(shortcut, badged = style.isSystemDefault)
+            if (style.isSystemDefault || icon == null) icon else badged(IconRenderer.render(icon, sizePx, style), shortcut.userHandle)
         }
+    }
+
+    /**
+     * [app]'s icon cut to [style]: drawn from the unbadged icon, whose adaptive layers the shape
+     * needs, and badged afterwards, so a work app still carries the system's work badge.
+     */
+    private fun styledAppIcon(app: AppModel, sizePx: Int, style: IconStyle): Drawable? {
+        val icon = getAppIconDrawable(app, badged = false) ?: return null
+        return badged(IconRenderer.render(icon, sizePx, style), app.userHandle)
+    }
+
+    private fun badged(bitmap: Bitmap, user: android.os.UserHandle?): Drawable {
+        val drawable = BitmapDrawable(context.resources, bitmap)
+        if (user == null || user == android.os.Process.myUserHandle()) return drawable
+        return try {
+            context.packageManager.getUserBadgedIcon(drawable, user)
+        } catch (e: Exception) {
+            Log.w(TAG, "Work badge unavailable", e)
+            drawable
+        }
+    }
 
     /** See [peekAppIcon]. */
     suspend fun loadPackageIcon(packageName: String, sizePx: Int): ImageBitmap? =
@@ -142,7 +181,7 @@ class AppIconLoader private constructor(context: Context) {
      * Fetches the launcher icon drawable for [app]. Performs a LauncherApps Binder call, so it must
      * only be invoked from a background dispatcher.
      */
-    fun getAppIconDrawable(app: AppModel): Drawable? {
+    fun getAppIconDrawable(app: AppModel, badged: Boolean = true): Drawable? {
         val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
             ?: return null
         val infoList = try {
@@ -154,7 +193,7 @@ class AppIconLoader private constructor(context: Context) {
         val info = infoList?.firstOrNull { it.name == app.className } ?: infoList?.firstOrNull()
         return try {
             // Badged: a work app carries the system's own work badge, the one every launcher shows.
-            info?.getBadgedIcon(0)
+            if (badged) info?.getBadgedIcon(0) else info?.getIcon(0)
         } catch (e: Exception) {
             Log.w(TAG, "Icon unavailable for ${app.packageName}", e)
             null
@@ -165,14 +204,15 @@ class AppIconLoader private constructor(context: Context) {
      * Fetches the badged shortcut icon drawable for [shortcut]. Performs a LauncherApps Binder call,
      * so it must only be invoked from a background dispatcher.
      */
-    fun getShortcutIconDrawable(shortcut: ShortcutInfo): Drawable? {
+    fun getShortcutIconDrawable(shortcut: ShortcutInfo, badged: Boolean = true): Drawable? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return null
         val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return null
         val density = context.resources.displayMetrics.densityDpi
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 try {
-                    launcherApps.getShortcutBadgedIconDrawable(shortcut, density)
+                    if (badged) launcherApps.getShortcutBadgedIconDrawable(shortcut, density)
+                    else launcherApps.getShortcutIconDrawable(shortcut, density)
                 } catch (e: Exception) {
                     launcherApps.getShortcutIconDrawable(shortcut, density)
                 }
@@ -285,12 +325,12 @@ class AppIconLoader private constructor(context: Context) {
             }
         }
 
-        private fun appIconKey(app: AppModel, sizePx: Int): String =
-            "${app.packageName}#${app.userHandle.hashCode()}#$sizePx"
+        private fun appIconKey(app: AppModel, sizePx: Int, style: IconStyle): String =
+            "${app.packageName}#${app.userHandle.hashCode()}#$sizePx#${style.token}"
 
-        private fun shortcutIconKey(shortcut: ShortcutInfo, sizePx: Int): String {
+        private fun shortcutIconKey(shortcut: ShortcutInfo, sizePx: Int, style: IconStyle): String {
             val userHash = shortcut.userHandle?.hashCode() ?: 0
-            return "shortcut#${shortcut.`package`}#${shortcut.id}#${userHash}#$sizePx"
+            return "shortcut#${shortcut.`package`}#${shortcut.id}#${userHash}#$sizePx#${style.token}"
         }
 
         private fun packageIconKey(packageName: String, sizePx: Int): String =

@@ -132,21 +132,28 @@ fun FolderListItem(
             .semantics { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box {
-            FolderIcon(folder.apps, getIconBitmap)
-            if (hasNotification) NotificationDot(Modifier.align(Alignment.TopEnd))
+        val folderLabel: @Composable (Modifier) -> Unit = { labelModifier ->
+            Text(
+                text = folder.name,
+                style = shadowedTextStyle(SoftTextShadow),
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = AppLabelFontSize,
+                fontWeight = if (isFavoriteItem) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = labelModifier
+            )
         }
-        Spacer(modifier = Modifier.width(16.dp))
-        Text(
-            text = folder.name,
-            style = shadowedTextStyle(SoftTextShadow),
-            color = MaterialTheme.colorScheme.onBackground,
-            fontSize = AppLabelFontSize,
-            fontWeight = if (isFavoriteItem) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        if (LocalShowAppIcons.current) {
+            Box {
+                FolderIcon(folder.apps, getIconBitmap)
+                if (hasNotification) NotificationDot(Modifier.align(Alignment.TopEnd))
+            }
+            Spacer(modifier = Modifier.width(16.dp))
+            folderLabel(Modifier.weight(1f))
+        } else {
+            IconlessLabel(hasNotification, folderLabel)
+        }
     }
 }
 
