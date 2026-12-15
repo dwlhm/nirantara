@@ -1,6 +1,7 @@
 package com.velocity.launcher
 
 import com.velocity.launcher.data.PendingWidgetAdd
+import com.velocity.launcher.data.Spaces
 import com.velocity.launcher.data.WidgetAddLedger
 import com.velocity.launcher.data.WidgetAddStore
 import com.velocity.launcher.data.WidgetHostIds
@@ -27,13 +28,14 @@ class WidgetAddLedgerTest {
         override var pending: PendingWidgetAdd? = null
         override fun storedWidgetIds(): Set<Int> = shown.toSet()
         override fun place(add: PendingWidgetAdd) { shown += add.appWidgetId }
+        override fun removeSpace(spaceId: String): Set<Int> = emptySet()
     }
 
     @Test
     fun configureOkAfterProcessDeathPlacesTheWidget() {
         val host = FakeHost()
         val store = FakeStore()
-        val id = WidgetAddLedger(host, store).begin(targetAppKey = null, spanX = 2, spanY = 2).appWidgetId
+        val id = WidgetAddLedger(host, store).begin(targetAppKey = null, spanX = 2, spanY = 2, spaceId = Spaces.BIASA_ID).appWidgetId
 
         // The launcher process is killed while the configure activity is on screen, then restored.
         val restored = WidgetAddLedger(host, store)
@@ -51,7 +53,7 @@ class WidgetAddLedgerTest {
         val host = FakeHost()
         val store = FakeStore()
         val ledger = WidgetAddLedger(host, store)
-        ledger.begin(targetAppKey = "com.example", spanX = null, spanY = null)
+        ledger.begin(targetAppKey = "com.example", spanX = null, spanY = null, spaceId = Spaces.BIASA_ID)
 
         assertNull(ledger.complete(ok = false))
         assertEquals(emptySet<Int>(), host.ids)
@@ -74,7 +76,7 @@ class WidgetAddLedgerTest {
         val host = FakeHost(setOf(12))
         val store = FakeStore(mutableSetOf(12))
         val ledger = WidgetAddLedger(host, store)
-        val id = ledger.begin(targetAppKey = null, spanX = null, spanY = null).appWidgetId
+        val id = ledger.begin(targetAppKey = null, spanX = null, spanY = null, spaceId = Spaces.BIASA_ID).appWidgetId
 
         ledger.sweep(freshStart = false)
 
@@ -86,7 +88,7 @@ class WidgetAddLedgerTest {
     fun freshStartAbandonsThePendingAdd() {
         val host = FakeHost(setOf(12))
         val store = FakeStore(mutableSetOf(12))
-        WidgetAddLedger(host, store).begin(targetAppKey = null, spanX = null, spanY = null)
+        WidgetAddLedger(host, store).begin(targetAppKey = null, spanX = null, spanY = null, spaceId = Spaces.BIASA_ID)
 
         // Cold start (no saved instance state): the old activity result can never be delivered.
         WidgetAddLedger(host, store).sweep(freshStart = true)

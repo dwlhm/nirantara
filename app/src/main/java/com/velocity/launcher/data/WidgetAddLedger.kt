@@ -8,7 +8,12 @@ data class PendingWidgetAdd(
     val spanX: Int?,
     val spanY: Int?,
     /** Started by a pin request from another app (PinWidgetFlow), not by the home screen. */
-    val fromPin: Boolean = false
+    val fromPin: Boolean = false,
+    /**
+     * The space active when the add started: a top widget lands there, wherever the user is when
+     * the result comes back (spec/widget_lifecycle LandsWhereStarted).
+     */
+    val spaceId: String = Spaces.BIASA_ID
 )
 
 /** The widget ids AppWidgetService holds for this launcher's host. */
@@ -23,6 +28,8 @@ interface WidgetAddStore {
     var pending: PendingWidgetAdd?
     fun storedWidgetIds(): Set<Int>
     fun place(add: PendingWidgetAdd)
+    /** Forgets every top widget of [spaceId] and returns their ids. */
+    fun removeSpace(spaceId: String): Set<Int>
 }
 
 /**
@@ -35,9 +42,9 @@ interface WidgetAddStore {
  */
 class WidgetAddLedger(private val host: WidgetHostIds, private val store: WidgetAddStore) {
 
-    fun begin(targetAppKey: String?, spanX: Int?, spanY: Int?, fromPin: Boolean = false): PendingWidgetAdd {
+    fun begin(targetAppKey: String?, spanX: Int?, spanY: Int?, spaceId: String, fromPin: Boolean = false): PendingWidgetAdd {
         val id = host.allocate()
-        val add = PendingWidgetAdd(id, targetAppKey, spanX, spanY, fromPin)
+        val add = PendingWidgetAdd(id, targetAppKey, spanX, spanY, fromPin, spaceId)
         return add.also { store.pending = it }
     }
 
@@ -60,6 +67,21 @@ class WidgetAddLedger(private val host: WidgetHostIds, private val store: Widget
      */
     fun release(id: Int) {
         if (id !in store.storedWidgetIds() && store.pending?.appWidgetId != id) host.delete(id)
+    }
+
+    /**
+     * A space is deleted: its top widgets are forgotten and their ids freed, and a top widget add
+     * still pending for it is cancelled (its result is then ignored). Widgets attached to apps
+     * belong to no space and are left alone. Without this a deleted space leaks its ids
+     * (spec/widget_lifecycle SpacesKeepIds) or a late result lands in it (SpacesKeepPending).
+     */
+    fun deleteSpace(spaceId: String) {
+        val pending = store.pending
+        if (pending != null && pending.targetAppKey == null && pending.spaceId == spaceId) {
+            store.pending = null
+            host.delete(pending.appWidgetId)
+        }
+        store.removeSpace(spaceId).forEach(host::delete)
     }
 
     /**

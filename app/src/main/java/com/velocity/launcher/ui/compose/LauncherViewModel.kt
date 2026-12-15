@@ -323,7 +323,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val haptic = preferencesManager.hapticFeedbackEnabled
         val allowResizeBelowMin = preferencesManager.allowWidgetResizeBelowMin
         val topWidget = preferencesManager.topWidgetId
-        val topWidgetIds = preferencesManager.getTopWidgetIds()
+        val topWidgetIds = preferencesManager.getTopWidgetIds(preferencesManager.activeSpaceId)
         val history = preferencesManager.getSearchHistory()
         val launchCounts = preferencesManager.getSearchLaunchCounts()
         val savedWallpaperPath = preferencesManager.customWallpaperPath
@@ -863,10 +863,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
 
     // Top Header Widgets
-    fun addTopWidget(widgetId: Int) {
-        preferencesManager.addTopWidgetId(widgetId)
-        val ids = preferencesManager.getTopWidgetIds()
-        _state.update { it.copy(topWidgetIds = ids, topWidgetId = ids.firstOrNull() ?: -1, widgetsRevision = it.widgetsRevision + 1) }
+    /** Adds [widgetId] to the top grid of [spaceId]; the screen follows when that space is on it. */
+    fun addTopWidget(spaceId: String, widgetId: Int) {
+        preferencesManager.addTopWidgetId(spaceId, widgetId)
+        syncTopWidgets()
     }
 
     fun removeTopWidget(widgetId: Int, appWidgetHost: AppWidgetHost? = null) {
@@ -877,7 +877,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun syncTopWidgets() {
-        val ids = preferencesManager.getTopWidgetIds()
+        val ids = preferencesManager.getTopWidgetIds(preferencesManager.activeSpaceId)
         _state.update { current ->
             current.copy(
                 topWidgetIds = ids,
@@ -892,8 +892,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (first != -1) {
             removeTopWidget(first)
         } else {
-            preferencesManager.topWidgetId = -1
-            preferencesManager.setTopWidgetIds(emptyList())
+            preferencesManager.setTopWidgetIds(preferencesManager.activeSpaceId, emptyList())
             _state.update { it.copy(topWidgetId = -1, topWidgetIds = emptyList(), widgetsRevision = it.widgetsRevision + 1) }
         }
     }
@@ -920,9 +919,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             override fun storedWidgetIds(): Set<Int> = preferencesManager.allStoredWidgetIds() + heldWidgetIds
             override fun place(add: PendingWidgetAdd) {
                 val target = add.targetAppKey
-                if (target != null) addAppPopupWidget(target, add.appWidgetId) else addTopWidget(add.appWidgetId)
-                placeNewWidgetCell(add, if (target != null) preferencesManager.getPopupWidgetsForApp(target) else preferencesManager.getTopWidgetIds())
+                if (target != null) addAppPopupWidget(target, add.appWidgetId) else addTopWidget(add.spaceId, add.appWidgetId)
+                placeNewWidgetCell(add, if (target != null) preferencesManager.getPopupWidgetsForApp(target) else preferencesManager.getTopWidgetIds(add.spaceId))
             }
+            override fun removeSpace(spaceId: String): Set<Int> = preferencesManager.removeSpaceWidgets(spaceId)
         }
     )
 
@@ -942,7 +942,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     /** Allocates a widget id and records the add before any bind or configure activity starts. Main thread only. */
     fun beginWidgetAdd(host: AppWidgetHost, targetAppKey: String?, spanX: Int?, spanY: Int?): Int =
-        widgetAddLedger(host).begin(targetAppKey, spanX, spanY).appWidgetId
+        widgetAddLedger(host).begin(targetAppKey, spanX, spanY, preferencesManager.activeSpaceId).appWidgetId
+
+    /**
+     * Deletes [spaceId] (never Biasa): its top widgets and their host ids, a top widget add still
+     * pending for it, and its favourites and hidden items; the screen goes to Biasa if it was on
+     * it. Main thread only, like every ledger call.
+     */
+    fun deleteSpace(host: AppWidgetHost, spaceId: String) {
+        if (spaceId == Spaces.BIASA_ID) return
+        widgetAddLedger(host).deleteSpace(spaceId)
+        preferencesManager.removeSpaceItems(spaceId)
+        if (preferencesManager.activeSpaceId == spaceId) preferencesManager.activeSpaceId = Spaces.BIASA_ID
+        preferencesManager.spaces = preferencesManager.spaces.filter { it.id != spaceId }
+        syncTopWidgets()
+        reloadAppsAfterMutation()
+    }
 
     /** The pending add's bind or configure activity returned. Main thread only. */
     fun completeWidgetAdd(host: AppWidgetHost, ok: Boolean) {

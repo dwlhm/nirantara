@@ -212,7 +212,8 @@ class PinItemActivity : ComponentActivity() {
         val manager = AppWidgetManager.getInstance(this)
         val step = widgetFlow(request).start(
             bind = { id -> manager.bindAppWidgetIdIfAllowed(id, widget.profile, widget.provider, null) },
-            accept = { id -> accept(request, id) }
+            accept = { id -> accept(request, id) },
+            spaceId = prefs.activeSpaceId
         )
         if (step is PinWidgetFlow.Step.NeedsBind) {
             bindingId = step.appWidgetId
@@ -259,13 +260,14 @@ class PinItemActivity : ComponentActivity() {
                 set(value) { prefs.pendingWidgetAdd = value }
             override fun storedWidgetIds(): Set<Int> = prefs.allStoredWidgetIds()
             override fun place(add: PendingWidgetAdd) {
-                prefs.addTopWidgetId(add.appWidgetId)
+                prefs.addTopWidgetId(add.spaceId, add.appWidgetId)
                 val info = request?.getAppWidgetProviderInfo(this@PinItemActivity)
                 val cellDp = widgetCellDpForScreen(resources.configuration.screenWidthDp)
                 val (spanX, spanY) = info?.let { defaultWidgetCells(it, cellDp) } ?: (WidgetGrid2D.DEFAULT_COLUMNS to 1)
-                placeNewWidgetCell(prefs, add.appWidgetId, prefs.getTopWidgetIds(), spanX, spanY)
+                placeNewWidgetCell(prefs, add.appWidgetId, prefs.getTopWidgetIds(add.spaceId), spanX, spanY)
                 HomeChanges.notifyChanged()
             }
+            override fun removeSpace(spaceId: String): Set<Int> = prefs.removeSpaceWidgets(spaceId)
         }
         val host = object : WidgetHostIds {
             override fun allocate(): Int = widgetHost.allocateAppWidgetId()

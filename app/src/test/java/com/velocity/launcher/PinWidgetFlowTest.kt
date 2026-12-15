@@ -1,6 +1,7 @@
 package com.velocity.launcher
 
 import com.velocity.launcher.data.PendingWidgetAdd
+import com.velocity.launcher.data.Spaces
 import com.velocity.launcher.data.PinWidgetFlow
 import com.velocity.launcher.data.PinWidgetFlow.Step
 import com.velocity.launcher.data.PreferencesManager
@@ -26,6 +27,7 @@ class PinWidgetFlowTest {
         override var pending: PendingWidgetAdd? = null
         override fun storedWidgetIds(): Set<Int> = shown.toSet()
         override fun place(add: PendingWidgetAdd) { shown += add.appWidgetId }
+        override fun removeSpace(spaceId: String): Set<Int> = emptySet()
     }
 
     private val host = FakeHost()
@@ -74,7 +76,7 @@ class PinWidgetFlowTest {
 
     @Test
     fun homeAddStillWaitingRefusesThePinWithoutAllocating() {
-        val homeAdd = WidgetAddLedger(host, store).begin(targetAppKey = null, spanX = 2, spanY = 2)
+        val homeAdd = WidgetAddLedger(host, store).begin(targetAppKey = null, spanX = 2, spanY = 2, spaceId = Spaces.BIASA_ID)
 
         assertEquals(Step.Busy, flow().start(bind = { true }, accept = { error("must not accept") }))
         assertEquals(homeAdd, store.pending)
@@ -99,7 +101,7 @@ class PinWidgetFlowTest {
     @Test
     fun bindResultAfterTheHomeReplacedThePendingAddLeavesThatAddAlone() {
         val pinId = (flow().start(bind = { false }, accept = { true }) as Step.NeedsBind).appWidgetId
-        val homeAdd = WidgetAddLedger(host, store).begin(targetAppKey = null, spanX = 2, spanY = 2)
+        val homeAdd = WidgetAddLedger(host, store).begin(targetAppKey = null, spanX = 2, spanY = 2, spaceId = Spaces.BIASA_ID)
 
         assertEquals(Step.Finished(added = false), flow().onBindResult(pinId, ok = true) { error("not the pin's add") })
         assertEquals(homeAdd, store.pending)
@@ -116,7 +118,7 @@ class PinWidgetFlowTest {
     fun pinScreenClosedAfterTheHomeReplacedItsAddFreesItsId() {
         val pinId = (flow().start(bind = { false }, accept = { true }) as Step.NeedsBind).appWidgetId
         val ledger = WidgetAddLedger(host, store)
-        ledger.begin(targetAppKey = null, spanX = 1, spanY = 1)
+        ledger.begin(targetAppKey = null, spanX = 1, spanY = 1, spaceId = Spaces.BIASA_ID)
         ledger.complete(ok = true)
 
         flow().abandon(pinId)

@@ -1,5 +1,6 @@
 package com.velocity.launcher
 
+import com.velocity.launcher.data.Spaces
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.SharedPreferences
@@ -282,7 +283,7 @@ class WidgetGridPlacementTest {
     // 8. Default span fallback tests (JVM: AppWidgetProviderInfo.targetCellWidth/Height not constructible, test the minWidth/minHeight fallback)
     @Test
     fun cleanupWidgets_removesStaleIds() {
-        preferencesManager.setTopWidgetIds(listOf(12, 13))
+        preferencesManager.setTopWidgetIds(Spaces.BIASA_ID, listOf(12, 13))
         fakePrefs.edit().putString("widget_grid_13", "0_0_4_2").apply()
         preferencesManager.removeInvalidWidgetIds(setOf(12))
         assertEquals("12", fakePrefs.getString("top_widget_ids", null))
@@ -291,7 +292,7 @@ class WidgetGridPlacementTest {
 
     @Test
     fun cleanupWidgets_keepsValidIds() {
-        preferencesManager.setTopWidgetIds(listOf(12, 13))
+        preferencesManager.setTopWidgetIds(Spaces.BIASA_ID, listOf(12, 13))
         fakePrefs.edit().putString("widget_grid_13", "0_0_4_2").apply()
         preferencesManager.removeInvalidWidgetIds(setOf(12, 13))
         assertEquals("12,13", fakePrefs.getString("top_widget_ids", null))

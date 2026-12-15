@@ -1,5 +1,6 @@
 package com.velocity.launcher
 
+import com.velocity.launcher.data.Spaces
 import com.velocity.launcher.data.PreferencesManager
 import com.velocity.launcher.data.WidgetGridPlacement
 import io.kotest.property.Arb
@@ -32,7 +33,7 @@ class WidgetPrefsReconcilePropertiesTest {
     )
 
     private fun PreferencesManager.snapshot(id: Int): Snapshot {
-        val top = getTopWidgetIds()
+        val top = getTopWidgetIds(Spaces.BIASA_ID)
         return Snapshot(
             inTop = id in top,
             topIndex = top.filter { it in top }.indexOf(id),
@@ -58,7 +59,7 @@ class WidgetPrefsReconcilePropertiesTest {
 
     private fun load(stored: Stored): PreferencesManager {
         val pm = PreferencesManager(PrefsContext(MapPrefs()))
-        pm.setTopWidgetIds(stored.top)
+        pm.setTopWidgetIds(Spaces.BIASA_ID, stored.top)
         stored.popups.forEach { (pkg, id) -> pm.addPopupWidgetForApp(pkg, id) }
         stored.extra.forEach { id ->
             pm.setWidgetGridPlacement(id, row = id % 3, startCol = id % 4, spanX = 1 + id % 4, spanY = 1 + id % 2)
@@ -76,7 +77,7 @@ class WidgetPrefsReconcilePropertiesTest {
             val pm = load(stored)
             val before = pm.allStoredWidgetIds()
             val keptBefore = (before intersect stored.valid).associateWith { pm.snapshot(it) }
-            val topOrderBefore = pm.getTopWidgetIds().filter { it in stored.valid }
+            val topOrderBefore = pm.getTopWidgetIds(Spaces.BIASA_ID).filter { it in stored.valid }
 
             pm.removeInvalidWidgetIds(stored.valid)
 
@@ -87,7 +88,7 @@ class WidgetPrefsReconcilePropertiesTest {
                 val now = pm.snapshot(id)
                 assertEquals("valid id $id changed (stored=$stored)", snap.copy(topIndex = 0), now.copy(topIndex = 0))
             }
-            assertEquals("top widget order changed (stored=$stored)", topOrderBefore, pm.getTopWidgetIds())
+            assertEquals("top widget order changed (stored=$stored)", topOrderBefore, pm.getTopWidgetIds(Spaces.BIASA_ID))
         }
     }
 

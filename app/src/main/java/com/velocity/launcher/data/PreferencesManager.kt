@@ -142,6 +142,8 @@ data class WidgetPrefsSnapshot(
     val popupIndex: Int?,
     val cell: CellRect?,
     val span: Int?,
+    /** The space whose top grid held it ([topIndex] is a position there). */
+    val topSpaceId: String = Spaces.BIASA_ID,
     val height: Int?,
     val placement: WidgetGridPlacement?
 )
@@ -212,6 +214,7 @@ class PreferencesManager(context: Context) {
         /** Favourites and hidden items of a space other than Biasa, which keeps the keys from before spaces. */
         private const val KEY_SPACE_FAVORITES_PREFIX = "space_favorites_"
         private const val KEY_SPACE_HIDDEN_PREFIX = "space_hidden_"
+        private const val KEY_SPACE_TOP_WIDGET_IDS_PREFIX = "space_top_widget_ids_"
         private const val KEY_GESTURE_SWIPE_DOWN = "gesture_swipe_down_notifications"
         private const val KEY_GESTURE_DOUBLE_TAP_LOCK = "gesture_double_tap_lock"
         private const val KEY_SEARCH_HISTORY = "search_history"
@@ -492,39 +495,63 @@ class PreferencesManager(context: Context) {
             onBlobWrite()
         }
 
-    fun getTopWidgetIds(): List<Int> {
-        val raw = prefs.getString(KEY_TOP_WIDGET_IDS, null)
+    /**
+     * The top widgets of [spaceId], in order. Each space has its own (the Spaces spec): Biasa keeps
+     * the keys from before spaces, every other space stores its list under its id.
+     */
+    fun getTopWidgetIds(spaceId: String): List<Int> {
+        val raw = prefs.getString(topWidgetIdsKey(spaceId), null)
         if (!raw.isNullOrBlank()) {
             val ids = raw.split(",").mapNotNull { it.trim().toIntOrNull() }
             if (ids.isNotEmpty()) return ids
         }
+        if (spaceId != Spaces.BIASA_ID) return emptyList()
         val legacy = topWidgetId
         return if (legacy != -1) listOf(legacy) else emptyList()
     }
 
-    fun setTopWidgetIds(ids: List<Int>) {
+    private fun topWidgetIdsKey(spaceId: String) =
+        if (spaceId == Spaces.BIASA_ID) KEY_TOP_WIDGET_IDS else KEY_SPACE_TOP_WIDGET_IDS_PREFIX + spaceId
+
+    fun setTopWidgetIds(spaceId: String, ids: List<Int>) {
         if (ids.isEmpty()) {
-            prefs.edit().remove(KEY_TOP_WIDGET_IDS).apply()
-            topWidgetId = -1
+            prefs.edit().remove(topWidgetIdsKey(spaceId)).apply()
+            if (spaceId == Spaces.BIASA_ID) topWidgetId = -1
         } else {
-            prefs.edit().putString(KEY_TOP_WIDGET_IDS, ids.joinToString(",")).apply()
-            topWidgetId = ids.first()
+            prefs.edit().putString(topWidgetIdsKey(spaceId), ids.joinToString(",")).apply()
+            if (spaceId == Spaces.BIASA_ID) topWidgetId = ids.first()
         }
         onBlobWrite()
     }
 
-    fun addTopWidgetId(id: Int) {
-        val current = getTopWidgetIds().toMutableList()
+    fun addTopWidgetId(spaceId: String, id: Int) {
+        val current = getTopWidgetIds(spaceId).toMutableList()
         if (!current.contains(id)) {
             current.add(id)
-            setTopWidgetIds(current)
+            setTopWidgetIds(spaceId, current)
         }
     }
 
-    fun removeTopWidgetId(id: Int) {
-        val current = getTopWidgetIds().toMutableList()
+    fun removeTopWidgetId(spaceId: String, id: Int) {
+        val current = getTopWidgetIds(spaceId).toMutableList()
         current.remove(id)
-        setTopWidgetIds(current)
+        setTopWidgetIds(spaceId, current)
+    }
+
+    /** The space whose top grid holds [widgetId], or null when none does. */
+    fun topWidgetSpace(widgetId: Int): String? = spaces.firstOrNull { widgetId in getTopWidgetIds(it.id) }?.id
+
+    /**
+     * Forgets every top widget of [spaceId] (its list, cells and sizes) and returns their ids, whose
+     * host ids are the caller's to free. Biasa's are never dropped.
+     */
+    fun removeSpaceWidgets(spaceId: String): Set<Int> {
+        if (spaceId == Spaces.BIASA_ID) return emptySet()
+        val ids = getTopWidgetIds(spaceId).toSet()
+        ids.forEach { removeWidget(it) }
+        prefs.edit().remove(topWidgetIdsKey(spaceId)).apply()
+        onBlobWrite()
+        return ids
     }
 
     // Pop-up Widgets (stored as packageName=id1,id2,id3 entries)
@@ -775,7 +802,7 @@ class PreferencesManager(context: Context) {
         ifCurrent(cachedStoredWidgetIds)?.let { return it }
         val generation = blobWriteGeneration.get()
         val ids = mutableSetOf<Int>()
-        getTopWidgetIds().forEach { ids += it }
+        spaces.forEach { space -> getTopWidgetIds(space.id).forEach { ids += it } }
         getPopupWidgets().values.flatten().forEach { ids += it }
         prefs.all.keys.forEach { key ->
             key.removePrefix(KEY_WIDGET_GRID_PREFIX).toIntOrNull()?.let { ids += it }
@@ -791,7 +818,10 @@ class PreferencesManager(context: Context) {
     fun removeInvalidWidgetIds(validIds: Set<Int>) {
         val stale = allStoredWidgetIds() - validIds
         if (stale.isEmpty()) return
-        setTopWidgetIds(getTopWidgetIds().filterNot { it in stale })
+        spaces.forEach { space ->
+            val ids = getTopWidgetIds(space.id)
+            if (ids.any { it in stale }) setTopWidgetIds(space.id, ids.filterNot { it in stale })
+        }
         val popupWidgets = getPopupWidgets()
         val newPopup = popupWidgets
             .mapValues { (_, ids) -> ids.filterNot { it in stale } }
@@ -822,10 +852,12 @@ class PreferencesManager(context: Context) {
     var pendingWidgetAdd: PendingWidgetAdd?
         get() {
             val parts = prefs.getString(KEY_PENDING_WIDGET_ADD, null)?.split("|") ?: return null
-            if (parts.size != 4 && parts.size != 5) return null
+            if (parts.size !in 4..6) return null
             val id = parts[0].toIntOrNull() ?: return null
             val target = parts[1].ifEmpty { null }?.let(AppKey::dec)
-            return PendingWidgetAdd(id, target, parts[2].toIntOrNull(), parts[3].toIntOrNull(), parts.getOrNull(4) == "1")
+            // An entry from before spaces has no space: it was Biasa's.
+            val spaceId = parts.getOrNull(5)?.ifEmpty { null }?.let(AppKey::dec) ?: Spaces.BIASA_ID
+            return PendingWidgetAdd(id, target, parts[2].toIntOrNull(), parts[3].toIntOrNull(), parts.getOrNull(4) == "1", spaceId)
         }
         set(value) {
             val editor = prefs.edit()
@@ -839,7 +871,8 @@ class PreferencesManager(context: Context) {
                         value.targetAppKey?.let(AppKey::enc) ?: "",
                         value.spanX ?: "",
                         value.spanY ?: "",
-                        if (value.fromPin) 1 else 0
+                        if (value.fromPin) 1 else 0,
+                        AppKey.enc(value.spaceId)
                     ).joinToString("|")
                 )
             }
@@ -870,9 +903,11 @@ class PreferencesManager(context: Context) {
      */
     fun removeWidget(widgetId: Int): WidgetPrefsSnapshot {
         val owner = getPopupWidgets().entries.firstOrNull { widgetId in it.value }
+        val topSpaceId = topWidgetSpace(widgetId) ?: Spaces.BIASA_ID
         val snapshot = WidgetPrefsSnapshot(
             id = widgetId,
-            topIndex = getTopWidgetIds().indexOf(widgetId).takeIf { it >= 0 },
+            topIndex = getTopWidgetIds(topSpaceId).indexOf(widgetId).takeIf { it >= 0 },
+            topSpaceId = topSpaceId,
             popupOwner = owner?.key,
             popupIndex = owner?.value?.indexOf(widgetId),
             cell = getWidgetCell(widgetId),
@@ -880,7 +915,7 @@ class PreferencesManager(context: Context) {
             height = getWidgetCustomHeight(widgetId),
             placement = getWidgetGridPlacement(widgetId)
         )
-        if (snapshot.topIndex != null) removeTopWidgetId(widgetId)
+        if (snapshot.topIndex != null) removeTopWidgetId(topSpaceId, widgetId)
         if (owner != null) removePopupWidgetForApp(owner.key, widgetId)
         setWidgetCustomSpan(widgetId, null)
         setWidgetCustomHeight(widgetId, null)
@@ -898,9 +933,12 @@ class PreferencesManager(context: Context) {
         val siblings: List<Int>
         when {
             snapshot.topIndex != null -> {
-                val ids = getTopWidgetIds().filter { it != id }.toMutableList()
+                // Back in its space; a space deleted since puts it in Biasa, so it is never stored
+                // under a space that no longer exists.
+                val spaceId = snapshot.topSpaceId.takeIf { s -> spaces.any { it.id == s } } ?: Spaces.BIASA_ID
+                val ids = getTopWidgetIds(spaceId).filter { it != id }.toMutableList()
                 ids.add(snapshot.topIndex.coerceAtMost(ids.size), id)
-                setTopWidgetIds(ids)
+                setTopWidgetIds(spaceId, ids)
                 siblings = ids
             }
             snapshot.popupOwner != null -> {
@@ -977,6 +1015,8 @@ class PreferencesManager(context: Context) {
         get() = Spaces.decode(prefs.getString(KEY_SPACES, null))
         set(value) {
             prefs.edit().putString(KEY_SPACES, Spaces.encode(value)).apply()
+            // Which spaces exist decides which top widget lists count as stored.
+            onBlobWrite()
         }
 
     /** The space on screen; a space that no longer exists reads as Biasa. */

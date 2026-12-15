@@ -1,5 +1,6 @@
 package com.velocity.launcher
 
+import com.velocity.launcher.data.Spaces
 import com.velocity.launcher.data.PreferencesManager
 import com.velocity.launcher.ui.widget.CellRect
 import com.velocity.launcher.ui.widget.WidgetGrid2D
@@ -35,7 +36,7 @@ class WidgetUndoPropertiesTest {
 
     private fun load(layout: Layout): PreferencesManager {
         val pm = PreferencesManager(PrefsContext(MapPrefs()))
-        pm.setTopWidgetIds(layout.top)
+        pm.setTopWidgetIds(Spaces.BIASA_ID, layout.top)
         layout.popups.forEach { (pkg, ids) -> ids.forEach { pm.addPopupWidgetForApp(pkg, it) } }
         (layout.top + layout.popups.values.flatten()).forEach { id ->
             val row = (layout.top.indexOf(id).takeIf { it >= 0 } ?: layout.popups.values.first { id in it }.indexOf(id)) * 2
@@ -47,7 +48,7 @@ class WidgetUndoPropertiesTest {
     }
 
     private fun PreferencesManager.everything(ids: Collection<Int>) = Triple(
-        getTopWidgetIds(),
+        getTopWidgetIds(Spaces.BIASA_ID),
         getPopupWidgets(),
         ids.associateWith { listOf(getWidgetCell(it), getWidgetCustomSpan(it), getWidgetCustomHeight(it), getWidgetGridPlacement(it)) }
     )
@@ -63,7 +64,7 @@ class WidgetUndoPropertiesTest {
             val before = pm.everything(ids)
 
             val snapshot = pm.removeWidget(id)
-            assertTrue("removed from every container", id !in pm.getTopWidgetIds() && pm.getPopupWidgets().values.none { id in it })
+            assertTrue("removed from every container", id !in pm.getTopWidgetIds(Spaces.BIASA_ID) && pm.getPopupWidgets().values.none { id in it })
             pm.restoreWidget(snapshot)
 
             assertEquals(before, pm.everything(ids))
@@ -86,7 +87,7 @@ class WidgetUndoPropertiesTest {
 
             val cells = container.mapNotNull { other -> pm.getWidgetCell(other)?.let { other to it } }.toMap()
             assertTrue("cells overlap after restore: $cells", WidgetGrid2D().isValid(cells))
-            assertTrue("the widget is back in its container", id in pm.getTopWidgetIds() || pm.getPopupWidgets().values.any { id in it })
+            assertTrue("the widget is back in its container", id in pm.getTopWidgetIds(Spaces.BIASA_ID) || pm.getPopupWidgets().values.any { id in it })
         }
     }
 }

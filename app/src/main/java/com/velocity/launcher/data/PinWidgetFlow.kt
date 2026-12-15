@@ -29,12 +29,15 @@ class PinWidgetFlow(private val ledger: WidgetAddLedger, private val store: Widg
         data class Finished(val added: Boolean) : Step
     }
 
-    /** [bind] binds the new id without a dialog when allowed; [accept] accepts the request with it. */
-    fun start(bind: (Int) -> Boolean, accept: (Int) -> Boolean): Step {
+    /**
+     * [bind] binds the new id without a dialog when allowed; [accept] accepts the request with it.
+     * The widget lands in [spaceId], the space active when the request came.
+     */
+    fun start(bind: (Int) -> Boolean, accept: (Int) -> Boolean, spaceId: String = Spaces.BIASA_ID): Step {
         val pending = store.pending
         if (pending != null && !pending.fromPin) return Step.Busy
         if (pending != null) ledger.complete(ok = false)
-        val id = ledger.begin(targetAppKey = null, spanX = null, spanY = null, fromPin = true).appWidgetId
+        val id = ledger.begin(targetAppKey = null, spanX = null, spanY = null, spaceId = spaceId, fromPin = true).appWidgetId
         return if (bind(id)) finish(id, accept) else Step.NeedsBind(id)
     }
 
