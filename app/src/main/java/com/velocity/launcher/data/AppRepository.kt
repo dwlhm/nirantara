@@ -91,8 +91,10 @@ class AppRepository(
         }
         preferencesManager.migrateToSpaces()
 
-        val favoriteAppsSet = preferencesManager.getFavoriteApps()
-        val hiddenAppsSet = preferencesManager.getHiddenApps()
+        // isFavorite and isHidden are the active space's states.
+        val itemStates = preferencesManager.itemStates(preferencesManager.activeSpaceId)
+        val favoriteAppsSet = itemStates.filterValues { it == ItemState.FAVORITE }.keys
+        val hiddenAppsSet = itemStates.filterValues { it == ItemState.HIDDEN }.keys
         val popupWidgetsMap = preferencesManager.getPopupWidgets()
         val customLabels = preferencesManager.customLabels
 

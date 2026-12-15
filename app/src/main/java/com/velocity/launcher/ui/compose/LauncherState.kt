@@ -67,6 +67,8 @@ data class FolderModel(
 @Immutable
 data class LauncherState(
     val allApps: List<AppModel> = emptyList(),
+    /** What search and its suggestions look through in the active space (SpaceListing.searchApps). */
+    val searchApps: List<AppModel> = emptyList(),
     val favoriteApps: List<AppModel> = emptyList(),
     /** Shortcuts pinned to the favourites, resolved and in order. */
     val pinnedShortcuts: List<ShortcutInfo> = emptyList(),

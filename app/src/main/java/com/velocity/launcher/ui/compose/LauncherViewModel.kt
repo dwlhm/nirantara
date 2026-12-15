@@ -37,6 +37,9 @@ import com.velocity.launcher.data.CustomLabels
 import java.util.UUID
 import android.os.UserHandle
 import com.velocity.launcher.data.Folders
+import com.velocity.launcher.data.ItemState
+import com.velocity.launcher.data.SpaceListing
+import com.velocity.launcher.data.Spaces
 import com.velocity.launcher.data.Folder
 import com.velocity.launcher.data.AppKey
 import com.velocity.launcher.data.PendingWidgetAdd
@@ -374,20 +377,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         // Everything the home list shows; search keeps using visibleApps, Nirantara included.
         val homeApps = listedApps(visibleApps, getApplication<Application>().packageName)
 
-        val favoriteApps = homeApps.filter { it.isFavorite }
-
         // Folders show the visible apps they hold; those apps leave the A-Z list (a favourite one
-        // still shows under Favourites, where the user put it).
-        val favoriteKeys = preferencesManager.getFavoriteApps()
+        // still shows under Favourites, where the user put it). What shows follows the active space.
+        val activeSpaceId = preferencesManager.activeSpaceId
+        val space = preferencesManager.spaces.firstOrNull { it.id == activeSpaceId } ?: Spaces.biasa()
         val serials = HashMap<UserHandle, Long>()
         val appsByKey = homeApps.associateBy { app ->
             AppKey(app.packageName, app.className, serials.getOrPut(app.userHandle) { repository.userSerial(app.userHandle) })
         }
-        val folders = Folders.resolve(preferencesManager.folders, appsByKey).map { (folder, folderApps) ->
-            FolderModel(folder.id, folder.name, folderApps, Folders.favoriteKey(folder.id) in favoriteKeys)
-        }
+        val listing = SpaceListing.of(
+            space, preferencesManager.itemStates(activeSpaceId), homeApps, appsByKey, preferencesManager.folders, visibleApps, apps
+        )
+        val favoriteApps = listing.favorites
+        val folders = listing.folders.map { FolderModel(it.folder.id, it.folder.name, it.apps, it.isFavorite) }
         val appFolderIds = folders.flatMap { folder -> folder.apps.map { it.id to folder.id } }.toMap()
-        val nonFavoriteApps = homeApps.filter { !it.isFavorite && it.id !in appFolderIds }
+        val nonFavoriteApps = listing.alphabetApps
 
         val sectionsMap = mutableMapOf<String, MutableList<AppModel>>()
         for (app in nonFavoriteApps) {
@@ -420,7 +424,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             add(RAIL_NIRANTARA_ENTRY)
         }
 
-        val suggestions = Suggestions.of(apps, launchCounts)
+        val suggestions = Suggestions.of(listing.searchApps, launchCounts)
 
         val pinnedRefs = preferencesManager.pinnedShortcuts
         val pinnedShortcuts = repository.resolveShortcuts(pinnedRefs)
@@ -440,6 +444,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 activePopupApp = updatedPopupApp,
                 activeBottomSheetApp = updatedSheetApp,
                 allApps = visibleApps,
+                searchApps = listing.searchApps,
                 favoriteApps = favoriteApps,
                 pinnedShortcuts = pinnedShortcuts,
                 pinnedShortcutRefs = pinnedRefs.toSet(),
@@ -642,8 +647,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     // App Pinning / Favorite
+    /** Favourites [app] in the active space, or drops the favourite; a hidden app cannot become one. */
     fun toggleFavorite(app: AppModel) {
-        preferencesManager.toggleFavoriteApp(app.appKey)
+        if (app.isHidden) return
+        preferencesManager.setItemState(preferencesManager.activeSpaceId, app.appKey, if (app.isFavorite) null else ItemState.FAVORITE)
         // The reload re-resolves activeBottomSheetApp against the fresh list, which already carries
         // the new isFavorite, so a second state update for it would only cost a recomposition.
         reloadAppsAfterMutation()
@@ -691,13 +698,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     /** Deletes the folder; its apps go back to the list and its favourite entry goes with it. */
     fun deleteFolder(folderId: String) {
-        preferencesManager.removeFavoriteApp(Folders.favoriteKey(folderId))
+        // The folder is gone from every space.
+        preferencesManager.spaces.forEach { preferencesManager.setItemState(it.id, Folders.favoriteKey(folderId), null) }
         _state.update { it.copy(activeFolderSheetId = null, activeFolderPopupId = null) }
         updateFolders { Folders.delete(it, folderId) }
     }
 
     fun toggleFolderFavorite(folderId: String) {
-        preferencesManager.toggleFavoriteApp(Folders.favoriteKey(folderId))
+        val spaceId = preferencesManager.activeSpaceId
+        val key = Folders.favoriteKey(folderId)
+        val favorite = preferencesManager.itemStates(spaceId)[key] == ItemState.FAVORITE
+        preferencesManager.setItemState(spaceId, key, if (favorite) null else ItemState.FAVORITE)
         reloadAppsAfterMutation()
     }
 
@@ -729,14 +740,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // App Hiding
     fun toggleHideApp(app: AppModel) {
         val nextHidden = !app.isHidden
-        preferencesManager.setAppHidden(app.appKey, nextHidden)
+        // Hiding a favourite drops the favourite (Spaces.withState); undo gives it back.
+        preferencesManager.setItemState(preferencesManager.activeSpaceId, app.appKey, if (nextHidden) ItemState.HIDDEN else null)
         reloadAppsAfterMutation()
         closeBottomSheet()
         if (nextHidden) offerUndo(PendingUndo.HiddenApp(app, ++undoTokens), appWidgetHost = null)
     }
 
     fun unhideApp(app: AppModel) {
-        preferencesManager.setAppHidden(app.appKey, false)
+        preferencesManager.setItemState(preferencesManager.activeSpaceId, app.appKey, null)
         reloadAppsAfterMutation()
     }
 
@@ -1030,7 +1042,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         searchRankingJob?.cancel()
         val launchCounts = preferencesManager.getSearchLaunchCounts()
         val history = preferencesManager.getSearchHistory()
-        val suggestions = Suggestions.of(_state.value.allApps, launchCounts)
+        val suggestions = Suggestions.of(_state.value.searchApps, launchCounts)
 
         _state.update {
             it.copy(
@@ -1065,7 +1077,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             delay(SEARCH_DEBOUNCE_MS)
             val launchCounts = preferencesManager.getSearchLaunchCounts()
             val results = withFolderMatches(
-                repository.filterAndRankApps(_state.value.allApps, query, launchCounts),
+                repository.filterAndRankApps(_state.value.searchApps, query, launchCounts),
                 _state.value.folders,
                 query
             )
@@ -1210,7 +1222,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _state.update { it.copy(pendingUndo = null) }
         when (pending) {
             is PendingUndo.HiddenApp -> {
-                preferencesManager.setAppHidden(pending.app.appKey, false)
+                preferencesManager.setItemState(
+                    preferencesManager.activeSpaceId, pending.app.appKey, if (pending.app.isFavorite) ItemState.FAVORITE else null
+                )
                 reloadAppsAfterMutation()
             }
             is PendingUndo.RemovedWidget -> {
