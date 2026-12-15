@@ -60,7 +60,9 @@ internal fun IconStyleSection(
     onHideAppIconsChange: (Boolean) -> Unit,
     iconPacks: List<com.velocity.launcher.data.InstalledIconPack> = emptyList(),
     iconPack: String? = null,
-    onIconPackChange: (String?) -> Unit = {}
+    onIconPackChange: (String?) -> Unit = {},
+    forcedMonochrome: Boolean = false,
+    onForcedMonochromeChange: (Boolean) -> Unit = {}
 ) {
     val colors = ArusTokens.colors
     Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -125,6 +127,14 @@ internal fun IconStyleSection(
             onCheckedChange = onThemedIconsChange,
             enabled = themingAvailable
         )
+        if (themedIcons && themingAvailable) {
+            GestureSwitchRow(
+                title = stringResource(R.string.icon_forced_monochrome),
+                subtitle = stringResource(R.string.icon_forced_monochrome_body),
+                checked = forcedMonochrome,
+                onCheckedChange = onForcedMonochromeChange
+            )
+        }
         GestureSwitchRow(
             title = stringResource(R.string.icon_hide),
             subtitle = stringResource(R.string.icon_hide_body),

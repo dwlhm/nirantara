@@ -1200,6 +1200,7 @@ private fun SingleSideWaveScrollbar(
                             Text(
                                 text = letterToShow,
                                 color = arus.ink,
+                                fontFamily = ArusFonts.display,
                                 fontSize = bubbleFontSize,
                                 fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center,

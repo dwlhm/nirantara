@@ -32,6 +32,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Delete
@@ -210,7 +212,7 @@ fun NewSpaceScreen(
             } else {
                 val filteredApps = remember(allApps, searchQuery) {
                     val q = searchQuery.trim().lowercase()
-                    if (q.isEmpty()) allApps else allApps.filter { it.normalizedLabel.contains(q) }
+                    if (q.isEmpty()) allApps else allApps.filter { appMatchesEditorQuery(it, q) }
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     SpaceAppSearchField(
@@ -302,7 +304,10 @@ fun SpaceSettingsScreen(
     onSetAppState: (spaceId: String, appKey: String, state: ItemState?) -> Unit,
     onDeleteSpace: (spaceId: String) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hasWorkProfile: Boolean = false,
+    onMoveSpace: (spaceId: String, delta: Int) -> Unit = { _, _ -> },
+    onMoveFavoriteApp: (spaceId: String, appKey: String, delta: Int) -> Unit = { _, _, _ -> }
 ) {
     val colors = ArusTokens.colors
     var selectedId by remember(initialSpaceId) { mutableStateOf(initialSpaceId) }
@@ -318,7 +323,7 @@ fun SpaceSettingsScreen(
     val states = spaceItemStates[space.id].orEmpty()
     val filteredApps = remember(allApps, searchQuery) {
         val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) allApps else allApps.filter { it.normalizedLabel.contains(q) }
+        if (q.isEmpty()) allApps else allApps.filter { appMatchesEditorQuery(it, q) }
     }
 
     BackHandler(onBack = onClose)
@@ -389,6 +394,19 @@ fun SpaceSettingsScreen(
                                         fontSize = 14.sp,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                     )
+                                    if (selected && candidate.id != Spaces.BIASA_ID && spaces.size > 2) {
+                                        val idx = spaces.indexOfFirst { it.id == candidate.id }
+                                        if (idx > 1) {
+                                            IconButton(onClick = { onMoveSpace(candidate.id, -1) }, modifier = Modifier.size(24.dp)) {
+                                                Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.reorder_up), tint = colors.arus, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                        if (idx in 1 until spaces.lastIndex) {
+                                            IconButton(onClick = { onMoveSpace(candidate.id, 1) }, modifier = Modifier.size(24.dp)) {
+                                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.reorder_down), tint = colors.arus, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -423,7 +441,10 @@ fun SpaceSettingsScreen(
                         foreignBadges = space.foreignBadges,
                         onShowAlphaListChange = { onUpdateSpace(space.copy(showAlphaList = it)) },
                         onCrossSpaceSearchChange = { onUpdateSpace(space.copy(crossSpaceSearch = it)) },
-                        onForeignBadgesChange = { onUpdateSpace(space.copy(foreignBadges = it)) }
+                        onForeignBadgesChange = { onUpdateSpace(space.copy(foreignBadges = it)) },
+                        showPauseWorkProfile = hasWorkProfile,
+                        pauseWorkProfile = space.pauseWorkProfile,
+                        onPauseWorkProfileChange = { onUpdateSpace(space.copy(pauseWorkProfile = it)) }
                     )
                 }
 
@@ -458,7 +479,13 @@ fun SpaceSettingsScreen(
                         onToggleHidden = {
                             val next = Spaces.toggleHiddenInMap(states, app.appKey, space.showAlphaList)[app.appKey]
                             if (next != currentState) onSetAppState(space.id, app.appKey, next)
-                        }
+                        },
+                        onMoveFavoriteUp = if (currentState == ItemState.FAVORITE) {
+                            { onMoveFavoriteApp(space.id, app.appKey, -1) }
+                        } else null,
+                        onMoveFavoriteDown = if (currentState == ItemState.FAVORITE) {
+                            { onMoveFavoriteApp(space.id, app.appKey, 1) }
+                        } else null
                     )
                 }
 
@@ -713,7 +740,10 @@ private fun SpaceToggleCard(
     foreignBadges: Boolean,
     onShowAlphaListChange: (Boolean) -> Unit,
     onCrossSpaceSearchChange: (Boolean) -> Unit,
-    onForeignBadgesChange: (Boolean) -> Unit
+    onForeignBadgesChange: (Boolean) -> Unit,
+    showPauseWorkProfile: Boolean = false,
+    pauseWorkProfile: Boolean = false,
+    onPauseWorkProfileChange: (Boolean) -> Unit = {}
 ) {
     val colors = ArusTokens.colors
     Column(
@@ -741,6 +771,14 @@ private fun SpaceToggleCard(
             checked = foreignBadges,
             onCheckedChange = onForeignBadgesChange
         )
+        if (showPauseWorkProfile) {
+            SpaceToggleRow(
+                title = stringResource(R.string.work_profile_pause_in_space),
+                subtitle = stringResource(R.string.work_profile_pause_in_space_body),
+                checked = pauseWorkProfile,
+                onCheckedChange = onPauseWorkProfileChange
+            )
+        }
     }
 }
 
@@ -836,7 +874,9 @@ internal fun SpaceAppEditorRow(
     showAlphaList: Boolean,
     getIconBitmap: (AppModel) -> ImageBitmap?,
     onToggleFavorite: () -> Unit,
-    onToggleHidden: () -> Unit
+    onToggleHidden: () -> Unit,
+    onMoveFavoriteUp: (() -> Unit)? = null,
+    onMoveFavoriteDown: (() -> Unit)? = null
 ) {
     val colors = ArusTokens.colors
     val isFavorite = state == ItemState.FAVORITE
@@ -881,6 +921,14 @@ internal fun SpaceAppEditorRow(
             modifier = Modifier.weight(1f)
         )
         // Toggles, so TalkBack reads each one's state with its label.
+        if (onMoveFavoriteUp != null && onMoveFavoriteDown != null) {
+            IconButton(onClick = onMoveFavoriteUp, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.reorder_up), tint = colors.inkMuted, modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onMoveFavoriteDown, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.reorder_down), tint = colors.inkMuted, modifier = Modifier.size(18.dp))
+            }
+        }
         IconToggleButton(
             checked = isFavorite,
             onCheckedChange = { onToggleFavorite() },
@@ -912,4 +960,13 @@ internal fun SpaceAppEditorRow(
             )
         }
     }
+}
+
+/** Matches label, original name of renamed apps, word prefixes, and initialisms. */
+internal fun appMatchesEditorQuery(app: AppModel, q: String): Boolean {
+    if (app.normalizedLabel.contains(q)) return true
+    if (app.originalLabel?.lowercase()?.contains(q) == true) return true
+    if (app.initialisms.any { it.startsWith(q) }) return true
+    if (app.originalInitialisms.any { it.startsWith(q) }) return true
+    return false
 }

@@ -8,6 +8,8 @@ import com.velocity.launcher.util.appVersionName
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -111,6 +113,7 @@ import com.velocity.launcher.data.ScrollbarPosition
 import com.velocity.launcher.data.ScrollbarVerticalAlignment
 import com.velocity.launcher.data.SolidColorPreset
 import com.velocity.launcher.data.TopSpacingMode
+import com.velocity.launcher.data.WebSearchEngine
 import com.velocity.launcher.data.WallpaperColorExtractor
 import com.velocity.launcher.util.DefaultLauncherHelper
 import kotlin.math.roundToInt
@@ -208,6 +211,7 @@ fun NirantaraSettingsScreen(
     onOpenNotificationAccessSettings: () -> Unit = {},
     onAddTopWidgetClick: () -> Unit = {},
     onRemoveTopWidgetClick: () -> Unit = {},
+    topWidgetCount: Int = if (topWidgetId != -1) 1 else 0,
     onPickWallpaperClick: () -> Unit = {},
     onRemoveWallpaperClick: () -> Unit = {},
     onAdaptiveAccentColorChange: (Color?) -> Unit = {},
@@ -229,6 +233,15 @@ fun NirantaraSettingsScreen(
     iconPacks: List<com.velocity.launcher.data.InstalledIconPack> = emptyList(),
     iconPack: String? = null,
     onIconPackChange: (String?) -> Unit = {},
+    forcedMonochrome: Boolean = false,
+    onForcedMonochromeChange: (Boolean) -> Unit = {},
+    webSearchEngine: WebSearchEngine = WebSearchEngine.SYSTEM,
+    onWebSearchEngineChange: (WebSearchEngine) -> Unit = {},
+    onExportBackupJson: () -> String = { "" },
+    onImportBackupJson: (String) -> Boolean = { false },
+    lockHiddenApps: Boolean = false,
+    canUseBiometricLock: Boolean = false,
+    onLockHiddenAppsChange: (Boolean) -> Unit = {},
     hiddenFolders: List<com.velocity.launcher.ui.compose.FolderModel> = emptyList(),
     hiddenShortcuts: List<android.content.pm.ShortcutInfo> = emptyList(),
     activeSpaceName: String = "",
@@ -315,6 +328,8 @@ fun NirantaraSettingsScreen(
                         iconPacks = iconPacks,
                         iconPack = iconPack,
                         onIconPackChange = onIconPackChange,
+                        forcedMonochrome = forcedMonochrome,
+                        onForcedMonochromeChange = onForcedMonochromeChange,
                         onBack = onBack
                     )
                 }
@@ -346,7 +361,7 @@ fun NirantaraSettingsScreen(
                 }
                 SettingsPage.APPS_SEARCH -> {
                     AppsSearchSubPage(
-                        topWidgetId = topWidgetId,
+                        topWidgetCount = topWidgetCount,
                         hiddenAppsCount = hiddenAppsCount,
                         isNotificationAccessGranted = isNotificationAccessGranted,
                         allowWidgetResizeBelowMin = allowWidgetResizeBelowMin,
@@ -357,12 +372,19 @@ fun NirantaraSettingsScreen(
                         onClearSearchHistory = onClearSearchHistory,
                         onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
                         onAllowWidgetResizeBelowMinChange = onAllowWidgetResizeBelowMinChange,
+                        webSearchEngine = webSearchEngine,
+                        onWebSearchEngineChange = onWebSearchEngineChange,
+                        lockHiddenApps = lockHiddenApps,
+                        canUseBiometricLock = canUseBiometricLock,
+                        onLockHiddenAppsChange = onLockHiddenAppsChange,
                         onBack = onBack
                     )
                 }
                 SettingsPage.SYSTEM -> {
                     SystemSubPage(
                         topReachabilitySpacer = topReachabilitySpacer,
+                        onExportBackupJson = onExportBackupJson,
+                        onImportBackupJson = onImportBackupJson,
                         onBack = onBack
                     )
                 }
@@ -649,6 +671,8 @@ private fun LookAndFeelSubPage(
     iconPacks: List<com.velocity.launcher.data.InstalledIconPack> = emptyList(),
     iconPack: String? = null,
     onIconPackChange: (String?) -> Unit = {},
+    forcedMonochrome: Boolean = false,
+    onForcedMonochromeChange: (Boolean) -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1312,7 +1336,9 @@ private fun LookAndFeelSubPage(
                     onHideAppIconsChange = onHideAppIconsChange,
                     iconPacks = iconPacks,
                     iconPack = iconPack,
-                    onIconPackChange = onIconPackChange
+                    onIconPackChange = onIconPackChange,
+                    forcedMonochrome = forcedMonochrome,
+                    onForcedMonochromeChange = onForcedMonochromeChange
                 )
             }
         }
@@ -1972,7 +1998,7 @@ private fun ScrollbarSubPage(
 // ---------------------------------------------------------------------------
 @Composable
 private fun AppsSearchSubPage(
-    topWidgetId: Int,
+    topWidgetCount: Int,
     hiddenAppsCount: Int,
     isNotificationAccessGranted: Boolean,
     allowWidgetResizeBelowMin: Boolean,
@@ -1983,6 +2009,11 @@ private fun AppsSearchSubPage(
     onClearSearchHistory: () -> Unit,
     onOpenNotificationAccessSettings: () -> Unit,
     onAllowWidgetResizeBelowMinChange: (Boolean) -> Unit,
+    webSearchEngine: WebSearchEngine = WebSearchEngine.SYSTEM,
+    onWebSearchEngineChange: (WebSearchEngine) -> Unit = {},
+    lockHiddenApps: Boolean = false,
+    canUseBiometricLock: Boolean = false,
+    onLockHiddenAppsChange: (Boolean) -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2073,14 +2104,18 @@ private fun AppsSearchSubPage(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column {
                                 Text(
-                                    text = if (topWidgetId != -1) stringResource(R.string.header_widget) else stringResource(R.string.header_widget_add),
+                                    text = if (topWidgetCount > 0) stringResource(R.string.header_widget) else stringResource(R.string.header_widget_add),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = if (topWidgetId != -1) stringResource(R.string.header_widget_body_on) else stringResource(R.string.header_widget_body_off),
+                                    text = if (topWidgetCount > 0) {
+                                        stringResource(R.string.header_widget_body_count, topWidgetCount)
+                                    } else {
+                                        stringResource(R.string.header_widget_body_off)
+                                    },
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Normal,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
@@ -2089,13 +2124,13 @@ private fun AppsSearchSubPage(
                         }
                     }
 
-                    if (topWidgetId != -1) {
+                    if (topWidgetCount > 0) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Ganti button
+                            // Tambah widget button
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
@@ -2114,7 +2149,7 @@ private fun AppsSearchSubPage(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
-                                        text = stringResource(R.string.action_replace),
+                                        text = stringResource(R.string.header_widget_add_more),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
@@ -2124,7 +2159,7 @@ private fun AppsSearchSubPage(
 
                             Spacer(modifier = Modifier.width(8.dp))
 
-                            // Hapus button
+                            // Hapus / Hapus semua button
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
@@ -2146,7 +2181,7 @@ private fun AppsSearchSubPage(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
-                                        text = stringResource(R.string.action_remove),
+                                        text = stringResource(if (topWidgetCount > 1) R.string.header_widget_remove_all else R.string.action_remove),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.error
@@ -2264,6 +2299,18 @@ private fun AppsSearchSubPage(
                         )
                     }
                 }
+            }
+
+            item(key = "hidden_apps_lock_row") {
+                GestureSwitchRow(
+                    title = stringResource(R.string.hidden_apps_lock_title),
+                    subtitle = stringResource(
+                        if (canUseBiometricLock) R.string.hidden_apps_lock_body else R.string.hidden_apps_lock_unavailable
+                    ),
+                    checked = lockHiddenApps && canUseBiometricLock,
+                    onCheckedChange = onLockHiddenAppsChange,
+                    enabled = canUseBiometricLock || lockHiddenApps
+                )
             }
 
             // Clear Search History Row
@@ -2427,6 +2474,18 @@ private fun AppsSearchSubPage(
                 }
             }
 
+            item(key = "hidden_apps_lock_row") {
+                GestureSwitchRow(
+                    title = stringResource(R.string.hidden_apps_lock_title),
+                    subtitle = stringResource(
+                        if (canUseBiometricLock) R.string.hidden_apps_lock_body else R.string.hidden_apps_lock_unavailable
+                    ),
+                    checked = lockHiddenApps && canUseBiometricLock,
+                    onCheckedChange = onLockHiddenAppsChange,
+                    enabled = canUseBiometricLock || lockHiddenApps
+                )
+            }
+
             item(key = "apps_allow_resize_below_min_row") {
                 Row(
                     modifier = Modifier
@@ -2488,7 +2547,93 @@ private fun AppsSearchSubPage(
                     )
                 }
             }
+
+            item(key = "web_search_engine_card") {
+                WebSearchEngineCard(
+                    selected = webSearchEngine,
+                    onSelect = onWebSearchEngineChange
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun WebSearchEngineCard(
+    selected: WebSearchEngine,
+    onSelect: (WebSearchEngine) -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    val labelOf: @Composable (WebSearchEngine) -> String = { engine ->
+        when (engine) {
+            WebSearchEngine.SYSTEM -> stringResource(R.string.search_engine_system)
+            WebSearchEngine.GOOGLE -> "Google"
+            WebSearchEngine.DUCKDUCKGO -> "DuckDuckGo"
+            WebSearchEngine.STARTPAGE -> "Startpage"
+            WebSearchEngine.KAGI -> "Kagi"
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
+            .clickable { open = true }
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.search_engine_title),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = labelOf(selected),
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
+            modifier = Modifier.size(20.dp)
+        )
+    }
+    if (open) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(stringResource(R.string.search_engine_title)) },
+            text = {
+                Column {
+                    WebSearchEngine.entries.forEach { engine ->
+                        val isSelected = engine == selected
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSelect(engine)
+                                    open = false
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.RadioButton(selected = isSelected, onClick = null)
+                            Text(labelOf(engine), modifier = Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { open = false }) {
+                    Text(stringResource(R.string.framer_cancel))
+                }
+            }
+        )
     }
 }
 
@@ -2516,10 +2661,42 @@ private fun rememberIsDefaultLauncher(): androidx.compose.runtime.MutableState<B
 @Composable
 private fun SystemSubPage(
     topReachabilitySpacer: Dp,
+    onExportBackupJson: () -> String = { "" },
+    onImportBackupJson: (String) -> Boolean = { false },
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val isDefault = rememberIsDefaultLauncher()
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val ok = runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(onExportBackupJson().toByteArray(Charsets.UTF_8))
+            } != null
+        }.getOrDefault(false)
+        Toast.makeText(
+            context,
+            context.getString(if (ok) R.string.backup_exported else R.string.backup_failed),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val ok = runCatching {
+            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: return@runCatching false
+            onImportBackupJson(raw)
+        }.getOrDefault(false)
+        Toast.makeText(
+            context,
+            context.getString(if (ok) R.string.backup_imported else R.string.backup_failed),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
 
     Column(
         modifier = Modifier
@@ -2633,6 +2810,70 @@ private fun SystemSubPage(
                         tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                         modifier = Modifier.size(20.dp)
                     )
+                }
+            }
+
+            // Backup & Restore Card
+            item(key = "system_backup_card") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.backup_title),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.backup_subtitle),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                                .clickable { exportLauncher.launch("nirantara-backup.json") }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.backup_export),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))
+                                .clickable { importLauncher.launch(arrayOf("application/json", "text/plain")) }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.backup_import),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
+                            )
+                        }
+                    }
                 }
             }
 

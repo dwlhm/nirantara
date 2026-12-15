@@ -3,9 +3,11 @@ package com.velocity.launcher.ui.compose.components
 import com.velocity.launcher.R
 import androidx.compose.ui.res.stringResource
 import android.content.pm.ShortcutInfo
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -133,10 +135,12 @@ fun AppShortcutsPopup(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PopupRow(
     label: String,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     leading: @Composable () -> Unit
 ) {
@@ -145,7 +149,10 @@ internal fun PopupRow(
             .fillMaxWidth()
             .height(ArusTokens.space12)
             .clip(RoundedCornerShape(ArusTokens.radiusSm))
-            .clickable(onClick = onClick)
+            .then(
+                if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                else Modifier.clickable(onClick = onClick)
+            )
             .padding(horizontal = ArusTokens.space2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ArusTokens.space3)

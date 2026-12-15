@@ -59,6 +59,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.BasicTextField
@@ -117,6 +119,9 @@ fun AppOptionsBottomSheet(
     onUninstallClick: () -> Unit,
     onHideAppClick: () -> Unit,
     onChangeIconClick: () -> Unit = {},
+    isAppLocked: Boolean = false,
+    canUseBiometricLock: Boolean = false,
+    onToggleAppLock: () -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -217,6 +222,21 @@ fun AppOptionsBottomSheet(
                 onRemoveFromFolder = onRemoveFromFolder
             )
 
+            if (canUseBiometricLock || isAppLocked) {
+                SheetRow(
+                    leading = {
+                        Icon(
+                            imageVector = if (isAppLocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                            contentDescription = null,
+                            tint = if (isAppLocked) colors.arus else colors.inkMuted,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    label = stringResource(if (isAppLocked) R.string.app_unlock_action else R.string.app_lock_action),
+                    onClick = onToggleAppLock
+                )
+            }
+
             SectionLabel(stringResource(R.string.section_manage))
             val hasWidgets = app.popupWidgetIds.isNotEmpty()
             Row(
@@ -256,7 +276,9 @@ fun AppOptionsBottomSheet(
                 )
                 SheetAction(icon = Icons.Outlined.VisibilityOff, label = stringResource(R.string.app_hide), onClick = onHideAppClick)
                 SheetAction(icon = Icons.Outlined.Info, label = stringResource(R.string.app_info), onClick = onAppInfoClick)
-                SheetAction(icon = Icons.Outlined.Delete, label = stringResource(R.string.app_uninstall), tint = colors.danger, onClick = onUninstallClick)
+                if (app.isUninstallable) {
+                    SheetAction(icon = Icons.Outlined.Delete, label = stringResource(R.string.app_uninstall), tint = colors.danger, onClick = onUninstallClick)
+                }
             }
         }
     }

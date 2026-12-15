@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
@@ -164,6 +166,7 @@ fun FolderPopup(
     anchor: Rect?,
     getIconBitmap: (AppModel) -> ImageBitmap?,
     onAppClick: (AppModel) -> Unit,
+    onAppLongClick: (AppModel) -> Unit = {},
     onEditFolder: () -> Unit,
     onDismissRequest: () -> Unit
 ) {
@@ -204,7 +207,11 @@ fun FolderPopup(
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 folder.apps.forEach { app ->
                     val icon = rememberAppIconBitmap(app, getIconBitmap(app))
-                    PopupRow(label = app.label, onClick = { onAppClick(app) }) {
+                    PopupRow(
+                        label = app.label,
+                        onClick = { onAppClick(app) },
+                        onLongClick = { onAppLongClick(app) }
+                    ) {
                         if (icon != null) {
                             Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(28.dp))
                         } else {
@@ -231,6 +238,7 @@ fun FolderSheet(
     onRename: (String) -> Unit,
     onAppClick: (AppModel) -> Unit,
     onRemoveApp: (AppModel) -> Unit,
+    onMoveApp: (AppModel, Int) -> Unit = { _, _ -> },
     onAddApp: (AppModel) -> Unit,
     onToggleFavorite: () -> Unit,
     onHide: () -> Unit,
@@ -272,13 +280,35 @@ fun FolderSheet(
 
             SectionLabel(stringResource(R.string.folder_contents))
             Column(modifier = Modifier.heightIn(max = 288.dp).verticalScroll(rememberScrollState())) {
-                folder.apps.forEach { app ->
+                folder.apps.forEachIndexed { index, app ->
                     SheetRow(
                         leading = { SmallAppIcon(app, getIconBitmap) },
                         label = app.label,
                         onClick = { onAppClick(app) },
                         trailing = {
-                            IconAction(icon = Icons.Outlined.RemoveCircleOutline, label = stringResource(R.string.folder_remove_app, app.label), onClick = { onRemoveApp(app) })
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (folder.apps.size > 1) {
+                                    if (index > 0) {
+                                        IconAction(
+                                            icon = Icons.Default.KeyboardArrowUp,
+                                            label = stringResource(R.string.reorder_up),
+                                            onClick = { onMoveApp(app, -1) }
+                                        )
+                                    }
+                                    if (index < folder.apps.lastIndex) {
+                                        IconAction(
+                                            icon = Icons.Default.KeyboardArrowDown,
+                                            label = stringResource(R.string.reorder_down),
+                                            onClick = { onMoveApp(app, 1) }
+                                        )
+                                    }
+                                }
+                                IconAction(
+                                    icon = Icons.Outlined.RemoveCircleOutline,
+                                    label = stringResource(R.string.folder_remove_app, app.label),
+                                    onClick = { onRemoveApp(app) }
+                                )
+                            }
                         }
                     )
                 }

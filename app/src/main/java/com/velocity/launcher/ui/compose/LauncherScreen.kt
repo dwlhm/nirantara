@@ -52,6 +52,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -123,6 +125,9 @@ import com.velocity.launcher.ui.compose.components.SettingsPage
 import com.velocity.launcher.ui.compose.components.NirantaraHeader
 import com.velocity.launcher.ui.compose.components.NirantaraSearchSheet
 import com.velocity.launcher.ui.compose.components.ShortcutSheet
+import android.content.ContextWrapper
+import androidx.fragment.app.FragmentActivity
+import com.velocity.launcher.util.AppLockHelper
 import com.velocity.launcher.ui.compose.components.IconPickerSheet
 import androidx.compose.ui.graphics.toArgb
 import com.velocity.launcher.data.IconStyle
@@ -185,14 +190,43 @@ fun LauncherScreen(
     val context = LocalContext.current
     // Every app and shortcut icon is drawn in the chosen shape, themed in the current accent.
     val iconColors = ArusTokens.colors
-    LaunchedEffect(state.iconShape, state.themedIcons, iconColors.arusTint, iconColors.arus, state.iconPack) {
+    LaunchedEffect(state.iconShape, state.themedIcons, state.forcedMonochrome, iconColors.arusTint, iconColors.arus, state.iconPack) {
         AppIconLoader.get(context).setStyle(
-            IconStyle(state.iconShape, state.themedIcons, iconColors.arusTint.toArgb(), iconColors.arus.toArgb(), state.iconPack)
+            IconStyle(
+                shape = state.iconShape,
+                themed = state.themedIcons,
+                themedBackground = iconColors.arusTint.toArgb(),
+                themedForeground = iconColors.arus.toArgb(),
+                iconPack = state.iconPack,
+                forcedMonochrome = state.forcedMonochrome
+            )
         )
     }
     LaunchedEffect(state.iconOverrides) { AppIconLoader.get(context).setOverrides(state.iconOverrides) }
 
     val versionName = remember(context) { context.appVersionName() }
+    val fragmentActivity = remember(context) {
+        var c = context
+        while (c is ContextWrapper) {
+            if (c is FragmentActivity) break
+            c = c.baseContext
+        }
+        c as? FragmentActivity
+    }
+    val launchAppGuarded: (AppModel, Boolean) -> Unit = remember(viewModel, fragmentActivity, state.lockedApps) {
+        { app, fromSearch ->
+            if (app.appKey in state.lockedApps && fragmentActivity != null && AppLockHelper.canAuthenticate(fragmentActivity)) {
+                AppLockHelper.authenticate(
+                    activity = fragmentActivity,
+                    title = context.getString(R.string.app_lock_prompt_title, app.label),
+                    subtitle = context.getString(R.string.app_lock_prompt_subtitle),
+                    onSuccess = { viewModel.launchApp(app, fromSearch) }
+                )
+            } else {
+                viewModel.launchApp(app, fromSearch)
+            }
+        }
+    }
 
     // batteryState is deliberately absent from this key: it changes on every battery broadcast, and
     // rebuilding the list for it would allocate one item per app and re-run every visible row. The
@@ -209,7 +243,11 @@ fun LauncherScreen(
             null
         }
     }
-    val listItems = remember(isLandscape, state.favoriteApps, state.favoriteFolders, state.pinnedShortcuts, state.alphabetSections, state.activeEditingContainerKey, versionName, showAllAppsItem) {
+    val listItems = remember(
+        isLandscape, state.favoriteApps, state.favoriteFolders, state.pinnedShortcuts,
+        state.alphabetSections, state.activeEditingContainerKey, versionName, showAllAppsItem,
+        state.profileStatus.hasPrivateSpace, state.profileStatus.isPrivateSpaceLocked, state.privateSpaceApps
+    ) {
         buildLauncherListItems(
             favoriteApps = state.favoriteApps,
             alphabetSections = state.alphabetSections,
@@ -218,7 +256,10 @@ fun LauncherScreen(
             versionName = versionName,
             pinnedShortcuts = state.pinnedShortcuts,
             includeHeader = !isLandscape,
-            showAllAppsItem = showAllAppsItem
+            showAllAppsItem = showAllAppsItem,
+            hasPrivateSpace = state.profileStatus.hasPrivateSpace,
+            privateSpaceLocked = state.profileStatus.isPrivateSpaceLocked,
+            privateSpaceApps = state.privateSpaceApps
         )
     }
 
@@ -295,17 +336,6 @@ fun LauncherScreen(
     // because the list's stretch overscroll swallows the drag before any nested-scroll parent.
     val currentSwipeDownEnabled by rememberUpdatedState(state.gestureSwipeDownNotifications && state.activeEditingContainerKey == null)
     val pullDownDetector = remember(density) { PullDownDetector(with(density) { 72.dp.toPx() }) }
-    val bottomOverscrollConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset = Offset.Zero
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = Velocity.Zero
-        }
-    }
 
     // Double-tap an empty spot to lock. Without the gesture service it says how to turn it on.
     var showGestureServiceHint by remember { mutableStateOf(false) }
@@ -598,8 +628,9 @@ fun LauncherScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .drawBehind {
-                                if (legibility.fullScreen) {
-                                    // Too strong for columns: an even veil, no wallpaper band between them.
+                                if (legibility.fullScreen || isLandscape) {
+                                    // Too strong for columns, or landscape two-pane where the app list
+                                    // sits in the right pane starting at 45% width: cover evenly.
                                     drawRect(mist)
                                     return@drawBehind
                                 }
@@ -659,18 +690,31 @@ fun LauncherScreen(
                 .fillMaxSize()
                 .padding(start = if (isLandscape) headerPaneWidth else 0.dp)
                 .onGloballyPositioned { listWindowTop[0] = it.positionInWindow().y }
-                .nestedScroll(bottomOverscrollConnection)
                 .pointerInput(pullDownDetector) {
+                    val swipeUpThresholdPx = with(density) { 72.dp.toPx() }
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         // Armed only when the list is already at its top as the finger goes down.
                         pullDownDetector.reset(armed = !listState.canScrollBackward)
+                        val pullUpArmed = !listState.canScrollForward && state.activeEditingContainerKey == null
+                        var pulledUp = 0f
+                        var sidewaysUp = 0f
+                        var pullUpFired = false
                         do {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.singleOrNull()
                             if (change != null && currentSwipeDownEnabled && !listState.canScrollBackward) {
                                 val delta = change.position - change.previousPosition
                                 if (pullDownDetector.onDrag(delta.x, delta.y)) viewModel.openNotificationShade()
+                            }
+                            if (change != null && pullUpArmed && !pullUpFired && !listState.canScrollForward) {
+                                val delta = change.position - change.previousPosition
+                                if (delta.y < 0f) pulledUp += -delta.y else pulledUp = (pulledUp - delta.y).coerceAtLeast(0f)
+                                sidewaysUp += kotlin.math.abs(delta.x)
+                                if (pulledUp >= swipeUpThresholdPx && sidewaysUp < pulledUp) {
+                                    pullUpFired = true
+                                    viewModel.openSearch()
+                                }
                             }
                         } while (event.changes.any { it.pressed })
                     }
@@ -740,8 +784,9 @@ fun LauncherScreen(
                             isFavoriteItem = listItem.app.isFavorite,
                             hasNotification = Badges.shows(listItem.app, state.notifiedApps, state.badgeMutedApps),
                             pressed = state.activePopupApp?.id == listItem.app.id,
+                            isPausedProfile = listItem.app.isWorkProfile && state.profileStatus.isWorkProfilePaused,
                             getIconBitmap = viewModel::getIconBitmap,
-                            onClick = remember(listItem.app) { { viewModel.launchApp(listItem.app) } },
+                            onClick = remember(listItem.app, launchAppGuarded) { { launchAppGuarded(listItem.app, false) } },
                             onSwipeRight = remember(listItem.app) {
                                 {
                                     popupAnchor.value = rowBounds[0]
@@ -869,6 +914,29 @@ fun LauncherScreen(
                         )
                     }
 
+                    is LauncherListItem.PrivateSpaceHeaderItem -> {
+                        NirantaraRow(
+                            icon = if (listItem.locked) Icons.Default.Lock else Icons.Default.LockOpen,
+                            label = if (listItem.locked) {
+                                "${stringResource(R.string.private_space_title)} · ${stringResource(R.string.private_space_unlock)}"
+                            } else {
+                                "${stringResource(R.string.private_space_title)} · ${stringResource(R.string.private_space_lock)}"
+                            },
+                            onClick = viewModel::togglePrivateSpaceLocked
+                        )
+                    }
+
+                    is LauncherListItem.PrivateSpaceAppItem -> {
+                        val app = listItem.app
+                        AppListItem(
+                            app = app,
+                            getIconBitmap = viewModel::getIconBitmap,
+                            onClick = { launchAppGuarded(app, false) },
+                            onSwipeRight = { viewModel.openPopup(app) },
+                            onSwipeLeftOrLongPress = { viewModel.openBottomSheet(app) }
+                        )
+                    }
+
                     is LauncherListItem.NirantaraLabelItem -> {
                         // Styled exactly like the section letters (docs/design AppRow).
                         Text(
@@ -949,11 +1017,16 @@ fun LauncherScreen(
         // Floating space switcher + search pill (bottom-right, over the list), with the switcher popup
         // anchored right above it; hidden when a sheet, search or settings covers the screen.
         if (!pillCovered) {
+            val pillOnLeft = state.scrollbarPosition == ScrollbarPosition.LEFT
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
+                    .align(if (pillOnLeft) Alignment.BottomStart else Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(end = 12.dp, bottom = 20.dp)
+                    .padding(
+                        start = if (pillOnLeft) 12.dp else 0.dp,
+                        end = if (pillOnLeft) 0.dp else 12.dp,
+                        bottom = 20.dp
+                    )
             ) {
                 SpacePill(
                     space = state.activeSpace,
@@ -970,7 +1043,11 @@ fun LauncherScreen(
                         onSelectSpace = viewModel::switchSpace,
                         onNewSpace = viewModel::openNewSpace,
                         onSpaceSettings = viewModel::openSpaceSettings,
-                        onDismissRequest = viewModel::closeSpaceSwitcher
+                        onDismissRequest = viewModel::closeSpaceSwitcher,
+                        alignStart = pillOnLeft,
+                        hasWorkProfile = state.profileStatus.hasWorkProfile,
+                        isWorkProfilePaused = state.profileStatus.isWorkProfilePaused,
+                        onToggleWorkProfile = viewModel::toggleWorkProfilePaused
                     )
                 }
             }
@@ -1000,7 +1077,11 @@ fun LauncherScreen(
                 getIconBitmap = viewModel::getIconBitmap,
                 onAppClick = { app ->
                     viewModel.closeFolderPopup()
-                    viewModel.launchApp(app)
+                    launchAppGuarded(app, false)
+                },
+                onAppLongClick = { app ->
+                    viewModel.closeFolderPopup()
+                    viewModel.openBottomSheet(app)
                 },
                 onEditFolder = { viewModel.openFolderSheet(folder.id) },
                 onDismissRequest = viewModel::closeFolderPopup
@@ -1019,9 +1100,10 @@ fun LauncherScreen(
                 onRename = { name -> viewModel.renameFolder(folder.id, name) },
                 onAppClick = { app ->
                     viewModel.closeFolderSheet()
-                    viewModel.launchApp(app)
+                    launchAppGuarded(app, false)
                 },
                 onRemoveApp = viewModel::removeAppFromFolder,
+                onMoveApp = { app, delta -> viewModel.moveFolderApp(folder.id, app, delta) },
                 onAddApp = { app -> viewModel.moveAppToFolder(app, folder.id) },
                 onToggleFavorite = { viewModel.toggleFolderFavorite(folder.id) },
                 onHide = { viewModel.hideFolder(folder) },
@@ -1096,6 +1178,21 @@ fun LauncherScreen(
                 onUninstallClick = { viewModel.uninstallApp(app) },
                 onHideAppClick = { viewModel.toggleHideApp(app) },
                 onChangeIconClick = { viewModel.openIconPicker(app) },
+                isAppLocked = app.appKey in state.lockedApps,
+                canUseBiometricLock = state.canUseBiometricLock,
+                onToggleAppLock = {
+                    val locked = app.appKey in state.lockedApps
+                    if (locked && fragmentActivity != null && AppLockHelper.canAuthenticate(fragmentActivity)) {
+                        AppLockHelper.authenticate(
+                            activity = fragmentActivity,
+                            title = context.getString(R.string.app_lock_disable_title, app.label),
+                            subtitle = context.getString(R.string.app_lock_prompt_subtitle),
+                            onSuccess = { viewModel.toggleAppLock(app) }
+                        )
+                    } else {
+                        viewModel.toggleAppLock(app)
+                    }
+                },
                 onDismissRequest = viewModel::closeBottomSheet
             )
         }
@@ -1113,7 +1210,11 @@ fun LauncherScreen(
                 suggestions = state.suggestions,
                 getIconBitmap = viewModel::getIconBitmap,
                 onQueryChange = viewModel::onSearchQueryChanged,
-                onAppSelected = { app -> viewModel.launchApp(app, fromSearch = true) },
+                onAppSelected = { app -> launchAppGuarded(app, true) },
+                onAppLongClick = { app ->
+                    viewModel.closeSearch()
+                    viewModel.openBottomSheet(app)
+                },
                 onWebSearchSelected = viewModel::searchWeb,
                 onRemoveHistoryItem = viewModel::removeSearchHistoryItem,
                 onClearHistory = viewModel::clearSearchHistory,
@@ -1183,11 +1284,23 @@ fun LauncherScreen(
                 onOpenAccessibilitySettings = viewModel::openAccessibilitySettings,
                 onHapticFeedbackChange = viewModel::setHapticFeedbackEnabled,
                 onAllowWidgetResizeBelowMinChange = viewModel::setAllowWidgetResizeBelowMin,
-                onOpenHiddenApps = { viewModel.navigateSettings(SettingsPage.HIDDEN_APPS) },
+                onOpenHiddenApps = {
+                    if (state.lockHiddenApps && fragmentActivity != null && AppLockHelper.canAuthenticate(fragmentActivity)) {
+                        AppLockHelper.authenticate(
+                            activity = fragmentActivity,
+                            title = context.getString(R.string.hidden_apps_unlock_title),
+                            subtitle = context.getString(R.string.app_lock_prompt_subtitle),
+                            onSuccess = { viewModel.navigateSettings(SettingsPage.HIDDEN_APPS) }
+                        )
+                    } else {
+                        viewModel.navigateSettings(SettingsPage.HIDDEN_APPS)
+                    }
+                },
                 onClearSearchHistory = viewModel::clearSearchHistory,
                 onOpenNotificationAccessSettings = viewModel::openNotificationAccessSettings,
                 onAddTopWidgetClick = { viewModel.openWidgetPicker(null) },
-                onRemoveTopWidgetClick = { viewModel.removeTopWidget() },
+                onRemoveTopWidgetClick = { viewModel.removeTopWidget(appWidgetHost) },
+                topWidgetCount = state.topWidgetIds.size,
                 onPickWallpaperClick = { wallpaperPickerLauncher.launch("image/*") },
                 onRemoveWallpaperClick = viewModel::removeCustomWallpaper,
                 onAdaptiveAccentColorChange = viewModel::setAdaptiveAccentColor,
@@ -1209,6 +1322,26 @@ fun LauncherScreen(
                 iconPacks = state.installedIconPacks,
                 iconPack = state.iconPack,
                 onIconPackChange = viewModel::setIconPack,
+                forcedMonochrome = state.forcedMonochrome,
+                onForcedMonochromeChange = viewModel::setForcedMonochrome,
+                webSearchEngine = state.webSearchEngine,
+                onWebSearchEngineChange = viewModel::setWebSearchEngine,
+                onExportBackupJson = viewModel::exportBackupJson,
+                onImportBackupJson = viewModel::importBackupJson,
+                lockHiddenApps = state.lockHiddenApps,
+                canUseBiometricLock = state.canUseBiometricLock,
+                onLockHiddenAppsChange = { enabled ->
+                    if (!enabled && state.lockHiddenApps && fragmentActivity != null && AppLockHelper.canAuthenticate(fragmentActivity)) {
+                        AppLockHelper.authenticate(
+                            activity = fragmentActivity,
+                            title = context.getString(R.string.hidden_apps_unlock_title),
+                            subtitle = context.getString(R.string.app_lock_prompt_subtitle),
+                            onSuccess = { viewModel.setLockHiddenApps(false) }
+                        )
+                    } else {
+                        viewModel.setLockHiddenApps(enabled)
+                    }
+                },
                 hiddenFolders = state.hiddenFolders,
                 hiddenShortcuts = state.hiddenShortcuts,
                 activeSpaceName = activeSpaceName,
@@ -1221,7 +1354,11 @@ fun LauncherScreen(
         }
 
         // 8b. Space baru (2-step flow) & Atur space
-        if (state.isNewSpaceOpen) {
+        AnimatedVisibility(
+            visible = state.isNewSpaceOpen,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
             NewSpaceScreen(
                 allApps = state.allInstalledApps,
                 getIconBitmap = viewModel::getIconBitmap,
@@ -1229,7 +1366,11 @@ fun LauncherScreen(
                 onClose = viewModel::closeNewSpace
             )
         }
-        if (state.isSpaceSettingsOpen) {
+        AnimatedVisibility(
+            visible = state.isSpaceSettingsOpen,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
             SpaceSettingsScreen(
                 spaces = state.spaces,
                 initialSpaceId = state.activeSpace.id,
@@ -1239,7 +1380,10 @@ fun LauncherScreen(
                 onUpdateSpace = viewModel::updateSpace,
                 onSetAppState = viewModel::setSpaceAppState,
                 onDeleteSpace = { id -> viewModel.deleteSpace(appWidgetHost, id) },
-                onClose = viewModel::closeSpaceSettings
+                onClose = viewModel::closeSpaceSettings,
+                hasWorkProfile = state.profileStatus.hasWorkProfile,
+                onMoveSpace = viewModel::moveSpace,
+                onMoveFavoriteApp = viewModel::moveFavoriteApp
             )
         }
 

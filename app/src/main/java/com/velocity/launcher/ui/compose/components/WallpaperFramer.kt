@@ -3,6 +3,7 @@ package com.velocity.launcher.ui.compose.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,6 +77,9 @@ fun WallpaperFramer(
             modifier = Modifier
                 .fillMaxSize()
                 .semantics { contentDescription = description }
+                .pointerInput(picture, view) {
+                    detectTapGestures(onDoubleTap = { frame = WallpaperCrop.Frame(1f, 0f, 0f) })
+                }
                 .pointerInput(picture, view) {
                     detectTransformGestures { _, pan, zoom, _ ->
                         frame = WallpaperCrop.clamp(

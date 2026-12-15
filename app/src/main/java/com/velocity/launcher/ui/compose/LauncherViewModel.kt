@@ -62,7 +62,13 @@ import com.velocity.launcher.data.HomeChanges
 import com.velocity.launcher.data.WidgetAddLedger
 import com.velocity.launcher.data.WidgetAddStore
 import com.velocity.launcher.data.WidgetHostIds
+import com.velocity.launcher.data.LauncherBackup
 import com.velocity.launcher.data.PreferencesManager
+import com.velocity.launcher.data.ProfileController
+import com.velocity.launcher.data.ProfileStatus
+import com.velocity.launcher.data.UserProfileType
+import com.velocity.launcher.data.WebSearchEngine
+import com.velocity.launcher.util.AppLockHelper
 import com.velocity.launcher.data.ScrollbarPosition
 import com.velocity.launcher.data.ScrollbarVerticalAlignment
 import com.velocity.launcher.data.SolidColorPreset
@@ -239,6 +245,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
             addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
             addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                addAction(Intent.ACTION_PROFILE_AVAILABLE)
+                addAction(Intent.ACTION_PROFILE_UNAVAILABLE)
+            }
         }
         try {
             val application = getApplication<Application>()
@@ -404,8 +414,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             clearWallpaperCaches()
         }
 
-        val hiddenApps = apps.filter { it.isHidden }
-        val visibleApps = apps.filter { !it.isHidden }
+        val profileStatus = ProfileController.inspect(getApplication())
+        val (privateAppsRaw, mainApps) = apps.partition { it.profileType == UserProfileType.PRIVATE }
+        val privateSpaceApps = if (profileStatus.hasPrivateSpace && !profileStatus.isPrivateSpaceLocked) {
+            privateAppsRaw
+        } else {
+            emptyList()
+        }
+        val hiddenApps = mainApps.filter { it.isHidden }
+        val visibleApps = mainApps.filter { !it.isHidden }
         val launcherPackage = getApplication<Application>().packageName
         // Everything the home list shows; search keeps using visibleApps, Nirantara included.
         val homeApps = listedApps(visibleApps, launcherPackage)
@@ -425,19 +442,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val appsByKey = homeApps.associateBy(appKeyOf)
         val itemStates = preferencesManager.itemStates(activeSpaceId)
         val listing = SpaceListing.of(
-            effectiveSpace, itemStates, homeApps, appsByKey, storedFolders, visibleApps, apps
+            effectiveSpace, itemStates, homeApps, appsByKey, storedFolders, visibleApps, mainApps
         )
         val shownAppIds = listing.shownAppIds()
         val allSpaceStates = spaces.associate { candidate ->
             candidate.id to if (candidate.id == activeSpaceId) itemStates else preferencesManager.itemStates(candidate.id)
         }
-        val allListableApps = listedApps(apps, launcherPackage)
+        val allListableApps = listedApps(mainApps, launcherPackage)
         // Only read while the space lists favourites only, so shownAppIds is that space's own.
         val unshownAppCount = (allListableApps.size - shownAppIds.size).coerceAtLeast(0)
-        lastAllApps = apps
+        lastAllApps = mainApps
         lastShownAppIds = shownAppIds
 
-        val favoriteApps = listing.favorites
+        val favOrder = preferencesManager.getFavoriteOrder(activeSpaceId)
+        val favoriteApps = if (favOrder.isEmpty()) {
+            listing.favorites
+        } else {
+            val rank = favOrder.withIndex().associate { (i, k) -> k to i }
+            listing.favorites.sortedWith(compareBy<AppModel> { rank[it.appKey] ?: Int.MAX_VALUE }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+        }
         val folders = listing.folders.map { FolderModel(it.folder.id, it.folder.name, it.apps, it.isFavorite) }
         val appFolderIds = folders.flatMap { folder -> folder.apps.map { it.id to folder.id } }.toMap()
         val nonFavoriteApps = listing.alphabetApps
@@ -483,7 +507,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             add(RAIL_NIRANTARA_ENTRY)
         }
 
-        val suggestions = Suggestions.of(listing.searchApps, launchCounts)
+        val suggestions = Suggestions.of(listing.searchApps, launchCounts, includeHidden = space.crossSpaceSearch)
 
         _state.update { current ->
             val currentPopupKey = current.activePopupApp?.appKey
@@ -522,12 +546,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 spaceItemStates = allSpaceStates,
                 foreignNotification = Spaces.hasForeignNotification(
                     space = space,
-                    allApps = apps,
+                    allApps = mainApps,
                     shownAppIds = shownAppIds,
                     notifiedApps = current.notifiedApps,
                     mutedApps = current.badgeMutedApps
                 ),
                 unshownAppCount = unshownAppCount,
+                profileStatus = profileStatus,
+                privateSpaceApps = privateSpaceApps,
                 topWidgetId = headerTopWidgetId(topWidgetIds),
                 topWidgetIds = topWidgetIds,
                 scrollbarPosition = scrollbarPos,
@@ -538,10 +564,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 hapticFeedbackEnabled = haptic,
                 iconShape = iconShape,
                 themedIcons = themedIcons,
+                forcedMonochrome = preferencesManager.forcedMonochrome,
                 hideAppIcons = hideAppIcons,
                 iconPack = iconPack,
                 installedIconPacks = installedIconPacks,
                 iconOverrides = iconOverrides,
+                webSearchEngine = preferencesManager.webSearchEngine,
+                lockHiddenApps = preferencesManager.lockHiddenApps,
+                lockedApps = preferencesManager.lockedApps,
+                canUseBiometricLock = AppLockHelper.canAuthenticate(getApplication()),
                 allowWidgetResizeBelowMin = allowResizeBelowMin,
                 recentSearches = history,
                 suggestions = suggestions,
@@ -815,6 +846,41 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun removeAppFromFolder(app: AppModel) = updateFolders { Folders.remove(it, appKey(app)) }
 
+    fun moveFolderApp(folderId: String, app: AppModel, delta: Int) =
+        updateFolders { Folders.reorderApp(it, folderId, appKey(app), delta) }
+
+    fun moveSpace(spaceId: String, delta: Int) {
+        if (spaceId == Spaces.BIASA_ID) return
+        val current = preferencesManager.spaces.toMutableList()
+        val index = current.indexOfFirst { it.id == spaceId }
+        if (index <= 0) return
+        // Biasa stays pinned at index 0.
+        val target = (index + delta).coerceIn(1, current.lastIndex)
+        if (target == index) return
+        current.add(target, current.removeAt(index))
+        preferencesManager.spaces = current
+        reloadAppsAfterMutation()
+    }
+
+    fun moveFavoriteApp(spaceId: String, appKey: String, delta: Int) {
+        val currentFavs = _state.value.allInstalledApps
+            .filter { preferencesManager.itemStates(spaceId)[it.appKey] == ItemState.FAVORITE }
+        val existingOrder = preferencesManager.getFavoriteOrder(spaceId)
+        val rank = existingOrder.withIndex().associate { (i, k) -> k to i }
+        val orderedKeys = currentFavs
+            .sortedWith(compareBy<AppModel> { rank[it.appKey] ?: Int.MAX_VALUE }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+            .map { it.appKey }
+            .toMutableList()
+        val index = orderedKeys.indexOf(appKey)
+        if (index == -1) return
+        val target = (index + delta).coerceIn(0, orderedKeys.lastIndex)
+        if (target == index) return
+        orderedKeys.add(target, orderedKeys.removeAt(index))
+        preferencesManager.setFavoriteOrder(spaceId, orderedKeys)
+        reloadAppsAfterMutation()
+    }
+
     fun renameFolder(folderId: String, name: String) = updateFolders { Folders.rename(it, folderId, name) }
 
     /** Deletes the folder; its apps go back to the list and its favourite entry goes with it. */
@@ -964,13 +1030,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun removeTopWidget() {
-        val first = _state.value.topWidgetIds.firstOrNull() ?: _state.value.topWidgetId
-        if (first != -1) {
-            removeTopWidget(first)
+    fun removeTopWidget(appWidgetHost: AppWidgetHost? = null) {
+        val ids = _state.value.topWidgetIds
+        if (ids.size == 1) {
+            removeTopWidget(ids.first(), appWidgetHost)
+        } else if (ids.size > 1) {
+            for (id in ids) {
+                preferencesManager.removeWidget(id)
+                appWidgetHost?.deleteAppWidgetId(id)
+            }
+            syncTopWidgets()
         } else {
-            preferencesManager.setTopWidgetIds(preferencesManager.activeSpaceId, emptyList())
-            _state.update { it.copy(topWidgetId = -1, topWidgetIds = emptyList(), widgetsRevision = it.widgetsRevision + 1) }
+            val first = _state.value.topWidgetId
+            if (first != -1) {
+                removeTopWidget(first, appWidgetHost)
+            } else {
+                preferencesManager.setTopWidgetIds(preferencesManager.activeSpaceId, emptyList())
+                _state.update { it.copy(topWidgetId = -1, topWidgetIds = emptyList(), widgetsRevision = it.widgetsRevision + 1) }
+            }
         }
     }
 
@@ -1037,6 +1114,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         preferencesManager.spaces = preferencesManager.spaces.filter { it.id != spaceId }
         syncTopWidgets()
+        if (wasActive) {
+            syncWorkProfileWithSpace(preferencesManager.spaces.firstOrNull { it.id == Spaces.BIASA_ID } ?: Spaces.biasa())
+        }
         reloadAppsAfterMutation()
     }
 
@@ -1068,6 +1148,39 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             )
         }
         syncTopWidgets()
+        val nextSpace = preferencesManager.spaces.firstOrNull { it.id == id } ?: Spaces.biasa()
+        syncWorkProfileWithSpace(nextSpace)
+        reloadAppsAfterMutation()
+    }
+
+    private fun syncWorkProfileWithSpace(space: Space) {
+        val status = ProfileController.inspect(getApplication())
+        if (status.hasWorkProfile && status.isWorkProfilePaused != space.pauseWorkProfile) {
+            ProfileController.setWorkProfilePaused(getApplication(), space.pauseWorkProfile)
+        }
+    }
+
+    /** Manually pauses or resumes the managed Work Profile via OS Quiet Mode. */
+    fun toggleWorkProfilePaused() {
+        val status = ProfileController.inspect(getApplication())
+        if (!status.hasWorkProfile) return
+        val nextPaused = !status.isWorkProfilePaused
+        ProfileController.setWorkProfilePaused(getApplication(), nextPaused)
+        _state.update {
+            it.copy(
+                isSpaceSwitcherOpen = false,
+                profileStatus = status.copy(isWorkProfilePaused = nextPaused)
+            )
+        }
+        reloadAppsAfterMutation()
+    }
+
+    /** Locks or unlocks Android 15 Private Space via OS Quiet Mode. */
+    fun togglePrivateSpaceLocked() {
+        val status = ProfileController.inspect(getApplication())
+        if (!status.hasPrivateSpace) return
+        val nextLocked = !status.isPrivateSpaceLocked
+        ProfileController.setPrivateSpaceLocked(getApplication(), nextLocked)
         reloadAppsAfterMutation()
     }
 
@@ -1121,6 +1234,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val current = preferencesManager.spaces
         if (current.none { it.id == updated.id }) return
         preferencesManager.spaces = current.map { if (it.id == updated.id) updated else it }
+        if (updated.id == preferencesManager.activeSpaceId) {
+            syncWorkProfileWithSpace(updated)
+        }
         reloadAppsAfterMutation()
     }
 
@@ -1206,8 +1322,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // App Actions
     fun launchApp(app: AppModel, fromSearch: Boolean = false) {
         if (app.packageName == getApplication<Application>().packageName) {
+            preferencesManager.recordAppLaunchFromSearch(app.appKey)
             if (fromSearch) {
-                preferencesManager.recordAppLaunchFromSearch(app.packageName)
                 if (_state.value.searchQuery.isNotBlank()) {
                     preferencesManager.addSearchQuery(_state.value.searchQuery)
                 }
@@ -1217,8 +1333,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
+        preferencesManager.recordAppLaunchFromSearch(app.appKey)
         if (fromSearch) {
-            preferencesManager.recordAppLaunchFromSearch(app.packageName)
             if (_state.value.searchQuery.isNotBlank()) {
                 preferencesManager.addSearchQuery(_state.value.searchQuery)
             }
@@ -1250,7 +1366,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun searchWeb(query: String) {
         preferencesManager.addSearchQuery(query)
         closeSearch()
-        repository.searchWeb(query)
+        repository.searchWeb(query, preferencesManager.webSearchEngine)
     }
 
     fun openClock() {
@@ -1283,7 +1399,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         searchRankingJob?.cancel()
         val launchCounts = preferencesManager.getSearchLaunchCounts()
         val history = preferencesManager.getSearchHistory()
-        val suggestions = Suggestions.of(_state.value.searchApps, launchCounts)
+        val suggestions = Suggestions.of(
+            _state.value.searchApps,
+            launchCounts,
+            includeHidden = _state.value.activeSpace.crossSpaceSearch
+        )
 
         _state.update {
             it.copy(
@@ -1318,7 +1438,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             delay(SEARCH_DEBOUNCE_MS)
             val launchCounts = preferencesManager.getSearchLaunchCounts()
             val results = withFolderMatches(
-                repository.filterAndRankApps(_state.value.searchApps, query, launchCounts),
+                repository.filterAndRankApps(
+                    _state.value.searchApps,
+                    query,
+                    launchCounts,
+                    includeHidden = _state.value.activeSpace.crossSpaceSearch
+                ),
                 _state.value.folders,
                 query
             )
@@ -1548,6 +1673,37 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setThemedIcons(enabled: Boolean) {
         preferencesManager.themedIcons = enabled
         _state.update { it.copy(themedIcons = enabled) }
+    }
+
+    fun setForcedMonochrome(enabled: Boolean) {
+        preferencesManager.forcedMonochrome = enabled
+        _state.update { it.copy(forcedMonochrome = enabled) }
+    }
+
+    fun setWebSearchEngine(engine: WebSearchEngine) {
+        preferencesManager.webSearchEngine = engine
+        _state.update { it.copy(webSearchEngine = engine) }
+    }
+
+    fun setLockHiddenApps(enabled: Boolean) {
+        preferencesManager.lockHiddenApps = enabled
+        _state.update { it.copy(lockHiddenApps = enabled) }
+    }
+
+    fun toggleAppLock(app: AppModel) {
+        preferencesManager.toggleLockedApp(app.appKey)
+        _state.update { it.copy(lockedApps = preferencesManager.lockedApps) }
+    }
+
+    fun exportBackupJson(): String = LauncherBackup.exportJson(preferencesManager)
+
+    fun importBackupJson(rawJson: String): Boolean {
+        val result = LauncherBackup.importJson(preferencesManager, rawJson)
+        if (result.isSuccess) {
+            syncTopWidgets()
+            reloadAppsAfterMutation()
+        }
+        return result.isSuccess
     }
 
     fun setIconPack(pack: String?) {

@@ -9,10 +9,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -137,6 +139,7 @@ fun NirantaraSearchSheet(
     getIconBitmap: (AppModel) -> ImageBitmap?,
     onQueryChange: (String) -> Unit,
     onAppSelected: (AppModel) -> Unit,
+    onAppLongClick: (AppModel) -> Unit = {},
     onWebSearchSelected: (String) -> Unit,
     onRemoveHistoryItem: (String) -> Unit,
     onClearHistory: () -> Unit,
@@ -429,7 +432,8 @@ fun NirantaraSearchSheet(
                                     FrequentAppItem(
                                         app = app,
                                         getIconBitmap = getIconBitmap,
-                                        onClick = { onAppSelected(app) }
+                                        onClick = { onAppSelected(app) },
+                                        onLongClick = { onAppLongClick(app) }
                                     )
                                 }
                             }
@@ -458,7 +462,8 @@ fun NirantaraSearchSheet(
                                 subtitle = resultSubtitles[app.id],
                                 query = query,
                                 getIconBitmap = getIconBitmap,
-                                onClick = { onAppSelected(app) }
+                                onClick = { onAppSelected(app) },
+                                onLongClick = { onAppLongClick(app) }
                             )
                         }
 
@@ -640,13 +645,15 @@ fun NirantaraSearchSheet(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SearchAppItem(
     app: AppModel,
     subtitle: String?,
     query: String,
     getIconBitmap: (AppModel) -> ImageBitmap?,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
     val iconBitmap = rememberAppIconBitmap(app, getIconBitmap(app))
     val onBg = MaterialTheme.colorScheme.onBackground
@@ -667,7 +674,7 @@ private fun SearchAppItem(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 3.dp)
             .clip(itemShape)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -715,11 +722,13 @@ private fun SearchAppItem(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FrequentAppItem(
     app: AppModel,
     getIconBitmap: (AppModel) -> ImageBitmap?,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
     val iconBitmap = rememberAppIconBitmap(app, getIconBitmap(app))
     val onBg = MaterialTheme.colorScheme.onBackground
@@ -729,7 +738,7 @@ private fun FrequentAppItem(
         modifier = Modifier
             .width(FREQUENT_ITEM_WIDTH)
             .clip(itemShape)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

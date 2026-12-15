@@ -15,6 +15,7 @@ import com.velocity.launcher.data.BackgroundType
 import com.velocity.launcher.data.BatteryState
 import com.velocity.launcher.data.ColorTone
 import com.velocity.launcher.data.ItemState
+import com.velocity.launcher.data.ProfileStatus
 import com.velocity.launcher.data.ScrollbarPosition
 import com.velocity.launcher.data.ScrollbarVerticalAlignment
 import com.velocity.launcher.data.SolidColorPreset
@@ -115,6 +116,10 @@ data class LauncherState(
     val foreignNotification: Boolean = false,
     /** Listable apps not shown in [activeSpace], for the "Lihat semua app" caption. */
     val unshownAppCount: Int = 0,
+
+    // Work Profile & Android 15 Private Space
+    val profileStatus: ProfileStatus = ProfileStatus(),
+    val privateSpaceApps: List<AppModel> = emptyList(),
     
     // Search
     val isSearchOpen: Boolean = false,
@@ -176,6 +181,7 @@ data class LauncherState(
     val hapticFeedbackEnabled: Boolean = true,
     val iconShape: com.velocity.launcher.data.IconShape = com.velocity.launcher.data.IconShape.SYSTEM,
     val themedIcons: Boolean = false,
+    val forcedMonochrome: Boolean = false,
     /** The home list shows labels without icons (Pengaturan › Tampilan). */
     val hideAppIcons: Boolean = false,
     /** Package of the selected icon pack, or null for the apps' own icons. */
@@ -185,6 +191,10 @@ data class LauncherState(
     val iconOverrides: Map<String, com.velocity.launcher.data.IconOverride> = emptyMap(),
     /** The app whose icon is being picked (sheet › Ganti ikon), or null. */
     val iconPickerApp: AppModel? = null,
+    val webSearchEngine: com.velocity.launcher.data.WebSearchEngine = com.velocity.launcher.data.WebSearchEngine.SYSTEM,
+    val lockHiddenApps: Boolean = false,
+    val lockedApps: Set<String> = emptySet(),
+    val canUseBiometricLock: Boolean = false,
     val allowWidgetResizeBelowMin: Boolean = false,
     val isLoading: Boolean = true,
 

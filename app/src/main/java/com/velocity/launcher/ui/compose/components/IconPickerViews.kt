@@ -3,6 +3,8 @@ package com.velocity.launcher.ui.compose.components
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -180,7 +182,13 @@ fun IconPickerSheet(
                 return@Column
             }
             if (packs.size > 1) {
-                Row(horizontalArrangement = Arrangement.spacedBy(ArusTokens.space2), modifier = Modifier.padding(vertical = ArusTokens.space2)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(ArusTokens.space2),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(vertical = ArusTokens.space2)
+                ) {
                     packs.forEach { p ->
                         val isSelected = p.packageName == pack
                         Text(
