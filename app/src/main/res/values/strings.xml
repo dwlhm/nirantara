@@ -48,6 +48,7 @@
     <string name="hidden_apps_empty_hint">Tahan sebuah aplikasi di daftar, lalu ketuk Sembunyikan.</string>
     <string name="hidden_apps_subtitle">Tidak tampil di daftar dan pencarian</string>
     <string name="hidden_apps_title">Aplikasi tersembunyi</string>
+    <string name="hidden_apps_title_in_space">Tersembunyi di %1$s</string>
     <string name="hidden_apps_unhide">Tampilkan</string>
     <string name="list_widget_add">Tambah widget di daftar</string>
     <string name="list_widget_manage">Atur widget di daftar</string>
@@ -242,4 +243,35 @@
     <string name="pin_failed">Tidak bisa ditambahkan. Coba lagi dari aplikasinya.</string>
     <string name="pin_widget_busy">Widget lain masih sedang ditambahkan. Selesaikan dulu, lalu coba lagi.</string>
     <string name="pin_bind_refused">Izin widget tidak diberikan, jadi widget belum ditambahkan.</string>
+
+    <!-- Spaces -->
+    <string name="space_biasa">Biasa</string>
+    <string name="space_pill_switch">Ganti space, sekarang %1$s</string>
+    <string name="space_switcher_title">Pindah space</string>
+    <string name="space_new">Space baru</string>
+    <string name="space_settings">Atur space</string>
+    <string name="space_show_all_apps">Lihat semua app</string>
+    <string name="space_hidden_apps_caption">%1$d app disembunyikan di %2$s</string>
+    <string name="space_step_indicator">Langkah %1$d dari %2$d</string>
+    <string name="space_name_label">Nama space</string>
+    <string name="space_name_hint">Misalnya Kerja atau Fokus</string>
+    <string name="space_pick_icon">Pilih ikon</string>
+    <string name="space_icon_randomize">Acak</string>
+    <string name="space_icon_save">Simpan</string>
+    <string name="space_toggle_alpha_title">Daftar A–Z</string>
+    <string name="space_toggle_alpha_subtitle">Tampilkan semua app berurutan A–Z; jika mati, hanya favorit yang tampil</string>
+    <string name="space_toggle_cross_search_title">Cari lintas space</string>
+    <string name="space_toggle_cross_search_subtitle">Pencarian menemukan semua app terpasang, bukan hanya di space ini</string>
+    <string name="space_toggle_foreign_badges_title">Titik space lain</string>
+    <string name="space_toggle_foreign_badges_subtitle">Tampilkan titik di ikon space saat ada notifikasi dari app di luar space ini</string>
+    <string name="space_next">Lanjut</string>
+    <string name="space_create">Buat space</string>
+    <string name="space_apps_section">Aplikasi</string>
+    <string name="space_apps_hint_alpha_off">Daftar A–Z mati, jadi tombol sembunyikan tidak aktif</string>
+    <string name="space_delete">Hapus space</string>
+    <string name="space_delete_title">Hapus space %1$s?</string>
+    <string name="space_delete_body">Widget atas dan pengaturan daftar di space ini akan dihapus. Aplikasi di perangkat tidak ikut dicopot.</string>
+    <string name="space_cancel">Batal</string>
+    <string name="space_toggle_favorite_cd">Favoritkan %1$s</string>
+    <string name="space_toggle_hide_cd">Sembunyikan %1$s</string>
 </resources>

@@ -14,9 +14,12 @@ import com.velocity.launcher.data.AppModel
 import com.velocity.launcher.data.BackgroundType
 import com.velocity.launcher.data.BatteryState
 import com.velocity.launcher.data.ColorTone
+import com.velocity.launcher.data.ItemState
 import com.velocity.launcher.data.ScrollbarPosition
 import com.velocity.launcher.data.ScrollbarVerticalAlignment
 import com.velocity.launcher.data.SolidColorPreset
+import com.velocity.launcher.data.Space
+import com.velocity.launcher.data.Spaces
 import com.velocity.launcher.data.TopSpacingMode
 
 /**
@@ -95,6 +98,23 @@ data class LauncherState(
     val alphabetSections: List<AppAlphabetSection> = emptyList(),
     val availableAlphabet: List<String> = emptyList(),
     val hiddenApps: List<AppModel> = emptyList(),
+
+    // Spaces
+    val spaces: List<Space> = listOf(Spaces.biasa()),
+    val activeSpace: Space = Spaces.biasa(),
+    val isSpaceSwitcherOpen: Boolean = false,
+    val isNewSpaceOpen: Boolean = false,
+    val isSpaceSettingsOpen: Boolean = false,
+    /** Every listable installed app (including ones hidden in the active space), for space editors. */
+    val allInstalledApps: List<AppModel> = emptyList(),
+    /** Space id to its stored item states, for "Atur space". */
+    val spaceItemStates: Map<String, Map<String, ItemState>> = emptyMap(),
+    /** Temporary "Lihat semua app" override in a favourites-only space; resets on switch. */
+    val showingAllApps: Boolean = false,
+    /** An unmuted notification exists on an app not shown in [activeSpace] while foreignBadges is on. */
+    val foreignNotification: Boolean = false,
+    /** Listable apps not shown in [activeSpace], for the "Lihat semua app" caption. */
+    val unshownAppCount: Int = 0,
     
     // Search
     val isSearchOpen: Boolean = false,

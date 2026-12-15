@@ -30,6 +30,9 @@ data class Space(
 object Spaces {
 
     const val BIASA_ID = "biasa"
+
+    /** A space name is one line of at most this many characters (the Spaces spec). */
+    const val NAME_MAX_LENGTH = 24
     const val BIASA_ICON = "home"
 
     private const val SHORTCUT_PREFIX = "shortcut:"
@@ -72,6 +75,43 @@ object Spaces {
         state == ItemState.HIDDEN -> false
         folderOpen != null -> folderOpen
         else -> space.showAlphaList
+    }
+
+    /**
+     * Whether the space pill shows a foreign-notification dot: enabled on [space], and at least
+     * one app in [allApps] with an unmuted notification is not in [shownAppIds].
+     */
+    fun hasForeignNotification(
+        space: Space,
+        allApps: List<AppModel>,
+        shownAppIds: Set<String>,
+        notifiedApps: Set<String>,
+        mutedApps: Set<String>
+    ): Boolean = space.foreignBadges && allApps.any { app ->
+        app.id !in shownAppIds && Badges.shows(app, notifiedApps, mutedApps)
+    }
+
+    /**
+     * Toggles [key]'s favourite state in an editor map: refused when [key] is hidden (must be
+     * unhidden first), otherwise toggles between [ItemState.FAVORITE] and plain.
+     */
+    fun toggleFavoriteInMap(states: Map<String, ItemState>, key: String): Map<String, ItemState> = when (states[key]) {
+        ItemState.HIDDEN -> states
+        ItemState.FAVORITE -> states - key
+        null -> states + (key to ItemState.FAVORITE)
+    }
+
+    /**
+     * Toggles [key]'s hidden state in an editor map: no-op while [showAlphaList] is off (the eye
+     * control is disabled), otherwise toggles between [ItemState.HIDDEN] (which drops any favourite)
+     * and plain.
+     */
+    fun toggleHiddenInMap(states: Map<String, ItemState>, key: String, showAlphaList: Boolean): Map<String, ItemState> {
+        if (!showAlphaList) return states
+        return when (states[key]) {
+            ItemState.HIDDEN -> states - key
+            ItemState.FAVORITE, null -> states + (key to ItemState.HIDDEN)
+        }
     }
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")

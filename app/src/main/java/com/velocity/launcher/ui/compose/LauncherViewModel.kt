@@ -38,6 +38,7 @@ import java.util.UUID
 import android.os.UserHandle
 import com.velocity.launcher.data.Folders
 import com.velocity.launcher.data.ItemState
+import com.velocity.launcher.data.Space
 import com.velocity.launcher.data.SpaceListing
 import com.velocity.launcher.data.Spaces
 import com.velocity.launcher.data.Folder
@@ -161,6 +162,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** Non-null only while [packageChangeReceiver] is registered. */
     private var packageChangeReceiver: BroadcastReceiver? = null
 
+    /** Snapshot from the last [performAppLoad], so notification/mute changes can refresh the foreign dot immediately. */
+    @Volatile
+    private var lastAllApps: List<AppModel> = emptyList()
+
+    @Volatile
+    private var lastShownAppIds: Set<String> = emptySet()
+
     init {
         initBatteryMonitoring()
         _state.update { it.copy(badgeMutedApps = preferencesManager.badgeMutedApps) }
@@ -276,7 +284,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             LauncherNotificationListenerService.notifiedApps
                 .collectLatest { keys ->
-                    _state.update { it.copy(notifiedApps = keys) }
+                    _state.update { current ->
+                        current.copy(
+                            notifiedApps = keys,
+                            foreignNotification = Spaces.hasForeignNotification(
+                                space = current.activeSpace,
+                                allApps = lastAllApps,
+                                shownAppIds = lastShownAppIds,
+                                notifiedApps = keys,
+                                mutedApps = current.badgeMutedApps
+                            )
+                        )
+                    }
                 }
         }
     }
@@ -374,20 +393,37 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         val hiddenApps = apps.filter { it.isHidden }
         val visibleApps = apps.filter { !it.isHidden }
+        val launcherPackage = getApplication<Application>().packageName
         // Everything the home list shows; search keeps using visibleApps, Nirantara included.
-        val homeApps = listedApps(visibleApps, getApplication<Application>().packageName)
+        val homeApps = listedApps(visibleApps, launcherPackage)
 
         // Folders show the visible apps they hold; those apps leave the A-Z list (a favourite one
         // still shows under Favourites, where the user put it). What shows follows the active space.
+        val spaces = preferencesManager.spaces
         val activeSpaceId = preferencesManager.activeSpaceId
-        val space = preferencesManager.spaces.firstOrNull { it.id == activeSpaceId } ?: Spaces.biasa()
+        val space = spaces.firstOrNull { it.id == activeSpaceId } ?: Spaces.biasa()
+        val showingAllApps = _state.value.showingAllApps
+        val effectiveSpace = if (showingAllApps && !space.showAlphaList) space.copy(showAlphaList = true) else space
+        val storedFolders = preferencesManager.folders
         val serials = HashMap<UserHandle, Long>()
-        val appsByKey = homeApps.associateBy { app ->
+        val appKeyOf: (AppModel) -> AppKey = { app ->
             AppKey(app.packageName, app.className, serials.getOrPut(app.userHandle) { repository.userSerial(app.userHandle) })
         }
+        val appsByKey = homeApps.associateBy(appKeyOf)
+        val itemStates = preferencesManager.itemStates(activeSpaceId)
         val listing = SpaceListing.of(
-            space, preferencesManager.itemStates(activeSpaceId), homeApps, appsByKey, preferencesManager.folders, visibleApps, apps
+            effectiveSpace, itemStates, homeApps, appsByKey, storedFolders, visibleApps, apps
         )
+        val shownAppIds = listing.shownAppIds()
+        val allSpaceStates = spaces.associate { candidate ->
+            candidate.id to if (candidate.id == activeSpaceId) itemStates else preferencesManager.itemStates(candidate.id)
+        }
+        val allListableApps = listedApps(apps, launcherPackage)
+        // Only read while the space lists favourites only, so shownAppIds is that space's own.
+        val unshownAppCount = (allListableApps.size - shownAppIds.size).coerceAtLeast(0)
+        lastAllApps = apps
+        lastShownAppIds = shownAppIds
+
         val favoriteApps = listing.favorites
         val folders = listing.folders.map { FolderModel(it.folder.id, it.folder.name, it.apps, it.isFavorite) }
         val appFolderIds = folders.flatMap { folder -> folder.apps.map { it.id to folder.id } }.toMap()
@@ -400,12 +436,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val folderSections = folders.filterNot { it.isFavorite }.groupBy { sectionLetter(it.name) }
 
         // Pinned shortcuts are items like apps: favourite, listed A-Z, or hidden in this space.
-        val itemStates = preferencesManager.itemStates(activeSpaceId)
         val pinnedRefs = preferencesManager.pinnedShortcuts
         val resolvedShortcuts = repository.resolveShortcuts(pinnedRefs)
         val shortcutsByState = resolvedShortcuts.groupBy { itemStates[Spaces.shortcutKey(repository.shortcutRef(it))] }
         val pinnedShortcuts = shortcutsByState[ItemState.FAVORITE].orEmpty()
-        val listedShortcuts = if (space.showAlphaList) shortcutsByState[null].orEmpty() else emptyList()
+        val listedShortcuts = if (effectiveSpace.showAlphaList) shortcutsByState[null].orEmpty() else emptyList()
         val shortcutSections = listedShortcuts.groupBy { sectionLetter(it.shortLabel?.toString().orEmpty()) }
 
         val sortedKeys = (sectionsMap.keys + folderSections.keys + shortcutSections.keys).sortedWith { a, b ->
@@ -468,6 +503,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 activeFolderSheetId = current.activeFolderSheetId?.takeIf { id -> folders.any { it.id == id } },
                 activeFolderPopupId = current.activeFolderPopupId?.takeIf { id -> folders.any { it.id == id } },
                 hiddenApps = hiddenApps,
+                spaces = spaces,
+                activeSpace = space,
+                allInstalledApps = allListableApps,
+                spaceItemStates = allSpaceStates,
+                foreignNotification = Spaces.hasForeignNotification(
+                    space = space,
+                    allApps = apps,
+                    shownAppIds = shownAppIds,
+                    notifiedApps = current.notifiedApps,
+                    mutedApps = current.badgeMutedApps
+                ),
+                unshownAppCount = unshownAppCount,
                 topWidgetId = topWidgetIds.firstOrNull() ?: topWidget,
                 topWidgetIds = topWidgetIds,
                 scrollbarPosition = scrollbarPos,
@@ -781,7 +828,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val current = preferencesManager.badgeMutedApps
         val next = if (app.appKey in current) current - app.appKey else current + app.appKey
         preferencesManager.badgeMutedApps = next
-        _state.update { it.copy(badgeMutedApps = next) }
+        _state.update { state ->
+            state.copy(
+                badgeMutedApps = next,
+                foreignNotification = Spaces.hasForeignNotification(
+                    space = state.activeSpace,
+                    allApps = lastAllApps,
+                    shownAppIds = lastShownAppIds,
+                    notifiedApps = state.notifiedApps,
+                    mutedApps = next
+                )
+            )
+        }
     }
 
     /** Gives [app] its own name in the launcher; a blank name or its original name restores the original. */
@@ -953,9 +1011,103 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (spaceId == Spaces.BIASA_ID) return
         widgetAddLedger(host).deleteSpace(spaceId)
         preferencesManager.removeSpaceItems(spaceId)
-        if (preferencesManager.activeSpaceId == spaceId) preferencesManager.activeSpaceId = Spaces.BIASA_ID
+        val wasActive = preferencesManager.activeSpaceId == spaceId
+        if (wasActive) {
+            preferencesManager.activeSpaceId = Spaces.BIASA_ID
+            _state.update { it.copy(showingAllApps = false) }
+        }
         preferencesManager.spaces = preferencesManager.spaces.filter { it.id != spaceId }
         syncTopWidgets()
+        reloadAppsAfterMutation()
+    }
+
+    // Spaces UI
+    fun openSpaceSwitcher() = _state.update { it.copy(isSpaceSwitcherOpen = true) }
+
+    fun closeSpaceSwitcher() = _state.update { it.copy(isSpaceSwitcherOpen = false) }
+
+    /**
+     * Switches the active space by hand: updates storage, clears any temporary "Lihat semua app"
+     * expansion and open popups/sheets/undo offers, then reloads widgets and the app list.
+     */
+    fun switchSpace(id: String) {
+        preferencesManager.activeSpaceId = id
+        _state.value.pendingUndo?.let { finish(it, appWidgetHost = null) }
+        _state.update {
+            it.copy(
+                isSpaceSwitcherOpen = false,
+                showingAllApps = false,
+                pendingUndo = null,
+                activeFolderPopupId = null,
+                activeFolderSheetId = null,
+                folderSheetStartsEditing = false,
+                activeBottomSheetApp = null,
+                activeBottomSheetShortcuts = emptyList(),
+                activePopupApp = null,
+                activePopupShortcuts = emptyList(),
+                activeShortcutSheet = null
+            )
+        }
+        syncTopWidgets()
+        reloadAppsAfterMutation()
+    }
+
+    /** Temporarily shows all apps in a favourites-only space without changing stored settings. */
+    fun showAllAppsInSpace() {
+        if (_state.value.showingAllApps) return
+        _state.update { it.copy(showingAllApps = true) }
+        reloadAppsAfterMutation()
+    }
+
+    /** Opens the two-step "Space baru" flow. */
+    fun openNewSpace() = _state.update { it.copy(isSpaceSwitcherOpen = false, isNewSpaceOpen = true) }
+
+    fun closeNewSpace() = _state.update { it.copy(isNewSpaceOpen = false) }
+
+    /** Opens "Atur space" for editing spaces and their per-app states. */
+    fun openSpaceSettings() = _state.update { it.copy(isSpaceSwitcherOpen = false, isSpaceSettingsOpen = true) }
+
+    fun closeSpaceSettings() = _state.update { it.copy(isSpaceSettingsOpen = false) }
+
+    /** Creates a new space with its initial per-app [itemStates], switches to it, and closes the flow. */
+    fun createSpace(
+        name: String,
+        iconKey: String,
+        showAlphaList: Boolean,
+        crossSpaceSearch: Boolean,
+        foreignBadges: Boolean,
+        itemStates: Map<String, ItemState>
+    ) {
+        val trimmed = name.trim().take(Spaces.NAME_MAX_LENGTH)
+        if (trimmed.isEmpty()) return
+        val id = UUID.randomUUID().toString()
+        val space = Space(
+            id = id,
+            name = trimmed,
+            iconKey = iconKey,
+            showAlphaList = showAlphaList,
+            crossSpaceSearch = crossSpaceSearch,
+            foreignBadges = foreignBadges
+        )
+        preferencesManager.spaces = preferencesManager.spaces + space
+        itemStates.forEach { (key, state) ->
+            preferencesManager.setItemState(id, key, state)
+        }
+        _state.update { it.copy(isNewSpaceOpen = false) }
+        switchSpace(id)
+    }
+
+    /** Updates an existing space's metadata/flags (name, icon, toggles) in stored order. */
+    fun updateSpace(updated: Space) {
+        val current = preferencesManager.spaces
+        if (current.none { it.id == updated.id }) return
+        preferencesManager.spaces = current.map { if (it.id == updated.id) updated else it }
+        reloadAppsAfterMutation()
+    }
+
+    /** Updates one app's [ItemState] (FAVORITE, HIDDEN, or null = plain) in [spaceId]. */
+    fun setSpaceAppState(spaceId: String, appKey: String, state: ItemState?) {
+        preferencesManager.setItemState(spaceId, appKey, state)
         reloadAppsAfterMutation()
     }
 

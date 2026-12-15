@@ -3,9 +3,6 @@ package com.velocity.launcher.ui.compose.components
 import com.velocity.launcher.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.clickable
 import com.velocity.launcher.ui.theme.calculateLuminance
 import com.velocity.launcher.ui.theme.rememberAnimationsOff
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -39,7 +36,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -109,15 +105,6 @@ private val RAIL_NIRANTARA_DOT_RADIUS = 3.dp
 val DEFAULT_ANCHOR_LETTERS: Set<String> = setOf(
     RAIL_FAVORITES_LETTER, "A", "E", "I", "M", "Q", "U", "Z", "#", RAIL_NIRANTARA_ENTRY
 )
-
-/**
- * Search sits below the rail as a quiet button of its own: a 48dp target (docs/design) drawn as a
- * small muted icon on the letters' axis, so it reads as the rail's last mark rather than a second
- * control. Settings is not on the rail; it opens from the list's end and from search.
- */
-private val RAIL_ACTION_SIZE = 48.dp
-private val RAIL_ACTIONS_HEIGHT = RAIL_ACTION_SIZE
-private val RAIL_ACTION_ICON = 16.dp
 
 /** Where the rail draws its letters: this far in from the screen edge (see defaultCenterX). */
 private val RAIL_LETTER_AXIS = 18.dp
@@ -549,7 +536,6 @@ fun WaveAlphabetScrollbar(
     onDraggingChange: (Boolean) -> Unit = {},
     onLetterSelected: (String) -> Unit,
     onFingerWindowY: (Float) -> Unit = {},
-    onSearch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val effectiveAlphabet = if (alphabet.isNotEmpty()) alphabet else FALLBACK_RAIL_ALPHABET
@@ -567,7 +553,7 @@ fun WaveAlphabetScrollbar(
             maxHeight >= 600.dp -> (maxHeight * 0.72f).coerceIn(360.dp, 500.dp)
             maxHeight >= 400.dp -> maxHeight * 0.88f
             else -> maxHeight * 0.96f
-        }.minus(RAIL_ACTIONS_HEIGHT).coerceAtLeast(100.dp)
+        }.coerceAtLeast(100.dp)
         val labelFontDp = with(LocalDensity.current) { AppLabelFontSize.toDp().value }
         val targetScrollbarHeight = (RailMetrics.preferredItemDp(labelFontDp).dp * effectiveAlphabet.size)
             .coerceIn(100.dp, maxScrollbarHeight)
@@ -594,7 +580,6 @@ fun WaveAlphabetScrollbar(
                 onDraggingChange = onDraggingChange,
                 onLetterSelected = onLetterSelected,
                 onFingerWindowY = onFingerWindowY,
-                onSearch = onSearch,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -615,7 +600,6 @@ fun WaveAlphabetScrollbar(
                 onDraggingChange = onDraggingChange,
                 onLetterSelected = onLetterSelected,
                 onFingerWindowY = onFingerWindowY,
-                onSearch = onSearch,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -634,7 +618,6 @@ fun WaveAlphabetScrollbar(
     onDraggingChange: (Boolean) -> Unit = {},
     onLetterSelected: (String) -> Unit,
     onFingerWindowY: (Float) -> Unit = {},
-    onSearch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     WaveAlphabetScrollbar(
@@ -648,7 +631,6 @@ fun WaveAlphabetScrollbar(
         onDraggingChange = onDraggingChange,
         onLetterSelected = onLetterSelected,
         onFingerWindowY = onFingerWindowY,
-        onSearch = onSearch,
         modifier = modifier
     )
 }
@@ -669,7 +651,6 @@ private fun SingleSideWaveScrollbar(
     onDraggingChange: (Boolean) -> Unit = {},
     onLetterSelected: (String) -> Unit,
     onFingerWindowY: (Float) -> Unit = {},
-    onSearch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isDragging by remember { mutableStateOf(false) }
@@ -724,15 +705,15 @@ private fun SingleSideWaveScrollbar(
             ScrollbarVerticalAlignment.TOP -> if (isRightSide) Alignment.TopEnd else Alignment.TopStart
         }
         val railPadding = when (verticalAlignment) {
-            ScrollbarVerticalAlignment.BOTTOM -> Modifier.padding(bottom = 24.dp + RAIL_ACTIONS_HEIGHT)
+            ScrollbarVerticalAlignment.BOTTOM -> Modifier.padding(bottom = 24.dp)
             ScrollbarVerticalAlignment.TOP -> Modifier.padding(top = 16.dp)
-            ScrollbarVerticalAlignment.CENTER -> Modifier.padding(bottom = RAIL_ACTIONS_HEIGHT)
+            ScrollbarVerticalAlignment.CENTER -> Modifier
         }
 
         val initialRailTopY = when (verticalAlignment) {
-            ScrollbarVerticalAlignment.BOTTOM -> totalViewportHeightPx - targetScrollbarHeightPx - with(density) { (24.dp + RAIL_ACTIONS_HEIGHT).toPx() }
+            ScrollbarVerticalAlignment.BOTTOM -> totalViewportHeightPx - targetScrollbarHeightPx - with(density) { 24.dp.toPx() }
             ScrollbarVerticalAlignment.TOP -> with(density) { 16.dp.toPx() }
-            ScrollbarVerticalAlignment.CENTER -> (totalViewportHeightPx - targetScrollbarHeightPx - with(density) { RAIL_ACTIONS_HEIGHT.toPx() }) / 2f
+            ScrollbarVerticalAlignment.CENTER -> (totalViewportHeightPx - targetScrollbarHeightPx) / 2f
         }
         val initialRailLeftX = if (isRightSide) totalViewportWidthPx - railWidthPxInitial else 0f
 
@@ -1149,31 +1130,6 @@ private fun SingleSideWaveScrollbar(
                         }
                     )
             )
-
-            // 2b. Search: a 48dp target right below the rail, centred on the letters' axis (it hangs
-            // past the screen edge, where nothing is lost). Drawn above the touch strip, so a tap runs
-            // it while a drag that started on a letter keeps its pointer in the strip.
-            val currentOnSearch by rememberUpdatedState(onSearch)
-            val actionsTop = with(density) { (railTopY + railHeightPx).toDp() }
-            val pastEdge = RAIL_ACTION_SIZE / 2 - RAIL_LETTER_AXIS
-            val searchLabel = stringResource(R.string.search)
-            Box(
-                modifier = Modifier
-                    .align(if (isRightSide) Alignment.TopEnd else Alignment.TopStart)
-                    .offset(x = if (isRightSide) pastEdge else -pastEdge, y = actionsTop)
-                    .size(RAIL_ACTION_SIZE)
-                    .clip(CircleShape)
-                    .clickable(enabled = touchEnabled, onClickLabel = searchLabel, onClick = { currentOnSearch() })
-                    .semantics { contentDescription = searchLabel },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    tint = arus.inkMuted,
-                    modifier = Modifier.size(RAIL_ACTION_ICON)
-                )
-            }
 
             // 3. Floating Bubble Indicator
             if (letterToShow.isNotEmpty() && (bubbleAlpha > 0.001f || isDragging)) {

@@ -18,6 +18,13 @@ data class SpaceListing(
     /** What search and its suggestions look through. */
     val searchApps: List<AppModel>
 ) {
+    /** Distinct [AppModel.id]s shown by this space: favourites, A–Z apps and apps in shown folders. */
+    fun shownAppIds(): Set<String> = HashSet<String>().apply {
+        favorites.mapTo(this) { it.id }
+        alphabetApps.mapTo(this) { it.id }
+        folders.forEach { f -> f.apps.mapTo(this) { it.id } }
+    }
+
     companion object {
         /**
          * [homeApps] are the visible apps the list is built from ([listedApps]), [appsByKey] the same
@@ -58,5 +65,6 @@ data class SpaceListing(
             }
             return SpaceListing(favorites, alphabetApps, shownFolders, hiddenFolders, searchApps)
         }
+
     }
 }

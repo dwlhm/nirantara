@@ -123,7 +123,13 @@ import com.velocity.launcher.ui.compose.components.SettingsPage
 import com.velocity.launcher.ui.compose.components.NirantaraHeader
 import com.velocity.launcher.ui.compose.components.NirantaraSearchSheet
 import com.velocity.launcher.ui.compose.components.ShortcutSheet
+import com.velocity.launcher.ui.compose.components.NewSpaceScreen
 import com.velocity.launcher.ui.compose.components.NirantaraSettingsScreen
+import com.velocity.launcher.ui.compose.components.ShowAllAppsRow
+import com.velocity.launcher.ui.compose.components.SpacePill
+import com.velocity.launcher.ui.compose.components.SpaceSettingsScreen
+import com.velocity.launcher.ui.compose.components.SpaceSwitcherPopup
+import com.velocity.launcher.ui.compose.components.spaceDisplayName
 import com.velocity.launcher.ui.compose.components.WaveAlphabetScrollbar
 import com.velocity.launcher.ui.compose.components.WavePhysicsEngine
 import com.velocity.launcher.ui.compose.components.WidgetFlowGrid
@@ -150,7 +156,10 @@ private const val ACTIVE_EDITING_APP_PREFIX = "app_"
 private val APP_LIST_BASE_PADDING = 4.dp
 private val APP_LIST_SCROLLBAR_GUTTER = 40.dp
 private val APP_LIST_TOP_PADDING = 8.dp
-private val APP_LIST_BOTTOM_PADDING = 16.dp
+// Pill height (44dp) + bottom margin (20dp) + 16dp breathing room so the last row clears the pill.
+private val APP_LIST_BOTTOM_PADDING = 80.dp
+// Pill top edge (64dp) + 4dp gap so the rail and its touch strip stay clear of the pill.
+private val RAIL_BOTTOM_CLEARANCE = 68.dp
 
 // The mist behind a right-hand rail: the rail's width plus margin, faded in over 40dp.
 private val RAIL_MIST_WIDTH = 64.dp
@@ -178,7 +187,15 @@ fun LauncherScreen(
     // the right, instead of one narrow list with the rest of the screen empty.
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val headerPaneWidth = (configuration.screenWidthDp * LANDSCAPE_HEADER_PANE_FRACTION).dp
-    val listItems = remember(isLandscape, state.favoriteApps, state.favoriteFolders, state.pinnedShortcuts, state.alphabetSections, state.activeEditingContainerKey, versionName) {
+    val activeSpaceName = spaceDisplayName(state.activeSpace)
+    val showAllAppsItem = remember(state.activeSpace.showAlphaList, state.showingAllApps, state.unshownAppCount, activeSpaceName) {
+        if (!state.activeSpace.showAlphaList && !state.showingAllApps && state.unshownAppCount > 0) {
+            LauncherListItem.ShowAllAppsItem(state.unshownAppCount, activeSpaceName)
+        } else {
+            null
+        }
+    }
+    val listItems = remember(isLandscape, state.favoriteApps, state.favoriteFolders, state.pinnedShortcuts, state.alphabetSections, state.activeEditingContainerKey, versionName, showAllAppsItem) {
         buildLauncherListItems(
             favoriteApps = state.favoriteApps,
             alphabetSections = state.alphabetSections,
@@ -186,7 +203,8 @@ fun LauncherScreen(
             activeEditingContainerKey = state.activeEditingContainerKey,
             versionName = versionName,
             pinnedShortcuts = state.pinnedShortcuts,
-            includeHeader = !isLandscape
+            includeHeader = !isLandscape,
+            showAllAppsItem = showAllAppsItem
         )
     }
 
@@ -212,6 +230,14 @@ fun LauncherScreen(
         state.activeBottomSheetApp != null ||
         state.activePopupApp != null ||
         state.activeEditingContainerKey != null
+    // The space pill also steps aside for the other sheets and the space screens.
+    val pillCovered = blockingUi ||
+        state.activeFolderPopupId != null ||
+        state.activeFolderSheetId != null ||
+        state.activeShortcutSheet != null ||
+        state.isNewSpaceOpen ||
+        state.isSpaceSettingsOpen ||
+        state.wallpaperDraft != null
     LaunchedEffect(blockingUi) {
         WidgetIdlePausers.current()?.setBlockingUi(blockingUi)
     }
@@ -820,6 +846,14 @@ fun LauncherScreen(
                         Spacer(modifier = Modifier.height(16.dp))
                     }
 
+                    is LauncherListItem.ShowAllAppsItem -> {
+                        ShowAllAppsRow(
+                            hiddenCount = listItem.hiddenCount,
+                            spaceName = listItem.spaceName,
+                            onClick = viewModel::showAllAppsInSpace
+                        )
+                    }
+
                     is LauncherListItem.NirantaraLabelItem -> {
                         // Styled exactly like the section letters (docs/design AppRow).
                         Text(
@@ -866,7 +900,6 @@ fun LauncherScreen(
             touchEnabled = state.activeEditingContainerKey == null,
             onDraggingChange = onWaveDraggingChange,
             onFingerWindowY = { y -> fingerWindowY[0] = y },
-            onSearch = viewModel::openSearch,
             onLetterSelected = { letter ->
                 railPick = letter
                 val targetIndex = if (letter == RAIL_NIRANTARA_ENTRY) {
@@ -894,8 +927,38 @@ fun LauncherScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(vertical = 16.dp)
+                .padding(top = 16.dp, bottom = RAIL_BOTTOM_CLEARANCE)
         )
+
+        // Floating space switcher + search pill (bottom-right, over the list), with the switcher popup
+        // anchored right above it; hidden when a sheet, search or settings covers the screen.
+        if (!pillCovered) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 12.dp, bottom = 20.dp)
+            ) {
+                SpacePill(
+                    space = state.activeSpace,
+                    foreignNotification = state.foreignNotification,
+                    onSwitchClick = {
+                        if (state.isSpaceSwitcherOpen) viewModel.closeSpaceSwitcher() else viewModel.openSpaceSwitcher()
+                    },
+                    onSearchClick = viewModel::openSearch
+                )
+                if (state.isSpaceSwitcherOpen) {
+                    SpaceSwitcherPopup(
+                        spaces = state.spaces,
+                        activeSpaceId = state.activeSpace.id,
+                        onSelectSpace = viewModel::switchSpace,
+                        onNewSpace = viewModel::openNewSpace,
+                        onSpaceSettings = viewModel::openSpaceSettings,
+                        onDismissRequest = viewModel::closeSpaceSwitcher
+                    )
+                }
+            }
+        }
 
         // 4. Pop-up Shortcuts (Swipe Right)
         state.activePopupApp?.let { app ->
@@ -1111,11 +1174,35 @@ fun LauncherScreen(
                 hiddenApps = state.hiddenApps,
                 hiddenFolders = state.hiddenFolders,
                 hiddenShortcuts = state.hiddenShortcuts,
+                activeSpaceName = activeSpaceName,
                 getShortcutIconBitmap = viewModel::getShortcutIconBitmap,
                 onUnhideFolder = viewModel::unhideFolder,
                 onUnhideShortcut = viewModel::unhideShortcut,
                 getIconBitmap = viewModel::getIconBitmap,
                 onUnhideApp = viewModel::unhideApp
+            )
+        }
+
+        // 8b. Space baru (2-step flow) & Atur space
+        if (state.isNewSpaceOpen) {
+            NewSpaceScreen(
+                allApps = state.allInstalledApps,
+                getIconBitmap = viewModel::getIconBitmap,
+                onCreateSpace = viewModel::createSpace,
+                onClose = viewModel::closeNewSpace
+            )
+        }
+        if (state.isSpaceSettingsOpen) {
+            SpaceSettingsScreen(
+                spaces = state.spaces,
+                initialSpaceId = state.activeSpace.id,
+                allApps = state.allInstalledApps,
+                spaceItemStates = state.spaceItemStates,
+                getIconBitmap = viewModel::getIconBitmap,
+                onUpdateSpace = viewModel::updateSpace,
+                onSetAppState = viewModel::setSpaceAppState,
+                onDeleteSpace = { id -> viewModel.deleteSpace(appWidgetHost, id) },
+                onClose = viewModel::closeSpaceSettings
             )
         }
 

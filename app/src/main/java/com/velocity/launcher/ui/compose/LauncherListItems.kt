@@ -71,6 +71,13 @@ sealed interface LauncherListItem {
         override val contentType: String = "favorites_spacer"
     }
 
+    /** Shown after favourites in a favourites-only space to temporarily reveal the rest of the list. */
+    @Immutable
+    data class ShowAllAppsItem(val hiddenCount: Int, val spaceName: String) : LauncherListItem {
+        override val key: String = "show_all_apps"
+        override val contentType: String = "show_all_apps"
+    }
+
     /** The list's last section, "Nirantara": the launcher's own entries, labelled like Favorit. */
     @Immutable
     data object NirantaraLabelItem : LauncherListItem {
@@ -106,7 +113,9 @@ fun buildLauncherListItems(
     pinnedShortcuts: List<android.content.pm.ShortcutInfo> = emptyList(),
     favoriteFolders: List<FolderModel> = emptyList(),
     /** False in landscape, where the header has its own pane beside the list. */
-    includeHeader: Boolean = true
+    includeHeader: Boolean = true,
+    /** Non-null in a favourites-only space until the user taps "Lihat semua app". */
+    showAllAppsItem: LauncherListItem.ShowAllAppsItem? = null
 ): List<LauncherListItem> {
     val items = mutableListOf<LauncherListItem>()
 
@@ -125,6 +134,10 @@ fun buildLauncherListItems(
             }
         }
         items.add(LauncherListItem.FavoritesSpacerItem)
+    }
+
+    if (showAllAppsItem != null) {
+        items.add(showAllAppsItem)
     }
 
     alphabetSections.forEach { section ->

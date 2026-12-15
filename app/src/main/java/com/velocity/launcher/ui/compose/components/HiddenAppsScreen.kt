@@ -55,6 +55,7 @@ fun HiddenAppsScreen(
     onUnhideApp: (AppModel) -> Unit,
     hiddenFolders: List<FolderModel> = emptyList(),
     hiddenShortcuts: List<ShortcutInfo> = emptyList(),
+    spaceName: String = "",
     getShortcutIconBitmap: (ShortcutInfo) -> ImageBitmap? = { null },
     onUnhideFolder: (FolderModel) -> Unit = {},
     onUnhideShortcut: (ShortcutInfo) -> Unit = {},
@@ -75,8 +76,9 @@ fun HiddenAppsScreen(
             TopAppBar(
                 title = {
                     Column {
+                        val resolvedSpaceName = spaceName.ifEmpty { stringResource(R.string.space_biasa) }
                         Text(
-                            text = stringResource(R.string.hidden_apps_title),
+                            text = stringResource(R.string.hidden_apps_title_in_space, resolvedSpaceName),
                             fontWeight = FontWeight.Bold,
                             fontSize = 22.sp
                         )
