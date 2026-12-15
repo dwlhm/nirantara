@@ -111,6 +111,13 @@ private val APP_LIST_INVALIDATION_ACTIONS = arrayOf(
     Intent.ACTION_PACKAGE_FULLY_REMOVED
 )
 
+/**
+ * The single top widget id the header falls back to, from the active space's own list only. The
+ * stored single id from before lists (top_widget_id) is Biasa's and already read into Biasa's list,
+ * so falling back to it showed Biasa's widget in every space with none of its own.
+ */
+internal fun headerTopWidgetId(spaceTopWidgetIds: List<Int>): Int = spaceTopWidgetIds.firstOrNull() ?: -1
+
 /** The A-Z section a label files under; anything not starting with A-Z goes to "#". */
 internal fun sectionLetter(label: String): String {
     val first = label.firstOrNull()?.uppercaseChar() ?: '#'
@@ -341,7 +348,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val topSpacing = preferencesManager.topSpacingMode
         val haptic = preferencesManager.hapticFeedbackEnabled
         val allowResizeBelowMin = preferencesManager.allowWidgetResizeBelowMin
-        val topWidget = preferencesManager.topWidgetId
         val topWidgetIds = preferencesManager.getTopWidgetIds(preferencesManager.activeSpaceId)
         val history = preferencesManager.getSearchHistory()
         val launchCounts = preferencesManager.getSearchLaunchCounts()
@@ -515,7 +521,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     mutedApps = current.badgeMutedApps
                 ),
                 unshownAppCount = unshownAppCount,
-                topWidgetId = topWidgetIds.firstOrNull() ?: topWidget,
+                topWidgetId = headerTopWidgetId(topWidgetIds),
                 topWidgetIds = topWidgetIds,
                 scrollbarPosition = scrollbarPos,
                 scrollbarVerticalAlignment = scrollbarVertAlign,
@@ -939,7 +945,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _state.update { current ->
             current.copy(
                 topWidgetIds = ids,
-                topWidgetId = ids.firstOrNull() ?: -1,
+                topWidgetId = headerTopWidgetId(ids),
                 widgetsRevision = current.widgetsRevision + 1
             )
         }
