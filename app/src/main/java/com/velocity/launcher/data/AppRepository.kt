@@ -89,6 +89,7 @@ class AppRepository(
                 mine.activities.map { AppKey(it.applicationInfo.packageName, it.name, mine.serial) }.groupBy { it.packageName }
             )
         }
+        preferencesManager.migrateToSpaces()
 
         val favoriteAppsSet = preferencesManager.getFavoriteApps()
         val hiddenAppsSet = preferencesManager.getHiddenApps()

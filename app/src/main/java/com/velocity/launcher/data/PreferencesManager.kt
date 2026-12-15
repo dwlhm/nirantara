@@ -207,6 +207,11 @@ class PreferencesManager(context: Context) {
         private const val KEY_CUSTOM_LABELS = "custom_labels"
         private const val KEY_BADGE_MUTED_APPS = "badge_muted_apps"
         private const val KEY_FOLDERS = "folders"
+        private const val KEY_SPACES = "spaces"
+        private const val KEY_ACTIVE_SPACE = "active_space"
+        /** Favourites and hidden items of a space other than Biasa, which keeps the keys from before spaces. */
+        private const val KEY_SPACE_FAVORITES_PREFIX = "space_favorites_"
+        private const val KEY_SPACE_HIDDEN_PREFIX = "space_hidden_"
         private const val KEY_GESTURE_SWIPE_DOWN = "gesture_swipe_down_notifications"
         private const val KEY_GESTURE_DOUBLE_TAP_LOCK = "gesture_double_tap_lock"
         private const val KEY_SEARCH_HISTORY = "search_history"
@@ -963,5 +968,63 @@ class PreferencesManager(context: Context) {
         set(value) {
             prefs.edit().putString(KEY_FOLDERS, Folders.encode(value)).apply()
         }
+
+    // Spaces (data/Spaces.kt). Biasa keeps the favourites and hidden sets from before spaces, so
+    // its data needs no move; every other space stores its own pair under its id.
+
+    /** Every space in switcher order, Biasa first. */
+    var spaces: List<Space>
+        get() = Spaces.decode(prefs.getString(KEY_SPACES, null))
+        set(value) {
+            prefs.edit().putString(KEY_SPACES, Spaces.encode(value)).apply()
+        }
+
+    /** The space on screen; a space that no longer exists reads as Biasa. */
+    var activeSpaceId: String
+        get() = prefs.getString(KEY_ACTIVE_SPACE, null)?.takeIf { id -> spaces.any { it.id == id } } ?: Spaces.BIASA_ID
+        set(value) {
+            prefs.edit().putString(KEY_ACTIVE_SPACE, value).apply()
+        }
+
+    private fun favoritesKey(spaceId: String) =
+        if (spaceId == Spaces.BIASA_ID) KEY_FAVORITE_APPS else KEY_SPACE_FAVORITES_PREFIX + spaceId
+
+    private fun hiddenKey(spaceId: String) =
+        if (spaceId == Spaces.BIASA_ID) KEY_HIDDEN_APPS else KEY_SPACE_HIDDEN_PREFIX + spaceId
+
+    private fun stringSet(key: String): Set<String> = prefs.getStringSet(key, emptySet()) ?: emptySet()
+
+    /** Item key (app token, folder key, shortcut key) to its state in [spaceId]; plain items are absent. */
+    fun itemStates(spaceId: String): Map<String, ItemState> =
+        Spaces.states(stringSet(favoritesKey(spaceId)), stringSet(hiddenKey(spaceId)))
+
+    /** Sets [key] to [state] in [spaceId] (null = plain), under the rules of [Spaces.withState]. */
+    fun setItemState(spaceId: String, key: String, state: ItemState?) {
+        val (favorites, hidden) = Spaces.withState(stringSet(favoritesKey(spaceId)), stringSet(hiddenKey(spaceId)), key, state)
+        prefs.edit()
+            .putStringSet(favoritesKey(spaceId), favorites)
+            .putStringSet(hiddenKey(spaceId), hidden)
+            .apply()
+    }
+
+    /** Forgets the favourites and hidden items of [spaceId]; Biasa's are never dropped. */
+    fun removeSpaceItems(spaceId: String) {
+        if (spaceId == Spaces.BIASA_ID) return
+        prefs.edit().remove(favoritesKey(spaceId)).remove(hiddenKey(spaceId)).apply()
+    }
+
+    /**
+     * First run with spaces: Biasa is stored, and shortcuts pinned to the favourites before (they
+     * were always favourites) become favourite items of Biasa, so the list looks as it did. Runs
+     * once; later runs find the spaces key and do nothing.
+     */
+    fun migrateToSpaces() {
+        if (prefs.contains(KEY_SPACES)) return
+        val shortcuts = pinnedShortcuts.map(Spaces::shortcutKey)
+        prefs.edit()
+            .putStringSet(KEY_FAVORITE_APPS, getFavoriteApps() + shortcuts)
+            .putString(KEY_SPACES, Spaces.encode(listOf(Spaces.biasa())))
+            .apply()
+    }
 
 }
